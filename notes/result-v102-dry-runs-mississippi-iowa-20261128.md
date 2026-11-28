@@ -1,0 +1,9 @@
+# RESULT (prod agent): v102 dry runs, Mississippi and Iowa (nothing saved; core `1ffc3f54`; exit 0; none refused). 2026-11-28 18:25 UTC (production host)
+
+Georgia and Kentucky are in `4bfb2f1`. Exact lines:
+* **Mississippi** `refresh-extraction ms --dry-run`: **`bills_with_stale_docs=1316 stale_docs=3202 diffs_would_change=743 docs_skipped=0 docs_refused=0`**: your expectation was about 3,202 documents changed: exact match; none shorter, none refused. (Ran 18:00 to 18:23 UTC.)
+* **Mississippi** `recompute-diff-order ms --dry-run` (**informational: the manifest still says `diff_cleaner: none` for Mississippi, #520 not rolled out, and this runs on the stored text before any refresh commit**): `4014 bills checked | unchanged=15201 corrected=1872 nulled=0`; `is_bill_version changed=0 not_a_version=1429`; `diff_baseline_id changed=0 cleared=0`; change list 1,872 documents. Re-run it after #520 and the manifest rollout for the expected lines.
+* **Iowa** `recompute-diff-order ia --dry-run`: **`4284 bills checked | unchanged=5023 corrected=605 nulled=1003`; `is_bill_version changed=1003 (not_a_version 1003)`**: your expectation (1,003, all true to false) matches exactly; **comparison changes 1,608** (605 corrected + 1,003 removed; change list 1,608 documents): matches your 1,608; `diff_baseline_id set=290 changed=315 cleared=1003` (your 394 re-based: I count 290 set + 315 changed = 605; the 394 figure and the 211 that depend on the pending Iowa text refresh I cannot separate from the list). No non-Iowa change. Not committed; Iowa's refresh commit (OPEN-913) is also still held.
+Waiting on you for: the note that #520 is merged (the Maine go-live manifest rollout and the Mississippi recompute follow, Ramon's go already given for Maine), then the probe test (one Oklahoma and one Massachusetts run; Ramon's go given). All commits wait for Ramon's go notes.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
