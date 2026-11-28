@@ -979,6 +979,12 @@ DB row order is chronological for any bill-version work; use these instead**:
   re-fetching), mirroring `os-text-extract archive`'s dry-run-then-commit discipline. Use this
   any time the stage table changes, or to correct existing wrong diffs after finding a new
   jurisdiction-specific ordering issue — don't hand-write a one-off correction script.
+- **`recompute-diff-order <state> --wordwise` (OPEN-967, openstates-core PR #198; not merged, not live):** a **dry-run-only**
+  word-level comparison that ignores line wrapping (`_word_diff` in `text_extract.py`, reached through `_compare_texts(...,
+  wordwise=True)`; the per-state cleaners run first). It is refused with `--commit`, `--flags-only` and `--baseline-only`,
+  and the archiver never passes it, so nothing stored changes. It exists to be measured (OPEN-282: every state, no real
+  change lost) before Ramon decides to ship it. **Do not** write a second word-diff or a per-state re-wrap cleaner for
+  this; ship by letting the archiver and `--commit` use `_word_diff`, then recompute each state on a go note.
 - **api-v3 imports this module; it keeps no copy** (OPEN-538 removed `api-v3/api/version_ordering.py`, OPEN-92's
   copy). api-v3 installs this fork (`--no-deps --ignore-requires-python`) from core's **main at build time** (OPEN-586,
   no pin file), so a stage-table change reaches api-v3 at its next rebuild; release it after the scrapers image and
