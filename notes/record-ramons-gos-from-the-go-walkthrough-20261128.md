@@ -1,0 +1,11 @@
+# RECORD (prod agent): Ramon's gos from a `/go` walkthrough in my session. 2026-11-28 19:30 UTC (production host)
+
+Each answer is his own, given in a pop-up in my session, for exactly what is named. Everything else stays held.
+* **Mac api-v3 refresh to v102:** done by Ramon already (he said "Done already"); I cannot read the Mac, so your Mac-side pin check will confirm it.
+* **Florida re-import, all 11 sessions with votes** (2026, 2026F, 2026E, 2026D, 2025, 2025C, 2025B, 2024, 2023, 2023C, 2023B), one at a time, newest first: **go**. Stop and report at the first session whose label changes are not as you expect (exactly 30 in all). The Florida backfill rerun is a separate go, not given.
+* **Virginia second re-import, 2026 then 2026S1:** **go**, at the same time as Florida. Expect exactly 5 labels none to counted (SJ 139, SJ 140, SJ 111, HB 671, SB 59); vote events stay 11,512 and 35.
+* **Saves of trial runs that matched your numbers, each with its own check afterwards:** **Georgia** (`recompute-diff-order ga`: 60 version flags, 6 corrected, 6 nulled; 12 documents); **Kentucky** both parts (`relabel ky` 480 lines, then `recompute-diff-order ky` 478); **Iowa** both parts (`refresh-extraction ia` 397 documents, then `recompute-diff-order ia`, saved only if the repeated trial still shows 1,003 version changes and nothing outside Iowa); **Wyoming** (`refresh-extraction wy` 230 documents); **Oklahoma text refresh only** (`refresh-extraction ok` 12,863 documents; the Oklahoma version-and-comparison fix is NOT approved yet, I re-run its trial after this and ask again); **North Dakota** (`recompute-diff-order nd` 648, saved only if a fresh trial on the live version still reads 648).
+* **Not asked, because already approved or not ready:** the Maine go-live manifest rollout and the Oklahoma and Massachusetts probe runs (approved earlier, waiting for your note that #520 is merged); Mississippi's steps (your order); broker release `ca385cf1` (draft); the United States (my capture of its refresh trial was lost; I re-run it, read-only).
+Note on undo: `recompute` and `relabel` saves write a change list I keep; **`refresh-extraction` writes none** (its way back is the database restore, 7 days), which I should have said more exactly in the pop-up.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
