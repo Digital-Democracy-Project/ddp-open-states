@@ -979,7 +979,7 @@ DB row order is chronological for any bill-version work; use these instead**:
   re-fetching), mirroring `os-text-extract archive`'s dry-run-then-commit discipline. Use this
   any time the stage table changes, or to correct existing wrong diffs after finding a new
   jurisdiction-specific ordering issue — don't hand-write a one-off correction script.
-- **`recompute-diff-order <state> --wordwise` (OPEN-967, openstates-core PR #198; not merged, not live):** a **dry-run-only**
+- **`recompute-diff-order <state> --wordwise` (OPEN-967, openstates-core PR #198, merged as `4edeba77`; not live):** a **dry-run-only**
   word-level comparison that ignores line wrapping (`_word_diff` in `text_extract.py`, reached through `_compare_texts(...,
   wordwise=True)`; the per-state cleaners run first). It is refused with `--commit`, `--flags-only` and `--baseline-only`,
   and the archiver never passes it, so nothing stored changes. It exists to be measured (OPEN-282: every state, no real
