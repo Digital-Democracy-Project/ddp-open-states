@@ -223,7 +223,7 @@ should reuse rather than reimplement:
   scraper starts: the public address the task leaves from (api.ipify.org) and a plain TCP connect, with timing, to each
   host in the manifest's optional `scrape.probe_urls` (`https://host` or `http://host`, no path; read from each
   scraper's own source, not fetched). No request is sent to the state; it never raises, retries or rotates anything, and
-  a failed lookup or connect is just named in the line. **Do not add a second address log**: Oklahoma's OPEN-892/904
+  a failed lookup or connect is just named in the line. **OPEN-968 (2026-11-28) added, on the same one line, after the connect tests: `; dns: <host> -> <addresses> (<s>)` (what the task's resolver answers, up to four distinct addresses) and `; second test: <host>:80 ok <s>` (a second TCP connect to the same host on the other well-known port, 5 s wait per address, one attempt; an http host gets 443; the DNS lookup is cut off at 5 s), so a DNS problem or a drop on one port only shows. Same rules: no request, no retry, never raises.** **Do not add a second address log**: Oklahoma's OPEN-892/904
   `log_egress_address()` (`scrapers/ok/bills.py`, an INFO line through the `openstates` logger, which did not show in
   the v98 task log) is kept as it is; this one is the generic, always-visible one. A new state adds its host(s) to
   `probe_urls` in the manifest (the validator checks the shape; `test_cloud_collector.py` requires every state to have one).

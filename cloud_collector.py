@@ -44,6 +44,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
@@ -660,6 +661,45 @@ def _connect_result(url, timeout=PROBE_TIMEOUT_S):
     return f"{parts.hostname}:{port} ok {time.monotonic() - started:.2f}s"
 
 
+PROBE_SECOND_TIMEOUT_S = 5
+
+
+def _dns_result(url):
+    """OPEN-968: what the task's resolver answers for the url's host: "host -> a, b (0.01s)" (up to four distinct
+    addresses), "host FAILED gaierror after 0.0s", or "host FAILED no answer after 5s". One lookup, no request. The
+    lookup runs in a daemon thread that is given PROBE_SECOND_TIMEOUT_S, so a stalled resolver cannot hold up the start
+    of the collection (a lookup has no timeout of its own); the stuck thread is left behind and dies with the task."""
+    host = urlsplit(url).hostname
+    started = time.monotonic()
+    box = {}
+
+    def lookup():
+        try:
+            box["infos"] = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        except Exception as e:
+            box["error"] = e
+
+    thread = threading.Thread(target=lookup, daemon=True)
+    thread.start()
+    thread.join(PROBE_SECOND_TIMEOUT_S)
+    took = time.monotonic() - started
+    if thread.is_alive():
+        return f"{host} FAILED no answer after {took:.0f}s"
+    if "error" in box:
+        return f"{host} FAILED {type(box['error']).__name__} after {took:.1f}s"
+    addresses = list(dict.fromkeys(info[4][0] for info in box["infos"]))[:4]
+    return f"{host} -> {', '.join(addresses)} ({took:.2f}s)"
+
+
+def _second_connect_result(url):
+    """OPEN-968: the second, different connect test: the same host on the other well-known port (80 for an https
+    host, 443 for an http one), so a drop on one port only (or a slow first connect) shows. One attempt, shorter wait
+    (socket.create_connection applies that wait to EACH address the host resolves to, as the first test does)."""
+    parts = urlsplit(url)
+    other = 443 if parts.scheme == "http" else 80
+    return _connect_result(f"{'https' if other == 443 else 'http'}://{parts.hostname}", PROBE_SECOND_TIMEOUT_S)
+
+
 def log_connection_probe(source, manifest_path=None):
     """OPEN-887: at the start of a collection task, print ONE line with the public address this task leaves from and a
     connect test (with timing) to each of the state's `scrape.probe_urls` from the manifest, so a run that then times
@@ -671,6 +711,9 @@ def log_connection_probe(source, manifest_path=None):
         urls = (scrape or {}).get("probe_urls") or []
         tests = "; ".join(_connect_result(u) for u in urls) or "no probe_urls in the manifest"
         line = f"PROBE {source}: egress address {_egress_address()}; connect: {tests}"
+        if urls:  # OPEN-968: the DNS answer and a second connect test per host (after the first tests, same one line)
+            line += "; dns: " + "; ".join(_dns_result(u) for u in urls)
+            line += "; second test: " + "; ".join(_second_connect_result(u) for u in urls)
     except Exception as e:
         line = f"PROBE {source}: not run ({type(e).__name__}: {e})"
     try:
