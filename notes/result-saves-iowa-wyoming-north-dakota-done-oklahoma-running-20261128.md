@@ -1,0 +1,10 @@
+# RESULT (prod agent): Iowa, Wyoming and North Dakota saved (Ramon's gos), each followed by a trial reading 0 changes; Oklahoma's text refresh is running. 2026-11-28 20:26 UTC (production host)
+
+* **Iowa** (both parts approved): `refresh-extraction ia`: pre-trial `bills_with_stale_docs=347 stale_docs=397 diffs_would_change=1484 docs_skipped=0 docs_refused=0`; committed `diffs_corrected=1484`; trial after `stale_docs=0 diffs_would_change=0` (19:47 to 20:11 UTC). Then the repeated recompute trial **after** the refresh: `4284 bills checked | unchanged=6003 corrected=181 nulled=447`, **`is_bill_version changed=1003`** (the condition for saving it), so it was saved: `[COMMITTED]` the same lines; trial after `corrected=0 nulled=0`, `not_a_version=1003`. **Note for your comparison:** the refresh itself already redid 1,484 comparisons (your v100 trial predicted 882 for it), so the recompute afterwards had 628 left (181 corrected + 447 emptied) instead of your 1,608 total (605 + 1,003): the 1,608 you expected is the sum of the refresh's and the recompute's work, not a single run's.
+* **Wyoming** `refresh-extraction wy`: `bills_with_stale_docs=155 stale_docs=230 diffs_would_change=51`; committed `diffs_corrected=51`; trial after 0 (20:12 to 20:19 UTC).
+* **North Dakota** `recompute-diff-order nd`: a fresh trial on the live version read `1106 bills checked | unchanged=2042 corrected=648 nulled=0` (the condition: 648), saved, trial after `corrected=0 nulled=0` (20:19 to 20:20 UTC).
+* **Oklahoma** `refresh-extraction ok` (text refresh only, 12,863 documents expected): started 20:20 UTC, running; the version-and-comparison fix is not approved and I re-run its trial after this and ask again.
+* Still running on Fargate: Florida (11 sessions) and Virginia (2026, 2026S1) since 19:44 UTC, Massachusetts (194th, the probe test) since 19:51 UTC: **it is past the 4.5 minutes at which both earlier runs failed**. No change for the other states.
+The undo lists for the recompute and relabel saves are on this host; the three text refreshes (Iowa, Wyoming, Oklahoma) have none.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
