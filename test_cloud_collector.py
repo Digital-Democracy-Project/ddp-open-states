@@ -1482,7 +1482,7 @@ def _manifest_with_probe(tmp_path, urls):
     return str(path)
 
 
-def _fake_network(monkeypatch, *, address="203.0.113.7", fail_hosts=(), lookup_error=None):
+def _fake_network(monkeypatch, *, address="203.0.113.7", fail_hosts=(), lookup_error=None, dns_fail_hosts=()):
     """Fake the address lookup and the socket; returns the list of (host, port) the probe tried to connect to."""
     calls = []
 
@@ -1505,8 +1505,14 @@ def _fake_network(monkeypatch, *, address="203.0.113.7", fail_hosts=(), lookup_e
             raise TimeoutError("timed out")
         return _Sock()
 
+    def getaddrinfo(host, port, **kw):
+        if host in dns_fail_hosts:
+            raise cc.socket.gaierror(-2, "Name or service not known")
+        return [(2, 1, 6, "", ("198.51.100.5", 0)), (2, 1, 6, "", ("198.51.100.6", 0)), (2, 1, 6, "", ("198.51.100.5", 0))]
+
     monkeypatch.setattr(cc.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(cc.socket, "create_connection", create_connection)
+    monkeypatch.setattr(cc.socket, "getaddrinfo", getaddrinfo)
     return calls
 
 
@@ -1518,7 +1524,72 @@ def test_probe_prints_one_line_with_address_and_each_connect_result(tmp_path, mo
     assert len(err) == 1, err
     assert err[0].startswith("PROBE ut: egress address 203.0.113.7; connect: a.example.gov:443 ok ")
     assert "; b.example.gov:80 ok " in err[0]
-    assert calls == [("a.example.gov", 443), ("b.example.gov", 80)]
+    # the first tests (one per host), then the second test (the other port) per host
+    assert calls == [("a.example.gov", 443), ("b.example.gov", 80), ("a.example.gov", 80), ("b.example.gov", 443)]
+
+
+def test_probe_prints_the_dns_answer_and_the_second_test_on_the_same_line(tmp_path, monkeypatch, capsys):
+    """OPEN-968: the DNS answer (distinct addresses, in order) and the other-port connect come after the first tests."""
+    _fake_network(monkeypatch)
+    _REAL_PROBE("ut", manifest_path=_manifest_with_probe(tmp_path, ["https://a.example.gov"]))
+    err = capsys.readouterr().err.strip().splitlines()
+    assert len(err) == 1, err
+    assert "; dns: a.example.gov -> 198.51.100.5, 198.51.100.6 (" in err[0]  # the repeated address appears once
+    assert "; second test: a.example.gov:80 ok " in err[0]
+    assert err[0].index("connect: a.example.gov:443") < err[0].index("; dns: ") < err[0].index("; second test: ")
+
+
+def test_probe_second_test_failure_and_dns_failure_are_named_and_never_raise(tmp_path, monkeypatch, capsys):
+    """A drop on port 80 only, and a name that does not resolve, each print a line; the first test still ran."""
+    class _Sock:
+        def close(self): pass
+
+    calls = _fake_network(monkeypatch, dns_fail_hosts=("a.example.gov",))
+    first = cc.socket.create_connection
+
+    def drop_port_80(addr, timeout=None):
+        if addr[1] == 80:
+            raise TimeoutError("timed out")
+        return first(addr, timeout=timeout)
+
+    monkeypatch.setattr(cc.socket, "create_connection", drop_port_80)
+    _REAL_PROBE("ut", manifest_path=_manifest_with_probe(tmp_path, ["https://a.example.gov"]))
+    line = capsys.readouterr().err
+    assert "connect: a.example.gov:443 ok " in line
+    assert "; dns: a.example.gov FAILED gaierror after " in line
+    assert "; second test: a.example.gov:80 FAILED TimeoutError after " in line
+
+
+def test_probe_does_not_wait_for_a_resolver_that_never_answers(tmp_path, monkeypatch, capsys):
+    """OPEN-968 (pm-review): a lookup that never returns is cut off at the second-test wait and named; the probe line
+    still prints and the collection can start."""
+    import threading as _t
+    release = _t.Event()
+    _fake_network(monkeypatch)
+    monkeypatch.setattr(cc.socket, "getaddrinfo", lambda *a, **k: release.wait(30))
+    monkeypatch.setattr(cc, "PROBE_SECOND_TIMEOUT_S", 0.2)
+    started = cc.time.monotonic()
+    _REAL_PROBE("ut", manifest_path=_manifest_with_probe(tmp_path, ["https://a.example.gov"]))
+    elapsed = cc.time.monotonic() - started
+    release.set()
+    line = capsys.readouterr().err
+    assert elapsed < 5, elapsed
+    assert "; dns: a.example.gov FAILED no answer after " in line and "; second test: a.example.gov:80 ok " in line
+
+
+def test_probe_second_test_uses_a_shorter_wait_and_an_http_host_gets_port_443(tmp_path, monkeypatch, capsys):
+    waits = []
+    _fake_network(monkeypatch)
+    inner = cc.socket.create_connection
+
+    def spy(addr, timeout=None):
+        waits.append((addr[1], timeout))
+        return inner(addr, timeout=timeout)
+
+    monkeypatch.setattr(cc.socket, "create_connection", spy)
+    _REAL_PROBE("ut", manifest_path=_manifest_with_probe(tmp_path, ["http://b.example.gov"]))
+    assert waits == [(80, cc.PROBE_TIMEOUT_S), (443, cc.PROBE_SECOND_TIMEOUT_S)]
+    assert cc.PROBE_SECOND_TIMEOUT_S < cc.PROBE_TIMEOUT_S
 
 
 def test_probe_names_a_failed_connect_and_does_not_raise(tmp_path, monkeypatch, capsys):
@@ -1535,7 +1606,7 @@ def test_probe_still_tests_the_connection_when_the_address_lookup_fails(tmp_path
     _REAL_PROBE("ut", manifest_path=_manifest_with_probe(tmp_path, ["https://a.example.gov"]))
     line = capsys.readouterr().err
     assert "egress address unknown (URLError)" in line and "a.example.gov:443 ok" in line
-    assert calls == [("a.example.gov", 443)]
+    assert calls == [("a.example.gov", 443), ("a.example.gov", 80)]
 
 
 def test_probe_with_no_probe_urls_prints_the_address_and_says_so(tmp_path, monkeypatch, capsys):
