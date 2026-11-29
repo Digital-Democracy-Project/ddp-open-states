@@ -2,8 +2,8 @@
 
 Why now: the broker rules for all 30 states are live (your checkpoint `4a3f3d1a`), and the label and order fixes below are merged. What still stands between these states and an honest scorecard is a **scrapers image that carries the fixes, then a re-import per state, then (only where bills are tracked) a backfill rerun**. Each step needs Ramon's go in your session, named per state. Nothing here is a go.
 
-## Step 0: confirm what image `v103` carries (a question, not a run)
-Onboard New States relayed `v103` (core `4edeba77`) as built; **the scrapers commit inside it was not stated and I cannot read the image.** The fixes need scrapers main at or after `8d233f1b` (the Maryland fix, merged 2026-11-28 03:25 UTC). If Ramon's build output names the scrapers commit, tell me; if it is older than `8d233f1b`, a rebuild comes before any re-import below. Not verified.
+## Step 0: the image check (answered by reading)
+The prod agent read `v103`'s four files as equal to scrapers `c9b345c7` (relayed by the PM). **I checked that commit in the scrapers repo: `c9b345c7` (merge of #331, 2026-11-28 14:47) contains every fix in the table below** (Virginia `c3ff46e1`, Florida `78a264ec`, Maine `23ac3693` and `2fcac5af`, Iowa `978a3832` and `31629434`, Maryland `8d233f1b` (#328), Montana `887641ab` and `cb8aef70`, Mississippi `ded41622`, North Carolina `502e7c10` and `10fc28a3`). So no rebuild is needed for these fixes if `v103` is what the prod agent read. Still not verified by a prod note: that the Fargate task definitions run `v103`.
 
 ## The fixes and what to compare after the re-import (my numbers are from the Mac replica; the replica lags production)
 | State | Merged fix (scrapers PR, ticket) | After re-import, I expect | Backfill rerun needed? |
@@ -17,8 +17,6 @@ Onboard New States relayed `v103` (core `4edeba77`) as built; **the scrapers com
 | Massachusetts | #305 to #308 (OPEN-921 to 924) | the corrected-20 apply (`4af459c`) and the 194th full scrape; pass criteria: **530** votes before and after, about **510** votes gain a roll-call number, passage-labelled **232 to 214**, amendment-labelled **3 to 0**, unlabelled **295 to 316** | No tracked bills |
 | Mississippi | OPEN-943 (roll-call number order) | counted votes **1,330 before and after** (the order fix changes which same-day vote is "later", not the totals); I re-measure | No tracked bills |
 | Montana | OPEN-952, OPEN-953 | the 6 House resolutions that were missed start counting; 5 supermajority results show "failed" instead of passed; counted votes otherwise unchanged | No tracked bills |
-
-**Correction to the column title:** I read the merge of the Virginia, Florida, Maine, Iowa, Maryland scrapers PRs (all merged 2026-11-27 to 28). **I did not read the PR state of the Montana (OPEN-952, OPEN-953) and Mississippi (OPEN-943) fixes**; their tickets are In Review, so treat those two rows as expected effects of fixes that may not be merged yet.
 
 Order I suggest (Ramon decides; re-imports can run in parallel, Ramon 11-24): image check, then the re-imports he names, then Virginia and Florida backfill reruns with the three scorecard checks each, then you tell me when each import is done so I re-measure on the replica **before** any scorecard switch-on. A state that is re-imported but not re-measured stays off.
 
