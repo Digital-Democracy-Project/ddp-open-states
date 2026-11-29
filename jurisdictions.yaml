@@ -1102,7 +1102,7 @@ nv:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_nv_text  # OPEN-970: title page, Legislative Counsel's Digest, EXPLANATION and enacting lines, page footers, blank lines and indentation dropped (_clean_nv_text, ddp_states/nv.py); needs the openstates-core change that adds it
   # actions are stored oldest first: the scraper adds the bill page's history rows top to bottom (scrapers/nv/bills.py add_actions), oldest first; 2026-11-16 Mac-half import: 0 of 54 next-action pairs went back in time (OPEN-588); validate_bill_stages re-checks once bills are scraped (BROKER-368)
   chambers:                    # OPEN-556: the legislature's own chamber names (display only)
     unicameral: false
