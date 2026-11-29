@@ -18,6 +18,8 @@ Onboard New States relayed `v103` (core `4edeba77`) as built; **the scrapers com
 | Mississippi | OPEN-943 (roll-call number order) | counted votes **1,330 before and after** (the order fix changes which same-day vote is "later", not the totals); I re-measure | No tracked bills |
 | Montana | OPEN-952, OPEN-953 | the 6 House resolutions that were missed start counting; 5 supermajority results show "failed" instead of passed; counted votes otherwise unchanged | No tracked bills |
 
+**Correction to the column title:** I read the merge of the Virginia, Florida, Maine, Iowa, Maryland scrapers PRs (all merged 2026-11-27 to 28). **I did not read the PR state of the Montana (OPEN-952, OPEN-953) and Mississippi (OPEN-943) fixes**; their tickets are In Review, so treat those two rows as expected effects of fixes that may not be merged yet.
+
 Order I suggest (Ramon decides; re-imports can run in parallel, Ramon 11-24): image check, then the re-imports he names, then Virginia and Florida backfill reruns with the three scorecard checks each, then you tell me when each import is done so I re-measure on the replica **before** any scorecard switch-on. A state that is re-imported but not re-measured stays off.
 
 ## Not authorized, not requested
