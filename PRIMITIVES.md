@@ -795,7 +795,7 @@ step matters — a newer pip breaks one of the pinned deps' build.
   * **Unknown labels:** `python -m api.bill_types check` (read-only) exits 1 and names any label on neither list. Run it
     after a state's first scrape or a new labelling rule.
   * **Do not** copy the list into the broker or the website: they pass the option (BROKER-460).
-  * **Hawaii's Governor's Messages (OPEN-969, 2026-11-29; api-v3 and ddp-broker-py PRs, not merged).** The Hawaii scraper labels
+  * **Hawaii's Governor's Messages (OPEN-969, 2026-11-29; api-v3 #82 merged as 2454ddf3, broker #888 merged as 694c476a, not live).** The Hawaii scraper labels
     all 596 GMs of 2026 `proclamation` (letters to the Legislature: appointments, notices of bills signed, withdrawals;
     `scrapers/hi/bills.py`). `proclamation` is now on `NOT_BILL_TYPES` by name. It was already left out by the
     unknown-label rule (read 2026-11-29 on the Mac api-v3: Hawaii 2026 `/bills` total 6,728, with `bill_types_only` 6,132, the
