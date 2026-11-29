@@ -817,6 +817,19 @@ the limits (the collector has no cap, so do not run a state through it to "probe
 * **Logs:** CloudWatch group `/aws/ecs/ddp-scrapers` (not `/ecs/ddp-scrapers`), stream
   `scraper/scraper/<task id>`. The `ddp-scraper` IAM user cannot read it (OPEN-215), so unless that has been granted
   the prod agent reads the log and fetches the three files (a read-only request on `notes/ops-handoff`).
+* **Saving a few real documents (`--save-documents N`, OPEN-1011).** The probe normally keeps bills and votes, never the
+  text pages. For a state whose pages the Mac cannot reach (West Virginia: OPEN-991), add `--save-documents N` to the
+  task command (`probe-on-fargate wv --sample-bills 10 --max-objects 200 --save-documents 3 --prefix dev-probe-wv-<date>
+  --out probe-wv-<date>`; `--dry-run` prints the task command with the flag). After the bounded scrape the task saves up to
+  N documents of each type (HTML, DOCX, PDF) from the sampled bills' version links, first sampled bill first, into
+  `_probe/<st>/docs/` as `doc_<bill>__v<version>__<html|pdf|docx>.<ext>`, so they come down in `sample.tar.gz`. Rules: the
+  scraper's own client, pacing and user agent; one GET at a time; **at most N x 3 GETs**; **the first refusal, challenge
+  page, timeout or empty 200 ends it** (no retry, no further request; a PDF or Word link that answers with a web page
+  counts as a challenge); a document over **5 MB** is skipped and counted. `report.md` (gate D's lines) and
+  `result.json` (`save_documents`, `documents`: GETs made, files saved with url and size, oversize count, the stop
+  reason) say what happened. Only with `--fargate`; default 0 changes nothing (same command, report and `result.json`).
+  The `docs/` files are not in the `sample_files` hash list, so `--from-dir` accepts them, and gate C still reads links only.
+  **Needs an image built after this change:** an older image stops the task with exit 2 (unknown option).
 * **Finish on the Mac** (people loaded first, onboarding order rule 1):
 
 ```bash

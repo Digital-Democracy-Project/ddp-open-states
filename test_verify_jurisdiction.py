@@ -1519,3 +1519,305 @@ def test_the_runtime_image_installs_the_command_line_tools_a_state_scraper_runs(
     for package in ("poppler-utils", "mdbtools"):
         assert re.search(rf"(?<![\w-]){re.escape(package)}(?![\w-])", installed), \
             f"{package} is not installed in the runtime stage of the Dockerfile"
+
+
+# ── OPEN-1011: --save-documents N (Fargate probe saves a few real bill-text documents) ──
+
+_HTML_T, _PDF_T = "text/html", "application/pdf"
+_DOCX_T = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+_PDF_BODY = b"%PDF-1.7 fake"
+_DOCX_BODY = b"PK\x03\x04 fake"
+_HTML_BODY = b"<html><body>Section 1. Be it enacted</body></html>"
+_BODY_FOR = {_HTML_T: _HTML_BODY, _PDF_T: _PDF_BODY, _DOCX_T: _DOCX_BODY}
+
+
+class _Resp:
+    def __init__(self, body, status=200):
+        self.content, self.status_code = body, status
+
+
+class _FakeSource:
+    """The fake HTTP source: serves the right body for each URL, in the order asked, and records every GET.
+    `answers` overrides the answer for a URL ('raise' raises, or a (body, status) pair)."""
+
+    def __init__(self, urls, answers=None):
+        self.urls, self.answers, self.gets = urls, answers or {}, []
+
+    def get(self, url, **kw):
+        self.gets.append(url)
+        answer = self.answers.get(url)
+        if answer == "raise":
+            raise TimeoutError("read timed out")
+        if answer is not None:
+            return _Resp(*answer)
+        return _Resp(_BODY_FOR[self.urls[url]])
+
+
+def _bill_with_links(tmp_path, name, identifier, versions, mtime):
+    """A scraped bill file; `versions` is a list of lists of (url, media type)."""
+    import json
+
+    path = tmp_path / f"bill_{name}.json"
+    path.write_text(json.dumps({"identifier": identifier, "versions": [
+        {"note": f"v{i}", "links": [{"url": u, "media_type": m} for u, m in links]}
+        for i, links in enumerate(versions, 1)
+    ]}))
+    os.utime(path, ns=(mtime, mtime))
+    return str(path)
+
+
+def _three_bills(tmp_path):
+    """Two bills, each with an HTML, PDF and DOCX link in version 1 and a second version with HTML and PDF."""
+    urls, files = {}, []
+    for n, ident in enumerate(["HB 101", "SB 7"], 1):
+        versions = []
+        for v in (1, 2):
+            links = []
+            for ext, media in (("htm", _HTML_T), ("pdf", _PDF_T), ("docx", _DOCX_T)):
+                if v == 2 and ext == "docx":
+                    continue
+                u = f"https://x.test/{n}/{v}.{ext}"
+                urls[u] = media
+                links.append((u, media))
+            versions.append(links)
+        files.append(_bill_with_links(tmp_path, "zy"[n - 1], ident, versions, mtime=n * 10**9))  # name order is the reverse of write order
+    return urls, sorted(files)
+
+
+def test_save_documents_saves_up_to_n_per_media_type_named_from_bill_version_and_type(tmp_path):
+    urls, files = _three_bills(tmp_path)
+    src = _FakeSource(urls)
+    out = tmp_path / "docs"
+    summary = vj.save_bill_documents(src.get, files, str(out), 2)
+    assert sorted(os.listdir(out)) == sorted([
+        "doc_HB-101__v1__html.html", "doc_HB-101__v1__pdf.pdf", "doc_HB-101__v1__docx.docx",
+        "doc_HB-101__v2__html.html", "doc_HB-101__v2__pdf.pdf", "doc_SB-7__v1__docx.docx",
+    ])
+    assert (out / "doc_HB-101__v1__pdf.pdf").read_bytes() == _PDF_BODY
+    assert summary["gets"] == 6 and len(summary["saved"]) == 6 and summary["stopped"] is None
+    assert vj.sample_manifest(str(tmp_path)) == {}  # nothing here for the manifest to list
+
+
+def test_save_documents_takes_the_first_sampled_bills_first(tmp_path):
+    urls, files = _three_bills(tmp_path)  # files are handed over in reverse; the scrape wrote bill 1 first
+    src = _FakeSource(urls)
+    vj.save_bill_documents(src.get, files, str(tmp_path / "docs"), 1)
+    assert src.gets == ["https://x.test/1/1.htm", "https://x.test/1/1.pdf", "https://x.test/1/1.docx"]
+
+
+def test_save_documents_never_makes_more_than_n_times_three_gets(tmp_path):
+    """Every document is oversize, so nothing is saved and nothing fills a quota: only the GET cap ends the run."""
+    urls, files = _three_bills(tmp_path)
+    src = _FakeSource(urls, {u: (b"%PDF" + b"x" * 50, 200) for u in urls if u.endswith("pdf")})
+    summary = vj.save_bill_documents(src.get, files, str(tmp_path / "docs"), 1, max_bytes=10)
+    assert len(src.gets) == 3 and summary["gets"] == 3
+    assert summary["stopped"] == "GET cap of 3 reached"
+
+
+def test_save_documents_skips_and_counts_oversize_documents_and_goes_on(tmp_path):
+    urls, files = _three_bills(tmp_path)
+    big = "https://x.test/1/1.pdf"
+    src = _FakeSource(urls, {big: (b"%PDF" + b"x" * 100, 200)})
+    out = tmp_path / "docs"
+    summary = vj.save_bill_documents(src.get, files, str(out), 3, max_bytes=60)
+    assert summary["skipped_oversize"] == 1 and summary["stopped"] is None
+    assert "doc_HB-101__v1__pdf.pdf" not in os.listdir(out)
+    assert "doc_HB-101__v2__pdf.pdf" in os.listdir(out)  # the next PDF link took its place
+
+
+def test_save_documents_stops_at_the_first_error_and_makes_no_further_request(tmp_path):
+    urls, files = _three_bills(tmp_path)
+    for label, answer, text in [
+        ("refusal", (b"denied", 403), "answered 403"),
+        ("timeout", "raise", "TimeoutError"),
+        ("empty 200", (b"", 200), "empty 200 answer"),
+        ("html challenge", (b"<html>Just a moment...</html>", 200), "challenge"),
+        ("pdf link served a web page", (b"<html>oops</html>", 200), "not a PDF"),
+    ]:
+        bad = "https://x.test/1/1.pdf" if label != "html challenge" else "https://x.test/1/1.htm"
+        src = _FakeSource(urls, {bad: answer})
+        out = tmp_path / label.replace(" ", "_")
+        summary = vj.save_bill_documents(src.get, files, str(out), 3)
+        assert text in summary["stopped"] and bad in summary["stopped"], label
+        assert src.gets[-1] == bad, label  # nothing was asked after the failing GET: no retry, no next link
+        assert src.gets.count(bad) == 1, label
+        assert summary["gets"] == len(src.gets), label
+
+
+def test_save_documents_stops_on_a_docx_link_that_is_not_a_word_file(tmp_path):
+    urls, files = _three_bills(tmp_path)
+    bad = "https://x.test/1/1.docx"
+    src = _FakeSource(urls, {bad: (b"<html>no</html>", 200)})
+    assert "not a Word file" in vj.save_bill_documents(src.get, files, str(tmp_path / "d"), 1)["stopped"]
+
+
+def test_save_documents_ignores_other_media_types_and_links_without_a_url(tmp_path):
+    f = _bill_with_links(tmp_path, "9", "HB 9", [[("https://x.test/a.txt", "text/plain"), ("", _PDF_T)]], 1)
+    src = _FakeSource({})
+    summary = vj.save_bill_documents(src.get, [f], str(tmp_path / "d"), 3)
+    assert src.gets == [] and summary["saved"] == [] and summary["stopped"] is None
+
+
+def _fake_scraper_class(source, urls, tmp_path):
+    """A bills scraper as run_gate_d sees one: writes bill files into datadir on do_scrape, and fetches through get()."""
+    import json
+
+    class Scraper:
+        retry_attempts_seen = []
+
+        def __init__(self, juris, datadir, strict_validation=False):
+            self.datadir = datadir
+            self.retry_attempts = 5
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def do_scrape(self, **kw):
+            for n, ident in enumerate(["HB 101", "SB 7"], 1):
+                links = [{"url": u, "media_type": urls[u]} for u in urls if u.startswith(f"https://x.test/{n}/1.")]
+                with open(os.path.join(self.datadir, f"bill_{n}.json"), "w") as f:
+                    json.dump({"identifier": ident, "versions": [{"links": links}]}, f)
+            return None
+
+        def get(self, url, **kw):
+            Scraper.retry_attempts_seen.append(self.retry_attempts)
+            return source.get(url, **kw)
+
+    return Scraper
+
+
+def test_gate_d_with_save_documents_saves_into_the_sample_and_reports_what_it_did(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    (tmp_path / "u").mkdir()
+    urls, _ = _three_bills(tmp_path / "u")
+    src = _FakeSource(urls, {"https://x.test/2/1.pdf": (b"denied", 403)})
+    cls = _fake_scraper_class(src, urls, tmp_path)
+    doc_summary = {}
+    result, bill_files, _ = vj.run_gate_d(
+        _FakeJurisWithBills(cls), "zz", None, 5, str(tmp_path / "data"), save_documents=2, doc_summary=doc_summary,
+    )
+    docs = tmp_path / "data" / "_probe" / "zz" / "docs"
+    assert result.status == "pass"  # the documents never change the gate's own verdict
+    assert sorted(os.listdir(docs))[0].startswith("doc_HB-101__v1__")
+    assert any("documents: " in d and "GET(s) made" in d for d in result.details)
+    assert any("stopped, no further request" in d and "403" in d for d in result.details)
+    assert doc_summary["gets"] == len(src.gets) and doc_summary["stopped"]
+    assert set(cls.retry_attempts_seen) == {0}  # the scraper's own client, with its retries switched off
+    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [  # the documents are not in the manifest
+        os.path.join("_probe", "zz", "bill_1.json"), os.path.join("_probe", "zz", "bill_2.json")]
+
+
+def test_gate_d_default_makes_no_request_and_adds_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    (tmp_path / "u").mkdir()
+    urls, _ = _three_bills(tmp_path / "u")
+    src = _FakeSource(urls)
+    cls = _fake_scraper_class(src, urls, tmp_path)
+    plain, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "zz", None, 5, str(tmp_path / "a"))
+    zero, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "zz", None, 5, str(tmp_path / "b"), save_documents=0, doc_summary={})
+    strip = lambda g: [d for d in g.details if not d.startswith("wall clock") and not d.startswith("avg per-bill")]  # noqa: E731
+    assert (plain.status, plain.summary.split(" in ")[0], strip(plain)) == (zero.status, zero.summary.split(" in ")[0], strip(zero))
+    assert src.gets == []
+    assert not (tmp_path / "b" / "_probe" / "zz" / "docs").exists()
+    assert not any("documents" in d for d in zero.details)
+
+
+def _emit(tmp_path, monkeypatch, **argkw):
+    import json
+    import types
+
+    monkeypatch.setenv("SCRAPED_DATA_DIR", str(tmp_path / "scraped"))
+    (tmp_path / "scraped" / "_probe" / "co").mkdir(parents=True)
+    args = types.SimpleNamespace(notes_dir=str(tmp_path / "notes"), sample_bills=10, max_objects=200, **argkw)
+    ctx = {"fargate": True, "run_id": "r1", "bucket": "b", "memory_prefix": "p", "session": "2026",
+           "active_sessions": ["2026"], "notes": [], **({"documents": {"gets": 1}} if argkw.get("save_documents") else {})}
+    s3 = _FakeS3()
+    gates = [_passing("A"), _passing("B"), _passing("D")]
+    with patch.object(vj, "_s3_client", return_value=s3):
+        vj.emit_report(args, "co", "Colorado", gates, 0.0, datetime.datetime(2026, 11, 29, tzinfo=datetime.timezone.utc), ctx)
+    return json.loads(s3.objects[("b", "p/probe/co/r1/result.json")])
+
+
+def test_result_json_is_unchanged_by_default_and_records_the_option_when_used(tmp_path, monkeypatch):
+    default = _emit(tmp_path / "d", monkeypatch)  # an args object from before the option existed
+    zero = _emit(tmp_path / "z", monkeypatch, save_documents=0)
+    assert default == zero
+    assert "save_documents" not in zero and "documents" not in zero
+    used = _emit(tmp_path / "u", monkeypatch, save_documents=3)
+    assert used["save_documents"] == 3 and used["documents"] == {"gets": 1}
+    assert {k: v for k, v in used.items() if k not in ("save_documents", "documents")} == zero
+
+
+def test_from_dir_accepts_a_sample_with_a_docs_folder_and_gate_c_still_reads_links_only(tmp_path):
+    root = _downloaded_folder(tmp_path)
+    _sample_session(root, "nc", [("k", "2025", "HB 1")])
+    _seal(root)
+    docs = root / "_probe" / "nc" / "docs"
+    docs.mkdir()
+    (docs / "doc_HB-1__v1__pdf.pdf").write_bytes(_PDF_BODY)
+    (docs / "doc_HB-1__v1__html.html").write_bytes(_HTML_BODY)
+    vj.load_fargate_payload(str(root), "nc")  # the manifest check still passes with the extra files
+    # gate C is a function of the media types from the bill files' links: it takes no file bodies at all
+    import inspect
+
+    assert list(inspect.signature(vj.run_gate_c).parameters) == ["media_types_present", "conversion_functions_for_state", "st"]
+    assert vj.run_gate_c({_PDF_T}, {_PDF_T: object()}, "nc").status == "pass"
+
+
+def test_save_documents_needs_fargate_and_a_non_negative_number(capsys):
+    import pytest
+
+    for argv in (["co", "--save-documents", "2"], ["co", "--from-dir", "x", "--save-documents", "2"],
+                 ["co", "--fargate", "--save-documents", "-1"]):
+        with pytest.raises(SystemExit):
+            vj.main(argv)
+    assert "--save-documents" in capsys.readouterr().err
+
+
+def test_save_documents_keeps_both_documents_when_two_identifiers_sanitise_to_the_same_name(tmp_path):
+    a = _bill_with_links(tmp_path, "a", "HB 1", [[("https://x.test/a.pdf", _PDF_T)]], 1)
+    b = _bill_with_links(tmp_path, "b", "HB-1", [[("https://x.test/b.pdf", _PDF_T)]], 2)
+    c = _bill_with_links(tmp_path, "c", "!!!", [[("https://x.test/c.pdf", _PDF_T)]], 3)
+    src = _FakeSource({u: _PDF_T for u in ("https://x.test/a.pdf", "https://x.test/b.pdf", "https://x.test/c.pdf")})
+    out = tmp_path / "docs"
+    summary = vj.save_bill_documents(src.get, [a, b, c], str(out), 3)
+    assert len(os.listdir(out)) == 3 and summary["gets"] == 3 and len(summary["saved"]) == 3
+
+
+def test_the_real_scrapelib_client_makes_one_request_and_no_retry_on_a_refusal(tmp_path, monkeypatch):
+    """Through scraper.get itself (scrapelib's own retry loop), not a fake fetch: a client set to retry 5 times
+    must, once run_gate_d has switched retries off, ask once and not go on to the next document."""
+    import json
+
+    import scrapelib
+    import requests
+
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    asked = []
+
+    def refuse(self, method, url, **kw):
+        asked.append(url)
+        r = requests.Response()
+        r.status_code, r._content, r.url = 503, b"busy", url
+        return r
+
+    monkeypatch.setattr(requests.Session, "request", refuse)
+
+    class Bills(scrapelib.Scraper):
+        def __init__(self, juris, datadir, strict_validation=False):
+            super().__init__(requests_per_minute=0, retry_attempts=5, retry_wait_seconds=0)
+            self.datadir = datadir
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def do_scrape(self, **kw):
+            links = [{"url": f"https://x.test/{n}.pdf", "media_type": _PDF_T} for n in (1, 2, 3)]
+            with open(os.path.join(self.datadir, "bill_1.json"), "w") as f:
+                json.dump({"identifier": "HB 1", "versions": [{"links": links}]}, f)
+
+    docs = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(Bills), "zz", None, 5, str(tmp_path / "d"), save_documents=2, doc_summary=docs)
+    assert asked == ["https://x.test/1.pdf"]
+    assert docs["gets"] == 1 and docs["saved"] == [] and "503" in docs["stopped"]
+    assert result.status == "pass"

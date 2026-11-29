@@ -382,3 +382,39 @@ def test_an_interrupted_launch_is_recovered_by_rerunning_with_the_same_date_and_
     second = json.loads((tmp_path / "second" / "launched.json").read_text())["entries"]
     assert {s: e["task_id"] for s, e in second.items()} == {"a": "t-a", "b": "t-b", "c": "t-c", "d": "t-d"}
     assert len(ecs.tasks) == 4  # four tasks in all: nothing was started twice
+
+
+# ── OPEN-1011: --save-documents is passed through into the task command ──────
+
+
+def test_task_command_is_unchanged_by_default_and_carries_save_documents_when_asked():
+    base = ["wv", "--fargate", "--sample-bills", "10", "--max-objects", "200"]
+    assert pof.task_command("wv", 10, 200) == base
+    assert pof.task_command("wv", 10, 200, 0) == base
+    assert pof.task_command("wv", 10, 200, 3) == base + ["--save-documents", "3"]
+    assert pof.task_overrides("wv", "r", "p", 10, 200)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_save_documents_to_every_task_and_the_default_does_not(tmp_path):
+    for n, tail in ((0, []), (3, ["--save-documents", "3"])):
+        ecs = _FakeEcs()
+        pof.launch_all(ecs, ["wv", "ks"], "20261129", "dev-probe-x", 10, 200, 20, 0, sleep=lambda s: None, save_documents=n)
+        assert [c["overrides"]["containerOverrides"][0]["command"][1:] for c in ecs.calls] == [
+            ["--fargate", "--sample-bills", "10", "--max-objects", "200"] + tail] * 2
+
+
+def test_dry_run_shows_the_flag_in_the_task_command_and_the_default_output_is_unchanged(tmp_path, capsys):
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["wv", "--dry-run", "--date", "20261129", "--out", str(tmp_path / "o")]) == 0
+        default = capsys.readouterr().out
+        assert pof.main(["wv", "--dry-run", "--save-documents", "3", "--date", "20261129", "--out", str(tmp_path / "o")]) == 0
+        used = capsys.readouterr().out
+    assert "save-documents" not in default and default.count("\n") == 1
+    assert used.startswith(default) and "--save-documents 3" in used.splitlines()[-1]
+
+
+def test_main_rejects_a_negative_save_documents():
+    import pytest
+
+    with pytest.raises(SystemExit):
+        pof.main(["wv", "--dry-run", "--save-documents", "-1"])

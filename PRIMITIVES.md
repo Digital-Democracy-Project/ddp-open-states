@@ -2293,6 +2293,16 @@ matches the hashes in it), the others run against the downloaded sample (`run_ga
 (`--sample-bills`): **do not add a `limit` parameter to `cloud_collector.py` for probes**, and do not write a second
 uploader or a second vote-key verdict. See RUNBOOK.md "Running the onboarding probe on Fargate".
 
+**Saving real documents in the sample (OPEN-1011).** `verify-jurisdiction <st> --fargate --save-documents N` (default 0,
+which changes nothing: same command, report and `result.json`) calls `save_bill_documents()` from gate D, with the dry
+scrape's own scraper object (`scraper.get`: its client, pacing and user agent, `retry_attempts` set to 0), to keep up to
+N HTML, DOCX and PDF documents from the sampled bills' version links in `_probe/<st>/docs/` (`doc_<bill>__v<n>__<kind>.<ext>`,
+so they travel in `sample.tar.gz`). At most N x 3 GETs; the first refusal, challenge, timeout or empty 200 ends the run
+(`document_problem()`); over 5 MB is skipped and counted. `probe-on-fargate` passes the flag through (`task_command()`).
+`sample_manifest()` deliberately does not list the documents (so `--from-dir` accepts them) and gate C reads links only.
+**Do not** write a second document fetcher for probes, retry a refused document, or add a body-reading step to gate C.
+Reaching Fargate needs a new scrapers image (`verify-jurisdiction` is in the Dockerfile `COPY` line already).
+
 **The sample limit counts bills (OPEN-459).** `--sample-bills N` stops the dry scrape after N *bills*, each with its
 vote events; `--max-objects M` (default 300) is a separate cap on everything the scraper returns. The cap bounds what
 is **pulled** from the scraper, not only what is kept, because every vote event is a request to the state's website:
