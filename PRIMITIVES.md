@@ -520,6 +520,17 @@ it stays blank. A match that already gives one person is never re-decided, so a 
 between people who both match the name. This covers Nebraska "Meyer" (Glen and Fred) and Louisiana "Henry" (Chance and
 Dana). New imports link these votes on their own; stored blank rows still need this script or a re-import.
 
+**Voter names that differ only by a hyphen, an accent, case or an extra middle word (OPEN-998, openstates-core #208, not
+live until a new image; stored blank rows need a re-import).** After the exact lookup above finds nobody, core's
+`resolve_person()` (votes and bill sponsors) tries `_resolve_name_fallback`: (1) the printed name folded (case, accents,
+hyphens and dashes read as spaces) against the fold of a person's name, other name or family name ("Faust Goudeau" fits
+Oletha Faust-Goudeau); (2) only if (1) finds no one, a printed name of three or more words whose first word is a given
+name and last word the family name ("Beryl Brown Piccolantonio" fits Beryl Piccolantonio). Exactly one seated person is a
+match; two or more stay unmatched. It never runs for a name the exact lookup matches, so no existing match changes
+(measured on the Mac replica: 0 of about 9,000 vote names and 0 sponsor names changed). **A new spelling case still goes
+to the source first** (a people `other_names` entry): the rules do not split a glued other name ("BrownleePaige" does not
+match the printed "Brownlee Paige"). Do not add a second name matcher or a per-member literal in a scraper.
+
 Still at the repo root:
 
 - **Stale rows the scraper no longer writes** (a different family: this one deletes whole vote events, not
