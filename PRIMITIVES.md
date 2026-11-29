@@ -990,12 +990,20 @@ DB row order is chronological for any bill-version work; use these instead**:
   re-fetching), mirroring `os-text-extract archive`'s dry-run-then-commit discipline. Use this
   any time the stage table changes, or to correct existing wrong diffs after finding a new
   jurisdiction-specific ordering issue — don't hand-write a one-off correction script.
-- **`recompute-diff-order <state> --wordwise` (OPEN-967, openstates-core PR #198, merged as `4edeba77`; not live):** a **dry-run-only**
-  word-level comparison that ignores line wrapping (`_word_diff` in `text_extract.py`, reached through `_compare_texts(...,
-  wordwise=True)`; the per-state cleaners run first). It is refused with `--commit`, `--flags-only` and `--baseline-only`,
-  and the archiver never passes it, so nothing stored changes. It exists to be measured (OPEN-282: every state, no real
-  change lost) before Ramon decides to ship it. **Do not** write a second word-diff or a per-state re-wrap cleaner for
-  this; ship by letting the archiver and `--commit` use `_word_diff`, then recompute each state on a go note.
+- **The word view is storable, per state, off by default (OPEN-967 core PR #198 `4edeba77`; OPEN-971 core PR #200, not live
+  until merged and in a scrapers image):** `_word_diff` in `text_extract.py` is a comparison that ignores line wrapping
+  (the per-state cleaners run first). A state is switched on by `WORDWISE_DIFF = True` in its own
+  `openstates/ddp_states/<st>.py` (read with `state_values_by_name`, like the other per-state attributes); **no state sets
+  it**, so every state stores exactly the line diff it stored before. `_compare_texts(..., wordwise=None)` follows the
+  switch, so the archiver and `recompute-diff-order` store the same view; `--wordwise` forces it for a dry run of any
+  state (the measurement: OPEN-282). It **replaces** `diff_from_previous_version`, and a stored word comparison is told from a
+  line diff by its first two lines, exactly `--- words` and `+++ words` (an empty comparison stays `""`; the website reads
+  those two lines). `--commit` of the word view needs `--list FILE` (it also records each old comparison and each
+  comparison's seconds and bytes), `--expect N` (the dry run's count; a different count rolls everything back), and a state
+  whose switch is on, one state at a time (never `all`); `--undo FILE --commit` puts the old comparisons back from that list. There is **no size limit**: the
+  dry run and the archiver print each comparison's time and size, so Fargate timing for the biggest bills decides if one is
+  needed. **Do not** write a second word-diff, a re-wrap cleaner or another switch for this; switching a state on is a
+  separate request (image, dry run on RDS, then the recompute, on Ramon's go).
 - **api-v3 imports this module; it keeps no copy** (OPEN-538 removed `api-v3/api/version_ordering.py`, OPEN-92's
   copy). api-v3 installs this fork (`--no-deps --ignore-requires-python`) from core's **main at build time** (OPEN-586,
   no pin file), so a stage-table change reaches api-v3 at its next rebuild; release it after the scrapers image and
