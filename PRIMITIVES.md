@@ -795,6 +795,17 @@ step matters — a newer pip breaks one of the pinned deps' build.
   * **Unknown labels:** `python -m api.bill_types check` (read-only) exits 1 and names any label on neither list. Run it
     after a state's first scrape or a new labelling rule.
   * **Do not** copy the list into the broker or the website: they pass the option (BROKER-460).
+  * **Hawaii's Governor's Messages (OPEN-969, 2026-11-29; api-v3 and ddp-broker-py PRs, not merged).** The Hawaii scraper labels
+    all 596 GMs of 2026 `proclamation` (letters to the Legislature: appointments, notices of bills signed, withdrawals;
+    `scrapers/hi/bills.py`). `proclamation` is now on `NOT_BILL_TYPES` by name. It was already left out by the
+    unknown-label rule (read 2026-11-29 on the Mac api-v3: Hawaii 2026 `/bills` total 6,728, with `bill_types_only` 6,132, the
+    difference 596), so lists and counts did not change; what changed is the broker's bill-event check, which now passes
+    `bill_types_only` so no GM raises a stage, sponsor or vote alert. Relabel, never delete: all 596 stay stored. **Rule
+    by label, so it covers all 596, not only the 308 with no mapped stage; the other 288 (nominations, which the stage rule
+    reads as "In committee") are left out too.** To show those 288, give them their own label on the bill-type list in
+    `scrapers/hi/bills.py` and `api/bill_types.py`; **do not** add a stage-aware exception in the broker or a hand list of GM
+    numbers. Idaho's scraper also labels its `P` items `proclamation` (`scrapers/id/bills.py`); they were already left out of lists
+    and counts, and the broker's alert check now skips them too (count not measured).
   * **Release:** no schema change, so no `ensure` or refresh; it needs a new api image on each host.
   * **An introduced bill draft's own record is left out too (OPEN-861, 2026-11-24; api-v3 PR #78 and openstates-core PR #170,
     not merged).** Montana's pre-filing scrape stores each draft ("LC nnnn") as a bill; once introduced, the numbered bill
