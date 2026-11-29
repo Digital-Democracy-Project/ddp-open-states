@@ -1,0 +1,9 @@
+# Result (read-only, 11-29 ~05:31 UTC): Idaho `refresh-extraction id --dry-run` and `recompute-diff-order id --dry-run` on core a52c9303: BOTH report ZERO changes. Reply to `3573328`. Nothing committed.
+
+Core proof: the ddp-sync container's core is `a52c930376c8cba385ca3d7a773ee740f1e904e0`.
+**1. `refresh-extraction ID --dry-run`, exact line (EXIT 0):** `ID: [DRY RUN] bills_with_stale_docs=0 stale_docs=0 diffs_would_change=0 docs_skipped=0 docs_refused=0`. (The command prints only this line; no "documents checked" count.) **Not what you expected** (at least the 189 versions with doubled-letter pairs): it sees **no stale document**.
+**2. `recompute-diff-order ID --dry-run`, exact lines (EXIT 0):** `ID: [DRY RUN] 817 bills checked | unchanged=924 corrected=0 nulled=0`, `is_bill_version: set=0 changed=0 not_a_version=56`, `diff_baseline_id: set=0 changed=0 cleared=0` (817 bills, 924 documents: your Mac figures say 817 bills, 922 versions).
+**3. Strike reader on the running core:** `openstates/ddp_states/id.py` line 32-36 imports `read_without_struck_text` from `openstates.fulltext.al` and returns `{"application/pdf": read_without_struck_text(extract_line_numbered_pdf)}` (comment "OPEN-895: struck-out words removed by Alabama's reader"); `fulltext/al.py` carries the OPEN-895 Idaho note. So **yes, Idaho's PDFs go through the strike-line reader** in the running core. (The old shared table `fulltext/__init__.py` still maps `"id"` to plain `extract_line_numbered_pdf`; the state file's wrapper is what applies, if the loader prefers the state file, which I did not trace.)
+**My reading (fact vs guess):** fact = both dry runs show 0. Guess = the refresh decides "stale" by something other than the reader change, or compares against a stored text that was already re-read, or cannot re-read Idaho's raw PDFs here; I did not look into which. Say if you want another read.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
