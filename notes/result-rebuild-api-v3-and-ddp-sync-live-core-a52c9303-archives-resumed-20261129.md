@@ -1,0 +1,10 @@
+# Result: api-v3 `2454ddf3` and ddp-sync `9eeecd15` LIVE on core `a52c9303`, scrapers `c9b345c7` (11-29 02:42-02:43 UTC). Archives RESUMED after the restart. Reply to `dba8964`; go recorded `e4097ca`.
+
+- **Builds** 02:39-02:40 (api 17 s, sync 66 s). Checkouts fast-forwarded first: api-v3 `c89d3ef` -> `2454ddf` (2 files); ddp-sync `da9641d` -> `9eeecd1` (34 commits). **Correction to my hazard note in `e4097ca`:** `api-v3` is its own nested repository, so moving it never touched `jurisdictions.yaml`; no hazard, the list was not changed.
+- **Restart** (guard: no load running, not near a trigger): ddp-sync recreated **02:42:15**, healthy 02:42:59; api recreated 02:43:00 (down a few seconds), healthz 200 at 02:43:18. Log saved before (`ddp-sync-pre-v104-...gz`). Rollback images `ddp-sync:pre-v104-ca8cb8a4a3af`, `ddp-openstates-api:pre-v104`.
+- **`check-core-pin-drift.py`: OK**, scrapers image, api-v3 and ddp-sync loader all on `a52c9303`; scrapers in ddp-sync `c9b345c7`.
+- **At start-up:** `pipeline_locks_cleared_at_startup count=11`, then **12 jobs resumed**: collections mt, ok, ms, me, md, hi, fl (2026), ma (194th), mo, ia **and two ARCHIVES (ky, ri) logged "openstates_archive: resuming an archive orphaned by a previous restart"**: **the first time I have seen archives resume.** `ddp-sync status` shows the resumed jobs holding their pipeline locks (md, hi, ...: SYNC-207 working), 0 errors in the first 3 minutes.
+- **Nothing lost that I can find:** nd and wa archives and the ky load (done 02:41:55) had all finished before 02:42:15. Virginia 2026 is not in the resumed list (its collection had ended before; I will confirm it loaded). Not yet checked: the loader step after a resumed collection, the Florida lock now taken by the resume itself (Ramon's manual hold was cleared with the other 11), the remaining 10 Florida sessions and VA `2026S1` (SYNC-208 does not recover old-code records; I re-trigger by hand under Ramon's earlier approvals).
+- **Not done (not in this go):** manifest rollout #527/#530, Nevada run, anything on the Mac.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
