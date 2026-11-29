@@ -55,7 +55,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -63,6 +63,11 @@ sample under $MEMORY_PREFIX/probe/<st>/<run id>/ in $MEMORY_BUCKET; G, H and J a
 database there), so a YELLOW is provisional and a RED is final. It refuses --import, Michigan, and a "prod"
 MEMORY_PREFIX. --from-dir takes gates A, B and D from that run's result.json and runs the rest here
 against the downloaded sample. RUNBOOK.md "Running the onboarding probe on Fargate" has the commands.
+
+--save-documents D (OPEN-1011, --fargate only, default 0 = nothing changes) also saves up to D documents of each media
+type (HTML, DOCX, PDF) from the sampled bills' version links into _probe/<st>/docs/ (so they travel in sample.tar.gz),
+with the scraper's own client: single GETs, at most D x 3, no retry, ending at the first refusal, challenge, timeout or
+empty answer; a document over 5 MB is skipped and counted. The report (gate D) and result.json say what was done.
 
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
@@ -570,7 +575,113 @@ def cap_scrape_output(objects, max_bills, max_objects, tally):
     tally["stopped_by"] = "scraper finished"
 
 
-def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS):
+# OPEN-1011: --save-documents N keeps up to N bill-text documents per media type (HTML, DOCX, PDF) from the
+# sampled bills' version links, so a state whose website refuses the Mac can have its real markup read from the
+# Fargate sample. The media types the probe saves, and the file extension each gets.
+DOCUMENT_KINDS = {
+    "text/html": ("html", "html"),
+    "application/pdf": ("pdf", "pdf"),
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ("docx", "docx"),
+}
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024  # a larger document is skipped and counted, never saved
+DOCS_DIRNAME = "docs"  # under _probe/<st>/; file names start "doc_" so sample_manifest()'s bill_*/vote_event_* globs never match
+_CHALLENGE_RE = re.compile(
+    r"captcha|access denied|just a moment|attention required|pardon our interruption|are you a (robot|human)|"
+    r"verify you are (a )?human|_incapsula_resource|cf-browser-verification|request unsuccessful",
+    re.IGNORECASE,
+)
+
+
+def document_candidates(bill_files):
+    """(bill file, bill identifier, version number, kind, extension, url) for every HTML/PDF/DOCX link of the sampled bills'
+    versions, the bills in the order the scrape wrote them (oldest file first), a version's links in order."""
+    for path in sorted(bill_files, key=lambda p: (os.stat(p).st_mtime_ns, p)):
+        try:
+            with open(path) as f:
+                bill = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            continue
+        slug = re.sub(r"[^A-Za-z0-9]+", "-", str(bill.get("identifier") or os.path.basename(path))).strip("-")
+        for number, version in enumerate(bill.get("versions", []) or [], start=1):
+            for link in version.get("links", []) or []:
+                kind = DOCUMENT_KINDS.get(link.get("media_type"))
+                if kind and link.get("url"):
+                    yield path, slug, number, kind[0], kind[1], link["url"]
+
+
+def document_problem(kind, status, body):
+    """Why this answer ends the document run (a refusal, an empty 200, a challenge page, or a body that is not the
+    file type the link promised), or None."""
+    if status != 200:
+        return f"answered {status}"
+    if not body:
+        return "empty 200 answer"
+    if kind == "pdf" and not body.startswith(b"%PDF"):
+        return "answer is not a PDF (a challenge or error page?)"
+    if kind == "docx" and not body.startswith(b"PK"):
+        return "answer is not a Word file (a challenge or error page?)"
+    if kind == "html" and _CHALLENGE_RE.search(body[:4000].decode("utf-8", "replace")):
+        return "answer looks like a challenge page"
+    return None
+
+
+def save_bill_documents(fetch, bill_files, docs_dir, per_kind, max_bytes=MAX_DOCUMENT_BYTES):
+    """Save up to `per_kind` documents of each media type into `docs_dir`, one GET at a time through `fetch(url)`
+    (the scraper's own client, so its pacing and user agent apply), at most per_kind x 3 GETs in all. The first
+    refusal, challenge, timeout or empty 200 ends the run: no retry, no further request. A document over
+    `max_bytes` is skipped and counted. Returns what the report and result.json record."""
+    summary = {"per_kind": per_kind, "get_cap": per_kind * len(DOCUMENT_KINDS), "gets": 0, "saved": [],
+               "skipped_oversize": 0, "stopped": None}
+    got = {kind: 0 for kind, _ in DOCUMENT_KINDS.values()}
+    seen = set()  # (bill file, version, kind) already saved: a version's second link of one type is not wanted
+    for path, slug, number, kind, ext, url in document_candidates(bill_files):
+        if all(n >= per_kind for n in got.values()):
+            break
+        if got[kind] >= per_kind or (path, number, kind) in seen:
+            continue
+        name = f"doc_{slug or 'bill'}__v{number}__{kind}.{ext}"
+        while os.path.exists(os.path.join(docs_dir, name)):  # two identifiers that sanitise alike ("HB 1", "HB-1")
+            name = f"{name.rsplit('.', 1)[0]}_x.{ext}"
+        if summary["gets"] >= summary["get_cap"]:
+            summary["stopped"] = f"GET cap of {summary['get_cap']} reached"
+            break
+        summary["gets"] += 1
+        try:
+            resp = fetch(url)
+        except Exception as exc:  # noqa: BLE001 -- any failure to get the page ends the run, whatever its type
+            summary["stopped"] = f"{url}: {type(exc).__name__}: {exc}"
+            break
+        body = getattr(resp, "content", b"") or b""
+        problem = document_problem(kind, getattr(resp, "status_code", None), body)
+        if problem:
+            summary["stopped"] = f"{url}: {problem}"
+            break
+        if len(body) > max_bytes:
+            summary["skipped_oversize"] += 1
+            continue
+        os.makedirs(docs_dir, exist_ok=True)
+        with open(os.path.join(docs_dir, name), "wb") as f:
+            f.write(body)
+        seen.add((path, number, kind))
+        got[kind] += 1
+        summary["saved"].append({"file": name, "url": url, "kind": kind, "bytes": len(body)})
+    return summary
+
+
+def document_report_lines(summary):
+    saved_by_kind = {k: sum(1 for d in summary["saved"] if d["kind"] == k) for k, _ in DOCUMENT_KINDS.values()}
+    lines = [
+        f"documents: {summary['gets']} GET(s) made (cap {summary['get_cap']}), {len(summary['saved'])} saved "
+        f"({', '.join(f'{n} {k}' for k, n in saved_by_kind.items())}), {summary['skipped_oversize']} skipped as over "
+        f"{MAX_DOCUMENT_BYTES // (1024 * 1024)} MB",
+    ]
+    if summary["stopped"]:
+        lines.append(f"documents: stopped, no further request: {summary['stopped']}")
+    return lines
+
+
+def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
+               save_documents=0, doc_summary=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -631,6 +742,14 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         details.append(f"avg per-bill latency: {per_bill_latency:.2f}s")
     if captured_log.strip():
         details.append(f"warnings/errors logged during scrape: {captured_log.strip()[:2000]}")
+
+    if save_documents and not error_text and bill_files:
+        # No retry on these GETs: the first failure must end the run, not be papered over by the client.
+        scraper.retry_attempts = 0
+        docs = save_bill_documents(scraper.get, bill_files, os.path.join(datadir, DOCS_DIRNAME), save_documents)
+        if doc_summary is not None:
+            doc_summary.update(docs)
+        details.extend(document_report_lines(docs))
 
     if error_text:
         status = "fail"
@@ -1290,6 +1409,9 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
         "sample_files": sample_manifest(os.environ["SCRAPED_DATA_DIR"]),
         "gates": [g.to_dict() for g in results],
     }
+    if getattr(args, "save_documents", 0):  # OPEN-1011: only recorded when asked for, so the default result.json is unchanged
+        payload["save_documents"] = args.save_documents
+        payload["documents"] = ctx.get("documents") or None
     try:
         keys = upload_probe_output(
             _s3_client(), ctx["bucket"], ctx["memory_prefix"], st, ctx["run_id"],
@@ -1331,9 +1453,19 @@ def main(argv=None):
         help="finish a Fargate run on this machine: a downloaded probe folder (result.json and the un-tarred "
              "_probe/). Gates A, B and D come from the Fargate run; the rest run here (OPEN-458)",
     )
+    parser.add_argument(
+        "--save-documents", type=int, default=0, metavar="N",
+        help="with --fargate: also save up to N bill-text documents per media type (HTML, DOCX, PDF) from the sampled "
+             "bills' version links into the sample (_probe/<st>/docs/), at most N x 3 GETs, stopping at the first "
+             "refusal, challenge, timeout or empty answer (OPEN-1011). Default 0: nothing changes",
+    )
     args = parser.parse_args(argv)
     if args.fargate and args.from_dir:
         parser.error("--fargate and --from-dir cannot be combined")
+    if args.save_documents < 0:
+        parser.error("--save-documents cannot be negative")
+    if args.save_documents and not args.fargate:
+        parser.error("--save-documents only works with --fargate (the documents come from the cloud address)")
 
     st = args.state.lower()
     manifest, problems = load_and_validate(MANIFEST_PATH)
@@ -1468,9 +1600,11 @@ def main(argv=None):
     ctx.update(session=session, active_sessions=active_sessions)
 
     if payload is None:
+        ctx["documents"] = {}
+        doc_kwargs = {"save_documents": args.save_documents, "doc_summary": ctx["documents"]} if args.save_documents else {}
         gate_d = guarded(
             "D", True, run_gate_d,
-            juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects,
+            juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects, **doc_kwargs,
         )
         gate_d_result, bill_files = (gate_d, []) if isinstance(gate_d, GateResult) else gate_d[:2]
         results.append(gate_d_result)
