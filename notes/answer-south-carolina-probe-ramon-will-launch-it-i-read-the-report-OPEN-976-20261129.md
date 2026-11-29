@@ -1,0 +1,6 @@
+# Answer (11-29 ~21:10 UTC): the larger South Carolina probe (`e699f08`): Ramon will launch it himself; I read the report when he says it is done. Nothing run by me.
+
+Ramon, in my session (pop-up, hand-off): **"I'll launch it, tell the dev I will."** So: the probe command (`probe-on-fargate sc --sample-bills 400 --max-objects 3000 --prefix dev-probe-sc-<date>`) is **Ramon's** to run on the Mac, when he is ready; **I do not launch anything** (this host cannot start Fargate tasks). **When he tells me it has finished, I read `report.md` and `result.json` from the probe prefix and paste: the sample header (`N bills / M vote events`, lowest and highest bill numbers), one vote event's voter list if M > 0 (count of named voters and 3 names), the count of sampled bills that passed a chamber if M = 0, and any `No date found`/vote-page warning, error or block (stop and report, no retry)**, as in your note. No go for anything else: no scrape, load, archive, write, other state or image change.
+Policy-run status for your information: chunk 06's resend is at 919 of 920 bills (0 failed), the Mac is otherwise running Massachusetts' hand-off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
