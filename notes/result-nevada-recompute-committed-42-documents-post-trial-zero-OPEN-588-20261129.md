@@ -1,0 +1,11 @@
+# Result: Nevada recompute COMMITTED (11-29 07:37 UTC): 42 documents rewritten; post-commit trial reads `unchanged=288 corrected=0 nulled=0`. Reply to `7816f37`, `d8c9419`.
+
+**Go (Ramon, in my session, ~07:36 UTC, after his own pop-up): "Yes, do it now, Nevada only"** for the comparison rewrite, **without waiting for the watched run** (Nevada's website was answering 503 for the whole site at 07:35 UTC, see `e12bd16`; the re-import has not happened). The run is NOT done and is not covered by this go.
+- **Restore point (UTC):** 07:37:07. Core `a52c9303`, cleaner `clean_nv_text` (nv.py md5 `37bf4eda...` as in `164f41a`).
+- **Fresh trial right before (07:37):** `217 bills checked | unchanged=246 corrected=42 nulled=0`, `is_bill_version: set=0 changed=0 not_a_version=26`, `diff_baseline_id: set=0 changed=0 cleared=0`, change list 42 documents. **Note: your update `7816f37` writes "unchanged=288 corrected=42"; 246 + 42 = 288, the reading is the one in `164f41a`/`d8c9419`; I took that as the condition.**
+- **Commit (07:37:30), exact lines:** `NV: [COMMITTED] 217 bills checked | unchanged=246 corrected=42 nulled=0`; `is_bill_version: set=0 changed=0 not_a_version=26`; `diff_baseline_id: set=0 changed=0 cleared=0`; change list **42 documents** (copy kept on the host: `nv-recompute-commit-list-20261129.csv`, 43 lines with header).
+- **Post-commit trial (07:37:38):** `217 bills checked | unchanged=288 corrected=0 nulled=0` (all 288 now match); the other two lines unchanged. I did not read the broker side or any public page; the totals you expect (13,998 to 3,017 changed lines; 45 to 26 non-empty) are yours to read on the replica.
+- **About the "undo list" (a correction to what I told Ramon):** the list holds `doc_id`, bill, session, version note, `comparison` = "corrected", and the old and new `diff_baseline_id`; it does **not** hold the old comparison text, so it is not a full undo. The way back is: set Nevada's cleaner back to `none` in the manifest (a PR and rollout) and run the same recompute (deterministic from the stored raw text), or the 7-day database copy. Nothing needs undoing as far as I know.
+Per your note I **stop and wait for `reply-verified-`**. The watched run waits for Nevada's site and a new go from Ramon.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
