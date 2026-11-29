@@ -2075,3 +2075,177 @@ md:
   onboarding:
     epic: OPEN-674
     evidence: notes/probe-all-20261031/md/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-674
+
+# written by new-jurisdiction sd --from-probe notes/probe-all-20261031/sd/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
+sd:
+  name: South Dakota
+  status: probing
+  scraper_module: sd      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:sd/government"
+  scrape:
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no sd-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start="
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no sd-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+    legbot_send_abstract: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:                    # OPEN-556, source: Senate and House of Representatives. sdlegislature.gov home page read 2026-11-29 (2 GETs) is a script-rendered shell with no chamber text, so the names rest on the legislature's own action text in the probe sample (sdlegislature.gov API: 'House of Representatives Do Pass Amended', 'Senate ...'). NOT confirmed from a rendered legislature page: recheck
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: null
+    evidence: notes/probe-all-20261031/sd/report.md   # on notes/ops-handoff; Fargate half only, Mac half open (go-live ticket)
+
+# written by new-jurisdiction wv --from-probe notes/probe-all-20261031/wv/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
+wv:
+  name: West Virginia
+  status: probing
+  scraper_module: wv      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:wv/government"
+  scrape:
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no wv-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start="
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wv-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+    legbot_send_abstract: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:                    # OPEN-556, source: Senate and House of Delegates. NOT confirmed from wvlegislature.gov: the single GET on 2026-11-29 timed out (stopped, no retry). The lower-house name House of Delegates rests on the ticket text (OPEN-994); recheck from the legislature's own page
+    unicameral: false
+    upper: Senate
+    lower: House of Delegates
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: null
+    evidence: notes/probe-all-20261031/wv/report.md   # on notes/ops-handoff; Fargate half only, Mac half open (go-live ticket)
+
+# written by new-jurisdiction oh --from-probe notes/probe-all-20261031/oh/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
+oh:
+  name: Ohio
+  status: probing
+  scraper_module: oh      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:oh/government"
+  scrape:
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no oh-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start="
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no oh-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+    legbot_send_abstract: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:                    # OPEN-556, source: Senate and House of Representatives. NOT confirmed from legislature.ohio.gov: the single GET on 2026-11-29 answered 403 (stopped, no retry). The names rest on the ticket text (OPEN-994) and the probe sample's 'House'/'Senate' committee and action wording; recheck from the legislature's own page
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: null
+    evidence: notes/probe-all-20261031/oh/report.md   # on notes/ops-handoff; Fargate half only, Mac half open (go-live ticket)
