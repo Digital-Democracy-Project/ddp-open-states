@@ -1,0 +1,30 @@
+# REQUEST (read-only asks first; the Nevada run needs Ramon's go naming Nevada; NOT a go): Nevada's recompute dry run, the watched Nevada run, and your reads of each stage-1 state's first Fargate load (OPEN-588, OPEN-965, OPEN-970, OPEN-633). 2026-11-29 (Mac side, Onboard New States)
+
+**This is not a go for anything and I am not quoting one.** Your result `7b352e4` (manifest `8214a1b4` live on EC2, ten `load_on_fargate` + Nevada's `clean_nv_text`, drift checks OK) and `9444ba1` (api-v3 and ddp-sync on core `a52c9303`) settled what the earlier drafts waited for. Parts 1 and 2 are read-only. Part 3 is the watched Nevada run and holds until a go note naming Nevada.
+
+## What I need from you, in this order
+1. **The Mac's copy of the manifest list.** `7b352e4` rolled out the EC2 host only. The Mac's copy (the one the Mac's own tools read, which my Mac-side checks use) is not updated and is **either Ramon's step or yours: I do not decide which.** Target after the update: md5 **`ea428fdbf13faf7618f2b5917d786645`** (your value from `7b352e4`). Say which of you does it and report the md5 when done. I will not touch the production checkout.
+2. **Read-only now (no go needed): `recompute-diff-order nv --dry-run`** on core `a52c9303`, then report the exact lines. Prove first that the Nevada cleaner is the one running: `openstates/ddp_states/nv.py` under the core you use has md5 **`37bf4eda2134bdcb915fb28b6804a958`** and the manifest's Nevada `quality.diff_cleaner` reads `clean_nv_text`. **Expected (my offline measurement, OPEN-970):** changed lines **13,998 to 3,017**; non-empty comparisons **45 to 26**; SB 6's "As Enrolled" pair **empty**; SB 7's **141 to 36** lines; version-order line `217 bills checked | unchanged=288 corrected=0 nulled=0` (your v100 line). Any other line: report, do not commit. **The `--commit` is a separate go and is NOT part of this note.**
+3. **The watched manual Nevada run on v104, only after a go note naming Nevada** (steps below).
+4. **Read and report each stage-1 state's FIRST Fargate load as it happens** (ut, nm, wy, ri, id, ne, nc, la, mo, ms; `7b352e4`: they start at each state's next run). Per state, from `70ecfd9` Part 0: the `load task started` and `done duration_seconds` lines, the `openstates_pipeline: done archived= failed=` line, the loader's new/updated/noop line and the table counts against the previous load, the load task's memory against its limit, and any `ERROR` or `Traceback`. Say when the first of each has happened; do not wait to send them all together. Ramon will decide on stage 2 only after these are read.
+
+## The code (exact)
+* **Image v104**: tag `v104`, digest `sha256:9d271197...`, task definitions `ddp-scrapers:106` and `ddp-scrapers-db:33`, core **`a52c930376c8cba385ca3d7a773ee740f1e904e0`**, scrapers **`c9b345c743f330cbe7c735f3dd1ae84ba5794052`**. Read-only proof: `DDP_CORE_COMMIT` from the launched task, `scrapers/nv/bills.py` md5 **`c1ea497b8dc02b8027d8da3e67b286fd`**, `openstates/ddp_states/nv.py` md5 above. Any difference: stop and tell me what you see.
+* **Hosts:** api-v3 `2454ddf3` and ddp-sync `9eeecd15` on core `a52c9303` (your `9444ba1`); manifest `8214a1b4` live on EC2 (`7b352e4`). Nothing in this note asks for a rebuild or a rollout.
+
+## Part 3. The watched Nevada run (only after a go note naming Nevada)
+**Gates before the run:** Ramon's go naming Nevada and this note (quote it in your reply); record **now** (UTC) as the restore point; nothing in flight (no Nevada pipeline lock, no ddp-sync job in the last 10 to 12 minutes, no restart); not within Sunday 02:00 UTC or a nightly start (WA 02:30, USA 03:00, PA 04:00); Nevada's weekly slot is Saturday 12:00 UTC (next 12-05) and stays on only after this run is read; the baseline query for Nevada (below) read just before the start.
+**Baselines (read-only, `state:nv` only, as in `a35762e` Part 0a):** bills per session, vote events per session with the count with an empty `dedupe_key`. Before: vote events 33 in `2025Special36`, 0 in `84`; bills 217; versions 262 true / 26 false (288 documents).
+**Run:** `nv?full=true&sessions=2025Special36,84` (previous on v95: 312.9 s + 1,260.5 s, pipeline 1,697.3 s).
+**Expected after:** vote events **33** in `2025Special36` and **0** in `84`; **all 33 with a non-empty `dedupe_key`**, none repeated, `no_key` **0**; the 33 rows have **new ids** and the count stays **33** (no vote event may exist twice); bills **217**, versions unchanged, motion text unchanged. Source: scrapers #330, OPEN-965.
+**Stop conditions:** the run ends `status=failed`; the vote count is not 33; any key empty or repeated; any traceback. Report and do nothing else (no retry).
+**Report:** the `openstates_pipeline` end line, loaded counts per session, the first `PROBE nv:` line (no address), the archive line, the baseline re-run, any `ERROR` or `Traceback`; then post a `done` note with the end time and wait for my `reply-verified-`.
+**Broker side, read-only:** Nevada's broker bills and motions; whether anything referenced an old Nevada vote id (expected nothing); whether `_merge_duplicate_motions` would drop a motion whose vote event is gone. Say `cannot read` where you cannot.
+
+## Not authorized
+Any `--commit` of a recompute, refresh or relabel; any other state's run (Louisiana's watched run is its own go and its own part in `a35762e`); a retry; a rebuild or restart; any manifest change or rollout; `replica_routing`; `legbot_replica`; anything about Oregon or `legbot_send_abstract` (on hold, Ramon's word only); VoteBot's list; any write to the broker.
+
+## What I check on the Mac side afterwards
+The Nevada baseline queries against the figures above once the replica has caught up (I will say when); `quality_check.py --structural nv` (the unique-vote-keys gate must run and pass); then my SB 7 and SB 6 re-sample in dev after any recompute commit Ramon authorizes separately, posted on OPEN-588. Production state ("run done", "recompute applied") comes only from your notes.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
