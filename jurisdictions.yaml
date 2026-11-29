@@ -107,6 +107,10 @@
 # search_refresh and legbot_replica enrollments. ddp-sync's global switches (`enabled`) and numbers stay in its own file.
 # OPEN-633 (2026-11-19): scrape.load_on_fargate -- true makes ddp-sync run this state's load as a Fargate task of the
 # scrapers image (cloud_loader.py) instead of in its own container; false (every state at first) keeps the local load.
+# OPEN-633 (prepared 2026-11-29; live only when this file is rolled out on Ramon's go, not before Arizona's second scheduled run,
+# Wed 12-02 12:00 UTC, unless he waives it): staged, not all at once. az was the canary (2026-11-24); stage 1 adds ut, nm, wy, ri, id,
+# ne, nc, la, mo, ms (each with a measured load of 10 minutes or less); the long and large states (fl, va, mi, ma, me, hi, ga, pa and
+# the rest) stay false until stage 1's first run per state has been read and its row counts checked.
 #
 # Every value below was pulled from the real running config on 2026-08-30, not guessed:
 #   - scrape.timeout_s / archive.timeout_s: ddp-sync's SCRAPE_TIMEOUT_S / ARCHIVE_TIMEOUT_S dicts
@@ -476,7 +480,7 @@ ut:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: 3         # OPEN-555: tries at le.utah.gov's session list (scrapers/ut/__init__.py, OPEN-106)
     session_list_backoff_s: 2        # OPEN-555: seconds times the attempt number between tries
   archive:
@@ -680,7 +684,7 @@ nc:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -870,7 +874,7 @@ ne:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -929,7 +933,7 @@ la:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1195,7 +1199,7 @@ nm:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1254,7 +1258,7 @@ wy:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1372,7 +1376,7 @@ id:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1432,7 +1436,7 @@ ri:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1698,7 +1702,7 @@ ms:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1823,7 +1827,7 @@ mo:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
