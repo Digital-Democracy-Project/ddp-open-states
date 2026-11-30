@@ -16,3 +16,12 @@ Every `*.pem` file in this directory is appended to the CA bundle that `requests
 2. Save it here as `<host>-<issuer>.pem` (PEM, exactly one certificate), name the host and ticket in the PR.
 3. `python3 -m pytest test_extra_ca.py` checks that every file is one valid, unexpired CA certificate (not the site's own, not self-signed).
 4. A new image is needed; check with one Fargate probe of the state.
+
+## What is in here
+* `ilga.gov-sectigo-ov-r40.pem` (OPEN-1037, Illinois): Sectigo Public Server Authentication CA OV R40, the intermediate that issued ilga.gov's
+  current certificates (the public Certificate Transparency log, read 2026-11-30, lists the `*.ilga.gov` / `ilga.gov` certificates valid
+  to 2026-12-05 and 2026-12-23 as issued by it). Downloaded once from Sectigo's public repository,
+  `http://crt.sectigo.com/SectigoPublicServerAuthenticationCAOVR40.crt` (DER, converted to PEM). It is signed by `Sectigo Public Server
+  Authentication Root R46`, which is already in the certifi bundle (signature verified on 2026-11-30), CA:TRUE with path length 0, valid
+  2025-05-14 to 2040-05-13, SHA-256 fingerprint `8eb2f17d668941c39a7fca0cee127ae0ebaf444610631cca3cd19eab46c5824a`.
+  (The certificate's serial number is not positive, which RFC 5280 disallows; `cryptography` parses it today with a deprecation warning.)
