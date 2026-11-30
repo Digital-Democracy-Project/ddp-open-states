@@ -551,7 +551,7 @@ def _release_run(tmp_path, fail_check=False, fail_ca_push=False):
     (tmp_path / "colima-test.sh").write_text('case "$1" in docker-host) echo unix:///stub.sock;; esac\n')
     taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "executionRoleArn": "arn:role/e",
                           "containerDefinitions": [{"name": "scraper", "image": "stub/ddp-scrapers:v69", "environment": []}]})
-    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "california_trial_taskdef.py"))
+    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py"))
     stubs = {
         "docker": ('case "$*" in *"push"*ca-v*) ' + ("exit 1" if fail_ca_push else "true") + ';; *os-update*) printf "RC=0\\nSSL=0\\nbill: 1\\n";; *DDP_CORE_COMMIT*) echo '
                    '1111111111111111111111111111111111111111;; *mariadbd*) ' + ("exit 1" if fail_check else "true") + ';; esac; exit 0'),
