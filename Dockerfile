@@ -133,6 +133,17 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 RUN /opt/venv/bin/playwright install --with-deps chromium \
     && chmod -R a+rX /opt/pw-browsers
 
+# OPEN-1037: intermediate certificates a legislature's server does not send (ilga.gov: "unable to get local issuer
+# certificate"). Ramon, 2026-11-30: trust the missing intermediate, check stays on for every site, no exception. Every
+# *.pem in scraper-extra-ca/ is appended to the certifi bundle requests uses (see scraper-extra-ca/README.md). An empty
+# directory changes nothing.
+COPY scraper-extra-ca/ /tmp/scraper-extra-ca/
+RUN for f in /tmp/scraper-extra-ca/*.pem; do \
+        [ -e "$f" ] || continue; \
+        cat "$f" >> "$(/opt/venv/bin/python -c 'import certifi; print(certifi.where())')"; \
+    done; \
+    rm -rf /tmp/scraper-extra-ca
+
 WORKDIR /app
 # cloud_archiver.py (OPEN-192, reopened) and cloud_text_extract.py (OPEN-268) share this image
 # rather than needing their own build -- same installed openstates-core, same boto3, same
