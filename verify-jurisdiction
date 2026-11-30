@@ -14,6 +14,7 @@ entry yet, which is fine, every gate below works from the live scraper/DB, not t
 
 Gates (PLAN-push-button-onboarding.md §4.4's table, ticket OPEN-222's restatement of it):
     A (blocking)  get_session_list() >= 1 session; check_session_list() passes; active sessions
+                  (OPEN-1123: its details name the site sessions our list lacks, and the reverse)
     B (blocking)  scraper module shape: votes scraper? start= supported? module-level
                   settings/RPM? required API keys present in the environment?
     C (blocking)  CONVERSION_FUNCTIONS[<st>] covers every media_type actually present upstream
@@ -452,6 +453,21 @@ def guarded(gate, blocking, fn, *args, **kwargs):
                           details=[log_traceback(f"gate {gate}", exc)])
 
 
+def session_diff_lines(juris, site_sessions):
+    """OPEN-1123: names only. The sessions the site lists that our scraper's list lacks (what check_session_list() refuses),
+    and the sessions our list has that the site does not list. `ignored_scraped_sessions` counts as known, as in core's
+    check_session_list(), and a session's `_scraped_name` (else its identifier) is the name the site uses."""
+    ours = {s.get("_scraped_name", s["identifier"]) for s in (getattr(juris, "legislative_sessions", None) or [])}
+    ignored = set(getattr(juris, "ignored_scraped_sessions", None) or [])
+    site = set(site_sessions)
+    lacks = sorted(site - ours - ignored)
+    extra = sorted(ours - site)
+    return [
+        f"site lists, our scraper's list lacks: {', '.join(lacks) if lacks else 'none'}",
+        f"our list has, the site does not list: {', '.join(extra) if extra else 'none'}",
+    ]
+
+
 def run_gate_a(juris, module_name):
     from openstates.cli.update import check_session_list, CommandError
 
@@ -459,21 +475,25 @@ def run_gate_a(juris, module_name):
         # list(): some scrapers (Vermont's) return a generator, which has no len() and is always truthy,
         # so an empty one would have passed the check below.
         scraped_sessions = list(juris.get_session_list())
+    except NotImplementedError:
+        return GateResult("A", True, "fail", "get_session_list() raised NotImplementedError()",
+                          details=["this scraper has no site session list (get_session_list is not implemented), so the site's sessions cannot be compared with ours"])
     except Exception as exc:  # pragma: no cover - exercised only against a real broken scraper
         return GateResult("A", True, "fail", f"get_session_list() raised {exc!r}")
 
     if not scraped_sessions:
         return GateResult("A", True, "fail", "get_session_list() returned no sessions")
 
+    diff = session_diff_lines(juris, scraped_sessions)
     try:
         active_sessions = check_session_list(juris)
     except CommandError as exc:
-        return GateResult("A", True, "fail", f"check_session_list() failed: {exc}")
+        return GateResult("A", True, "fail", f"check_session_list() failed: {exc}", details=diff)
 
     return GateResult(
         "A", True, "pass",
         f"{len(scraped_sessions)} scraped session(s), {len(active_sessions)} active",
-        details=[f"active: {', '.join(sorted(active_sessions))}"],
+        details=[f"active: {', '.join(sorted(active_sessions))}", *diff],
     )
 
 
