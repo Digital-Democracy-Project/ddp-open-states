@@ -1472,6 +1472,78 @@ def test_gate_a_fails_on_an_empty_generator_session_list():
     assert "no sessions" in result.summary
 
 
+# ── gate A names the sessions the site lists that ours lacks, and the reverse (OPEN-1123) ──────────────────────
+
+
+class _SiteSessions:
+    """A scraper stand-in: the site's list, and our list as core's check_session_list() reads it."""
+
+    def __init__(self, site, ours, ignored=(), scraped_names=None):
+        self._site = site
+        self.legislative_sessions = [
+            {"identifier": i, **({"_scraped_name": scraped_names[i]} if scraped_names and i in scraped_names else {})}
+            for i in ours
+        ]
+        self.ignored_scraped_sessions = list(ignored)
+
+    def get_session_list(self):
+        return list(self._site)
+
+
+def test_gate_a_names_a_site_session_our_list_lacks_even_when_the_check_fails():
+    from openstates.cli.update import CommandError
+
+    with patch("openstates.cli.update.check_session_list", side_effect=CommandError("Session(s) 2027 were reported")):
+        result = vj.run_gate_a(_SiteSessions(["2026", "2027"], ["2026"]), "xx")
+    assert result.status == "fail"
+    assert "site lists, our scraper's list lacks: 2027" in result.details
+    assert "our list has, the site does not list: none" in result.details
+
+
+def test_gate_a_names_what_our_list_has_that_the_site_does_not_list_on_a_pass():
+    with patch("openstates.cli.update.check_session_list", return_value={"2026"}):
+        result = vj.run_gate_a(_SiteSessions(["2026"], ["2026", "2027"]), "xx")
+    assert result.status == "pass"
+    assert result.summary == "1 scraped session(s), 1 active"
+    assert "site lists, our scraper's list lacks: none" in result.details
+    assert "our list has, the site does not list: 2027" in result.details
+    assert result.details[0] == "active: 2026"  # the line that was always there is unchanged
+
+
+def test_gate_a_diff_uses_the_scraped_name_and_the_ignored_sessions_like_core():
+    site = ["2026 Regular Session", "2025 Special"]
+    with patch("openstates.cli.update.check_session_list", return_value={"2026"}):
+        result = vj.run_gate_a(
+            _SiteSessions(site, ["2026"], ignored=["2025 Special"], scraped_names={"2026": "2026 Regular Session"}), "xx")
+    assert "site lists, our scraper's list lacks: none" in result.details
+    assert "our list has, the site does not list: none" in result.details
+
+
+def test_gate_a_diff_lists_several_names_sorted():
+    lines = vj.session_diff_lines(_SiteSessions(["2028", "2027", "2026"], ["2026", "2025", "2024"]), ["2028", "2027", "2026"])
+    assert lines == ["site lists, our scraper's list lacks: 2027, 2028", "our list has, the site does not list: 2024, 2025"]
+
+
+def test_gate_a_says_so_when_the_scraper_has_no_site_session_list():
+    class NoList:
+        legislative_sessions = [{"identifier": "2026"}]
+
+        def get_session_list(self):
+            raise NotImplementedError()
+
+    result = vj.run_gate_a(NoList(), "xx")
+    assert result.status == "fail"
+    assert any("no site session list" in d for d in result.details)
+
+
+def test_gate_a_diff_reaches_the_report_and_result_json_as_names_only():
+    with patch("openstates.cli.update.check_session_list", return_value={"2026"}):
+        gate = vj.run_gate_a(_SiteSessions(["2026", "2027"], ["2026"]), "xx")
+    d = gate.to_dict()
+    assert "site lists, our scraper's list lacks: 2027" in d["details"]
+    assert vj.GateResult.from_dict(d).details == gate.details
+
+
 def test_guarded_turns_a_raising_gate_into_a_failed_gate_that_names_the_error():
     def boom():
         raise ModuleNotFoundError("No module named 'MySQLdb'")
@@ -2557,3 +2629,320 @@ def test_gate_d_save_pages_uses_the_eight_get_cap_with_hops_counted(tmp_path, mo
         results[label] = (len(src.gets), summ["stopped"])
     assert results["four"] == (8, None)                      # 4 pages with a hop each use the whole 8-GET cap, and no more
     assert results["eight"][0] == 8 == vj.MAX_SAVE_PAGES and "GET cap of 8" in results["eight"][1]
+
+
+# ── OPEN-1089: the state's declared site (juris.url, from the openstates metadata) is always an allowed host, besides the sampled bills' hosts (and nothing else) ──
+
+
+class _DeclaredSiteJuris:
+    def __init__(self, bills_cls, url):
+        self.scrapers = {"bills": bills_cls}
+        self.url = url
+
+
+def _no_bill_scraper(src, tmp_path):
+    """A scraper whose dry scrape writes no bill (Connecticut's constructor fails: OPEN-1041), so the sampled-source list is empty."""
+    class Scraper:
+        retry_attempts = 3
+
+        def __init__(self, juris, datadir, strict_validation=False):
+            pass
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def do_scrape(self, **kw):
+            list(self.scrape(**kw))
+
+        def get(self, url, **kw):
+            return src.get(url, **kw)
+
+    Scraper.__module__ = "fake_ct_bills"
+    return Scraper
+
+
+_CT_PAGE = "https://www.cga.ct.gov/asp/menu/legdownload.asp"
+_AZ_PAGE = "https://www.azleg.gov/rules/"
+
+
+def _gate_d_pages(tmp_path, monkeypatch, urls, juris_url, bills=False, **kw):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    monkeypatch.setattr(vj, "save_pages", (lambda real: lambda *a, **k: real(*a, **{**k, "sleep": lambda s: None}))(vj.save_pages))
+    src = _PageSource() if bills else _PageSource(need=None)
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS) if bills else _no_bill_scraper(src, tmp_path)
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(cls, juris_url), "st", None, 5, str(tmp_path / "data"), save_pages_urls=urls, page_summary=summ, **kw)
+    return summ, src
+
+
+def test_no_bill_sampled_allows_the_declared_site_host_connecticut_and_arizona(tmp_path, monkeypatch):
+    for page, site in ((_CT_PAGE, "http://www.cga.ct.gov"), (_AZ_PAGE, "https://www.azleg.gov/")):
+        summ, src = _gate_d_pages(tmp_path / site.split("/")[2], monkeypatch, [page], site)
+        assert src.gets == [page] and len(summ["saved"]) == 1
+        assert list(summ["allowed_hosts"].values()) == ["declared site"]  # the report names where the host came from
+        assert f"{site.split('/')[2]} (declared site)" in vj.page_report_lines(summ, None)[0]
+
+
+def test_no_bill_sampled_still_refuses_a_third_party_or_other_state_host_and_a_look_alike(tmp_path, monkeypatch):
+    urls = ["https://evil.example/x", "https://www.azleg.gov/rules/", "https://www.cga.ct.gov.evil.example/x", "ftp://www.cga.ct.gov/x",
+            "https://evilwww.cga.ct.gov/x", "https://x.www.cga.ct.gov/x", "https://cga.ct.gov/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, "http://www.cga.ct.gov")
+    assert src.gets == [] and all(e["outcome"].startswith("refused before any request") for e in summ["pages"])
+    assert "www.cga.ct.gov (declared site)" in summ["pages"][0]["outcome"]  # a refusal says which hosts are allowed
+
+
+def test_no_bill_and_no_declared_site_allows_nothing(tmp_path, monkeypatch):
+    for url in (None, "", "not a url", "ftp://ftp.cga.ct.gov/pub"):
+        summ, src = _gate_d_pages(tmp_path, monkeypatch, [_CT_PAGE], url)
+        assert src.gets == [] and summ["allowed_hosts"] == {}, url
+
+
+def test_a_sampled_bill_host_and_the_declared_host_are_both_allowed_and_nothing_else(tmp_path, monkeypatch):
+    # Arizona shape: bills sampled on one host, the rules page on the declared www host (fake leg.colorado.gov stands for apps.azleg.gov)
+    urls = [_CO_PAGES[0], _CT_PAGE, "https://evil.example/x", "https://www.cga.ct.gov.evil.example/x", "https://other-state.test/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, "http://www.cga.ct.gov", bills=True)
+    assert src.gets == [_CO_PAGES[0], _CT_PAGE]
+    assert summ["allowed_hosts"] == {"leg.colorado.gov": "sampled bill", "www.cga.ct.gov": "declared site"}
+
+
+def test_declared_and_sampled_host_the_same_gets_both_labels_and_no_subdomain_or_suffix_match(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, ["https://sub.leg.colorado.gov/x", "https://leg.colorado.gov/bills/HB26-1033"],
+                              "https://leg.colorado.gov/", bills=True)
+    assert summ["allowed_hosts"] == {"leg.colorado.gov": "sampled bill, declared site"}
+    assert src.gets == ["https://leg.colorado.gov/bills/HB26-1033"]  # a subdomain is not the declared host
+
+
+def test_the_state_shapes_arizona_north_dakota_minnesota_oklahoma_are_accepted_beside_a_sampled_bill(tmp_path, monkeypatch):
+    for site in ("https://www.azleg.gov/", "https://www.legis.nd.gov", "https://www.leg.mn.gov/", "https://www.oklegislature.gov"):
+        host = site.split("/")[2]
+        summ, src = _gate_d_pages(tmp_path / host, monkeypatch, [f"https://{host}/calendar", f"https://x.{host}/y"], site, bills=True)
+        assert src.gets == [f"https://{host}/calendar"], host
+        assert summ["allowed_hosts"][host] == "declared site"
+
+
+def test_declared_site_does_not_loosen_caps_stop_or_key_rules(tmp_path, monkeypatch):
+    # stop at first refusal: the second page is never asked for
+    src = _PageSource(answers={_CT_PAGE: (b"", 503)}, need=None)
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(_no_bill_scraper(src, tmp_path), "http://www.cga.ct.gov"), "st", None, 5, str(tmp_path / "d"),
+                  save_pages_urls=[_CT_PAGE, "https://www.cga.ct.gov/other"], page_summary=summ)
+    assert src.gets == [_CT_PAGE] and summ["stopped"]
+    # no key= in the bill-pages mode, even on the declared host
+    summ, src = _gate_d_pages(tmp_path / "k", monkeypatch, [_CT_PAGE + "?key=1", _CT_PAGE], "http://www.cga.ct.gov", bill_pages=True)
+    assert src.gets == [_CT_PAGE] and summ["pages"][0]["url"] == "(URL withheld)"
+    # the 8-page cap is still argument parsing
+    assert vj.MAX_SAVE_PAGES == 8 and vj.MIN_PAGE_GAP_SECONDS == 10
+
+
+def test_declared_site_hosts_reads_only_the_jurisdictions_own_url():
+    class J:
+        url = "HTTP://WWW.CGA.CT.GOV/path"
+    assert vj.declared_site_hosts(J()) == {"www.cga.ct.gov"} and vj.declared_site_hosts(object()) == set()
+
+
+# ── OPEN-1107: --record-responses N (the bodies the scraper's own GETs and POSTs got in the dry scrape) ──
+
+_RI = "https://status.rilegislature.gov"
+
+
+class _RecScraper:
+    """Like scrapelib's Scraper: get() and post() both go through request(), which answers from `answers`
+    ((method, url) -> (body, status)); every call is logged with what the caller passed."""
+
+    def __init__(self, answers=None):
+        self.answers, self.calls = answers or {}, []
+
+    def request(self, method, url, params=None, data=None, headers=None, **kw):
+        self.calls.append((method, url, params, data, headers))
+        body, status = self.answers.get((method, url), (b"<html>ok " + url.encode() + b"</html>", 200))
+        return _Resp(body, status)
+
+    def get(self, url, **kw):
+        return self.request("GET", url, **kw)
+
+    def post(self, url, data=None, **kw):
+        return self.request("POST", url, data=data, **kw)
+
+
+def _record(tmp_path, scraper, limit, **kw):
+    out = tmp_path / "responses"
+    return vj.record_scraper_responses(scraper, limit, str(out), **kw), out
+
+
+def test_record_responses_saves_get_and_post_in_order_by_method_and_path(tmp_path):
+    sc = _RecScraper()
+    summary, out = _record(tmp_path, sc, 10)
+    sc.get(f"{_RI}/RIGL/title-1")
+    sc.post(f"{_RI}/search", data={"billnumber": "H 7001"})
+    sc.get(f"{_RI}/RIGL/title-2")
+    assert sorted(os.listdir(out)) == ["response_001_GET_RIGL-title-1.body", "response_002_POST_search.body", "response_003_GET_RIGL-title-2.body"]
+    assert [(e["method"], e["host"], e["path"], e["status"]) for e in summary["saved"]] == [
+        ("GET", "status.rilegislature.gov", "/RIGL/title-1", 200), ("POST", "status.rilegislature.gov", "/search", 200),
+        ("GET", "status.rilegislature.gov", "/RIGL/title-2", 200)]
+    assert (out / "response_002_POST_search.body").read_bytes() == b"<html>ok " + f"{_RI}/search".encode() + b"</html>"
+    assert summary["saved"][1]["bytes"] == len((out / "response_002_POST_search.body").read_bytes()) and summary["seen"] == 3
+
+
+def test_record_responses_stops_at_the_cap_and_keeps_the_first_ones(tmp_path):
+    sc = _RecScraper()
+    summary, out = _record(tmp_path, sc, 2)
+    for n in range(5):
+        sc.get(f"{_RI}/p{n}")
+    assert sorted(os.listdir(out)) == ["response_001_GET_p0.body", "response_002_GET_p1.body"]
+    assert len(summary["saved"]) == 2 and summary["seen"] == 5 and len(sc.calls) == 5  # the scraper's own requests all went on
+
+
+def test_record_responses_never_saves_request_headers_form_data_or_query_values(tmp_path):
+    import json
+
+    sc = _RecScraper()
+    summary, out = _record(tmp_path, sc, 5)
+    sc.post(f"{_RI}/search?key=SECRETKEY&token=TOK&apikey=AK&api_key=AK2&page=2", data={"viewstate": "SESSIONSTATE", "pw": "FORMSECRET"},
+            headers={"X-API-Key": "HEADERSECRET"}, params={"key": "PARAMSECRET"})
+    sc.get(f"{_RI}/a;key=PATHSECRET/b;token=PT")
+    everything = json.dumps(summary) + "".join(f"{n}" for n in os.listdir(out)) + "".join(vj.response_report_lines(summary))
+    for secret in ("SECRETKEY", "TOK", "AK2", "AK", "SESSIONSTATE", "FORMSECRET", "HEADERSECRET", "PARAMSECRET", "PATHSECRET", "PT", "page=2", "?"):
+        assert secret not in everything, secret
+    assert [e["path"] for e in summary["saved"]] == ["/search", "/a;key=/b;token="]  # the query is dropped, a key in the path is blanked
+
+
+def test_record_responses_skips_non_200_empty_and_oversize_without_using_a_slot(tmp_path):
+    sc = _RecScraper({("GET", f"{_RI}/404"): (b"gone", 404), ("GET", f"{_RI}/301"): (b"x", 301), ("GET", f"{_RI}/empty"): (b"", 200),
+                      ("GET", f"{_RI}/big"): (b"x" * 11, 200),
+                      ("GET", f"{_RI}/good"): (b"good", 200), ("GET", f"{_RI}/later"): (b"later", 200)})
+    summary, out = _record(tmp_path, sc, 1, max_bytes=10)
+    for p in ("404", "301", "empty", "big", "good", "later"):
+        sc.get(f"{_RI}/{p}")
+    assert os.listdir(out) == ["response_001_GET_good.body"]
+    assert summary["skipped_oversize"] == 1 and summary["seen"] == 6
+    assert "1 skipped as over" in vj.response_report_lines(summary)[0]
+
+
+def test_record_responses_is_transparent_same_object_same_arguments_errors_pass_through(tmp_path):
+    sc = _RecScraper()
+    real_answer = _Resp(b"body")
+    sc.request = lambda method, url, **kw: real_answer  # a replaced client: the wrapper wraps whatever was there
+    summary, _ = _record(tmp_path, sc, 5)
+    assert sc.post(f"{_RI}/x", data={"a": 1}) is real_answer and sc.get(f"{_RI}/y") is real_answer
+    sc2 = _RecScraper()
+    _record(tmp_path / "two", sc2, 5)
+    sc2.post(f"{_RI}/x", data={"a": 1}, headers={"H": "v"}, timeout=3)
+    assert sc2.calls == [("POST", f"{_RI}/x", None, {"a": 1}, {"H": "v"})]  # exactly one request, arguments untouched
+
+    class Boom(_RecScraper):
+        def request(self, *a, **kw):
+            raise TimeoutError("read timed out")
+
+    sc3 = Boom()
+    s3, out3 = _record(tmp_path / "three", sc3, 5)
+    try:
+        sc3.get(f"{_RI}/x")
+        raise AssertionError("the scraper's own error must reach the scraper")
+    except TimeoutError:
+        pass
+    assert s3["saved"] == [] and not out3.exists()
+
+
+def test_record_responses_a_save_error_is_counted_and_the_scraper_still_gets_its_answer(tmp_path):
+    sc = _RecScraper()
+    blocker = tmp_path / "responses"
+    blocker.write_text("a file where the folder should be")
+    summary = vj.record_scraper_responses(sc, 5, str(blocker))
+    assert sc.get(f"{_RI}/x").status_code == 200
+    assert summary["save_errors"] == 1 and summary["saved"] == []
+
+
+def test_record_responses_keeps_both_files_when_paths_sanitise_alike_and_can_be_stopped(tmp_path):
+    sc = _RecScraper()
+    summary, out = _record(tmp_path, sc, 5)
+    sc.get(f"{_RI}/a-b")
+    sc.get(f"{_RI}/a/b")
+    assert len(os.listdir(out)) == 2
+    vj.stop_recording_responses(sc)
+    sc.get(f"{_RI}/c")
+    assert len(os.listdir(out)) == 2 and "request" not in sc.__dict__
+
+
+def _recording_scraper_class(requests_made):
+    import json as _json
+
+    class Scraper(_RecScraper):
+        def __init__(self, juris, datadir, strict_validation=False):
+            super().__init__()
+            self.datadir, self.retry_attempts = datadir, 5
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def do_scrape(self, **kw):
+            for method, path in requests_made:
+                (self.post if method == "POST" else self.get)(f"{_RI}{path}")
+            with open(os.path.join(self.datadir, "bill_1.json"), "w") as f:
+                _json.dump({"identifier": "H 1", "sources": [{"url": f"{_RI}/"}], "versions": []}, f)
+
+        def post_scrape_get(self, url):
+            return self.get(url)
+
+    return Scraper
+
+
+def test_gate_d_records_the_dry_scrapes_own_requests_and_not_later_ones(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("GET", "/"), ("POST", "/search"), ("POST", "/search"), ("GET", "/bill/1")])
+    summ = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=3, response_summary=summ)
+    folder = tmp_path / "data" / "_probe" / "ri" / "responses"
+    assert sorted(os.listdir(folder)) == ["response_001_GET_index.body", "response_002_POST_search.body", "response_003_POST_search.body"]
+    assert result.status == "pass" and len(summ["saved"]) == 3 and summ["seen"] == 4
+    assert any(d.startswith("responses: 3 of up to 3 saved from 4 request(s)") for d in result.details)
+    assert any(d.startswith("responses: POST status.rilegislature.gov/search: status 200") for d in result.details)
+    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "ri", "bill_1.json")]  # responses are not sample files
+
+
+def test_gate_d_default_records_nothing_and_changes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    made = [("GET", "/"), ("POST", "/search")]
+    cls = _recording_scraper_class(made)
+    plain, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "a"))
+    zero, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "b"), record_responses=0, response_summary={})
+    strip = lambda g: [d for d in g.details if not d.startswith("wall clock") and not d.startswith("avg per-bill")]  # noqa: E731
+    assert (plain.status, strip(plain)) == (zero.status, strip(zero))
+    assert not (tmp_path / "a" / "_probe" / "ri" / "responses").exists() and not (tmp_path / "b" / "_probe" / "ri" / "responses").exists()
+    assert not any(d.startswith("responses:") for d in zero.details)
+
+
+def test_result_json_records_record_responses_only_when_used(tmp_path, monkeypatch):
+    default = _emit(tmp_path / "d", monkeypatch)
+    zero = _emit(tmp_path / "z", monkeypatch, record_responses=0)
+    assert default == zero and "record_responses" not in zero and "responses" not in zero
+    used = _emit(tmp_path / "u", monkeypatch, record_responses=5)
+    assert used["record_responses"] == 5 and "responses" in used
+    assert {k: v for k, v in used.items() if k not in ("record_responses", "responses")} == zero
+
+
+def test_record_responses_option_is_refused_before_anything_runs(capsys):
+    import pytest
+
+    cases = [["ri", "--record-responses", "3"], ["ri", "--fargate", "--record-responses", "41"], ["ri", "--fargate", "--record-responses", "-1"],
+             ["ri", "--from-dir", "x", "--record-responses", "3"]]
+    with patch.object(vj, "load_and_validate", side_effect=AssertionError("must be refused before anything runs")):
+        for argv in cases:
+            with pytest.raises(SystemExit):
+                vj.main(argv)
+    err = capsys.readouterr().err
+    assert "only works with --fargate" in err and "takes 1 to 40 (got 41)" in err and "(got -1)" in err
+    with patch.object(vj, "load_and_validate", side_effect=RuntimeError("stop here")):
+        for n in ("1", "40"):
+            with pytest.raises(RuntimeError):
+                vj.main(["ri", "--fargate", "--record-responses", n])
+
+
+def test_gate_d_stops_recording_before_the_page_saver_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("POST", "/search")])
+    summ, pages = {}, {}
+    vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=5, response_summary=summ,
+                  save_pages_urls=[f"{_RI}/page"], page_summary=pages)
+    assert pages["gets"] == 1 and len(pages["saved"]) == 1  # the page saver did fetch
+    assert os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses") == ["response_001_POST_search.body"] and summ["seen"] == 1
