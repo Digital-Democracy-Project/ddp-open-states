@@ -834,7 +834,9 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   address and wants the scraper's own headers (Colorado answers HTTP 406 without its browser-like User-Agent and Accept),
   `probe-on-fargate <st> --save-pages URL [URL ...]` (one state, at most 8 URLs, default none) makes the task fetch exactly
   those pages once each after the bounded scrape, through the scraper's own client and the `HEADERS` its module defines,
-  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs (another host or a
+  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs, and, always (also when no bill was sampled, as in Connecticut), the exact host of the
+  state's declared site, the `url` in the openstates metadata that the jurisdiction reads (`juris.url`, not the scraper module; OPEN-1089; the report line names where each allowed host came from;
+  needs an image built after that change). Another host or a
   ninth URL is refused before any request); at least 10 s between requests; redirects are not followed (a 3xx ends
   the run); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
   (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
