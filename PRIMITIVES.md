@@ -2365,6 +2365,21 @@ characters = 6423, 60 x 120 = 7623, 60 x 140 = 8823). `probe-on-fargate` measure
 launch when it is over `MAX_OVERRIDES_CHARS` (minus 200 spare); the answer is to drop `#` lines or split the list in two runs.
 **Do not** write a second page fetcher, a second pacing loop or a bucket upload for the list. Needs a new scrapers image.
 
+**Following the saved bill pages to their vote pages (OPEN-1122, Mississippi and North Dakota only).** `verify-jurisdiction <st>
+--fargate --save-bill-pages FILE --save-vote-pages` (`probe-on-fargate <st> --save-bill-pages FILE --save-vote-pages`; default off,
+which changes nothing; refused in argument parsing without a bill-pages list or for a state other than `ms`, `nd`) runs the
+OPEN-1096 page saver, then `vote_page_urls(st, saved_pages, pages_dir)` derives the vote pages from the pages just saved **the way the
+state's own scraper does** and fetches them through **the same `save_pages()`** (same client, headers, same-host rule, stop rules,
+`checked_get()`, 2 s gap, `key=` refusal), into `_probe/<st>/vote-pages/` (report lines labelled `vote-pages:`; `result.json` has
+`save_vote_pages` and `vote_pages`). Mississippi: each `ACT_VOTE` under `//HISTORY/ACTION` of a saved bill XML (the roll-call PDF),
+on the XML's own scheme and host (the scraper adds an `http://` prefix the site redirects; the page saver follows a redirect to a declared host, OPEN-1121, each hop counted in the 60-GET budget and passed as `get_cap`).
+North Dakota: the bill-overview URL with `/bo` and `bill-overview` replaced by `/ba` and `bill-actions` (the page the scraper reads
+the votes from, with a plain `requests.get`, which `--record-responses` therefore cannot see). **At most 30 vote pages** per run
+(`MAX_VOTE_PAGES`) **and never more than 60 GETs in all with the bill pages** (Ramon's 60-a-state cap, OPEN-1021 comment 25433: the vote pages get what
+the bill pages left; the count left out is reported), never after the bill-pages run stopped. **Do not** add a second link follower:
+a new state's rule is one more branch in `vote_page_urls()`. **Needs an image built after this change** (an older image: exit 2).
+**Oregon and Wyoming need nothing here:** their data comes from an OData and a JSON service the scraper reaches with its own client
+(`self.scraper.get` / `self.get`), so `--record-responses` (OPEN-1107, #549) saves those bodies without a URL list.
 **Recording the scraper's own responses (OPEN-1107).** `verify-jurisdiction <st> --fargate --record-responses N` (default 0, which
 changes nothing; 1 to 40, refused in argument parsing otherwise; `probe-on-fargate <st> --record-responses N` passes it through as
 one small integer, 22 characters of the 8192-character ECS overrides limit) calls `record_scraper_responses(scraper, N, dir)` from
