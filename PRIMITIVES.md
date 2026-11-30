@@ -2328,6 +2328,16 @@ Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and cou
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
 (one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
 
+**A raised gate or dry scrape leaves its traceback (OPEN-1044).** When gate D's dry scrape raises, or any gate crashes
+(`guarded()`), `log_traceback(label, exc)` in `verify-jurisdiction` prints the full traceback to stderr (the Fargate task
+log) under `TRACEBACK (<label>):` and returns a block that goes into that gate's report.md details as a labelled, fenced
+block capped to the LAST `TRACEBACK_REPORT_LINES` (40) lines (the raise site is at the end). The gate's own one-line
+summary (`dry scrape raised: ...`, `gate X crashed: ...`) is unchanged. Nothing reads `os.environ`; a traceback holds
+paths, source lines and the exception text only. `render_report()` fences a detail that starts `traceback (`, so reuse that for another
+long block: **do not add a second traceback printer or a per-gate try/except that prints the error some other way.** Only
+a gate that raises is covered: a gate that catches its own error (gate A's `get_session_list() raised`, gate B's import
+failure) still shows only its line. Runs from the image, so it takes effect in the next scrapers image.
+
 **The sample limit counts bills (OPEN-459).** `--sample-bills N` stops the dry scrape after N *bills*, each with its
 vote events; `--max-objects M` (default 300) is a separate cap on everything the scraper returns. The cap bounds what
 is **pulled** from the scraper, not only what is kept, because every vote event is a request to the state's website:
