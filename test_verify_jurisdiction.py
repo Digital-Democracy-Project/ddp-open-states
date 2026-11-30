@@ -2386,7 +2386,7 @@ def test_save_bill_pages_file_and_text_give_the_same_list(tmp_path):
     assert len(seen) == 2  # both got past argument parsing (a 3-URL list, comments and blanks ignored)
 
 
-# ── OPEN-1089: with no bill sampled, the scraper's own declared site is also an allowed host (and nothing else) ──
+# ── OPEN-1089: the state's declared site (juris.url, from the openstates metadata) is always an allowed host, besides the sampled bills' hosts (and nothing else) ──
 
 
 class _DeclaredSiteJuris:
@@ -2439,7 +2439,8 @@ def test_no_bill_sampled_allows_the_declared_site_host_connecticut_and_arizona(t
 
 
 def test_no_bill_sampled_still_refuses_a_third_party_or_other_state_host_and_a_look_alike(tmp_path, monkeypatch):
-    urls = ["https://evil.example/x", "https://www.azleg.gov/rules/", "https://www.cga.ct.gov.evil.example/x", "ftp://www.cga.ct.gov/x"]
+    urls = ["https://evil.example/x", "https://www.azleg.gov/rules/", "https://www.cga.ct.gov.evil.example/x", "ftp://www.cga.ct.gov/x",
+            "https://evilwww.cga.ct.gov/x", "https://x.www.cga.ct.gov/x", "https://cga.ct.gov/x"]
     summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, "http://www.cga.ct.gov")
     assert src.gets == [] and all(e["outcome"].startswith("refused before any request") for e in summ["pages"])
     assert "www.cga.ct.gov (declared site)" in summ["pages"][0]["outcome"]  # a refusal says which hosts are allowed
@@ -2451,10 +2452,27 @@ def test_no_bill_and_no_declared_site_allows_nothing(tmp_path, monkeypatch):
         assert src.gets == [] and summ["allowed_hosts"] == {}, url
 
 
-def test_a_sampled_bill_keeps_the_old_rule_and_the_declared_site_adds_nothing(tmp_path, monkeypatch):
-    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_CO_PAGES[0], _CT_PAGE], "http://www.cga.ct.gov", bills=True)
-    assert src.gets == [_CO_PAGES[0]]  # only the sampled bill's host; the declared host is not added when a bill was sampled
-    assert summ["allowed_hosts"] == {"leg.colorado.gov": "sampled bill"}
+def test_a_sampled_bill_host_and_the_declared_host_are_both_allowed_and_nothing_else(tmp_path, monkeypatch):
+    # Arizona shape: bills sampled on one host, the rules page on the declared www host (fake leg.colorado.gov stands for apps.azleg.gov)
+    urls = [_CO_PAGES[0], _CT_PAGE, "https://evil.example/x", "https://www.cga.ct.gov.evil.example/x", "https://other-state.test/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, "http://www.cga.ct.gov", bills=True)
+    assert src.gets == [_CO_PAGES[0], _CT_PAGE]
+    assert summ["allowed_hosts"] == {"leg.colorado.gov": "sampled bill", "www.cga.ct.gov": "declared site"}
+
+
+def test_declared_and_sampled_host_the_same_gets_both_labels_and_no_subdomain_or_suffix_match(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, ["https://sub.leg.colorado.gov/x", "https://leg.colorado.gov/bills/HB26-1033"],
+                              "https://leg.colorado.gov/", bills=True)
+    assert summ["allowed_hosts"] == {"leg.colorado.gov": "sampled bill, declared site"}
+    assert src.gets == ["https://leg.colorado.gov/bills/HB26-1033"]  # a subdomain is not the declared host
+
+
+def test_the_state_shapes_arizona_north_dakota_minnesota_oklahoma_are_accepted_beside_a_sampled_bill(tmp_path, monkeypatch):
+    for site in ("https://www.azleg.gov/", "https://www.legis.nd.gov", "https://www.leg.mn.gov/", "https://www.oklegislature.gov"):
+        host = site.split("/")[2]
+        summ, src = _gate_d_pages(tmp_path / host, monkeypatch, [f"https://{host}/calendar", f"https://x.{host}/y"], site, bills=True)
+        assert src.gets == [f"https://{host}/calendar"], host
+        assert summ["allowed_hosts"][host] == "declared site"
 
 
 def test_declared_site_does_not_loosen_caps_stop_or_key_rules(tmp_path, monkeypatch):

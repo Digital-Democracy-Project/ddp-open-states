@@ -72,8 +72,8 @@ empty answer; a document over 5 MB is skipped and counted. The report (gate D) a
 --save-pages URL [URL ...] (OPEN-1021, --fargate only, default none = nothing changes, at most 8) fetches those pages of the
 state's own bill site, once each, with the same scraper object and client as the dry scrape (its retries off, and the
 HEADERS its module defines, e.g. Colorado's browser-like User-Agent and Accept), at least 10 s apart, into
-_probe/<st>/pages/. Only the host of the sampled bills' own source URLs (and, ONLY when no bill was sampled, the host of the
-scraper's own declared site, its jurisdiction url: OPEN-1089; the report names each host's source); any other host or a ninth URL is refused
+_probe/<st>/pages/. Only the host of the sampled bills' own source URLs (and, always, the exact host of the
+state's own declared site, the url in the openstates metadata (juris.url): OPEN-1089; the report names each host's source); any other host or a ninth URL is refused
 before any request. The first refusal, challenge, timeout, rate limit, 406 or empty answer ends it. One report line per URL.
 
 --save-bill-pages FILE (OPEN-1096, --fargate only, default none = nothing changes) is --save-pages for a list of up to 60
@@ -766,19 +766,21 @@ def bill_source_hosts(bill_files):
 
 
 def declared_site_hosts(juris):
-    """OPEN-1089: the host of the scraper's OWN declared site (the jurisdiction's `url`, which the scraper module sets
-    itself), as a set of one host or none. Only an http(s) address counts. Nothing is taken from the URLs asked for."""
+    """OPEN-1089: the host of the state's OWN declared site, as a set of one host or none: `juris.url`, which openstates'
+    Jurisdiction reads from the openstates METADATA for the state (openstates.metadata: CT http://www.cga.ct.gov/), not
+    from the scraper module. Only an http(s) address counts. Nothing is taken from the URLs asked for."""
     parsed = urlparse(str(getattr(juris, "url", None) or ""))
     return {parsed.hostname.lower()} if parsed.scheme in ("http", "https") and parsed.hostname else set()
 
 
 def allowed_page_hosts(bill_files, juris):
     """The hosts --save-pages / --save-bill-pages may ask, each with where it came from: the sampled bills' sources
-    ("sampled bill"), and ONLY when no bill was sampled, the scraper's own declared site ("declared site"), so a state
-    whose dry scrape wrote no bill (Connecticut) can still save its own pages. With a sampled bill the rule is unchanged."""
+    ("sampled bill") and ALWAYS the state's declared site, juris.url from the openstates metadata ("declared site"; both labels when it is the same host), so a
+    state's calendar or rules page on another host than its bills (Arizona, North Dakota, Minnesota, Oklahoma) can be saved and
+    a state whose dry scrape wrote no bill (Connecticut) can too. The declared host adds to the sampled hosts, never replaces them."""
     hosts = {h: "sampled bill" for h in bill_files and bill_source_hosts(bill_files)}
-    if not bill_files:
-        hosts.update({h: "declared site" for h in declared_site_hosts(juris)})
+    for h in declared_site_hosts(juris):
+        hosts[h] = f"{hosts[h]}, declared site" if h in hosts else "declared site"
     return hosts
 
 
