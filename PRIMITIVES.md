@@ -864,6 +864,19 @@ step matters — a newer pip breaks one of the pinned deps' build.
   login, OPEN-639); it launches nothing. **Not built here, on purpose:** a third production task family, ddp-sync choosing a task
   definition per state, a manifest entry for California, or a Postgres port of the loader; those wait for the trial's numbers.
   `RUNBOOK.md` → "California on Fargate: the timed trial (OPEN-1017)".
+  **The California release image and family (OPEN-1131, after Ramon's 2026-11-30 "we can unblock california"):** every
+  `deploy-scrapers-image.sh` run now also builds `Dockerfile.california` **on the shared image it has just built** (so it is never
+  left on an old base), checks it with `check-california-image.sh` (the in-image checks, extracted from the trial script and shared
+  with it: MySQLdb, the packaged MariaDB as the `scraper` user with grant tables on and a GRANT, wget/unzip, the loader import), pushes
+  it as `ddp-scrapers:ca-<tag>` (e.g. `ca-v70`) and registers its own family **`ddp-scrapers-ca`**, derived from the new `ddp-scrapers`
+  revision by `california_trial_taskdef.py` (`california_task_definition()`, the trial's `trial_task_definition()` is a wrapper; same
+  roles, logs, environment and secrets, California's size: 2 vCPU, 8 GiB, 50 GiB temporary disk, `CA_TRIAL_CPU`/`CA_TRIAL_MEMORY`/
+  `CA_TRIAL_STORAGE_GIB`). **`ddp-scrapers-ca` never carries the database login** (the OPEN-639 rule): the guard reads every container and
+  runs again on the result, and a test fails if either is removed. California's image failing its checks stops the whole release before
+  any push or registration. Registration order: ca, db, then `ddp-scrapers`. Nothing launches the family: ddp-sync choosing it for
+  California is SYNC-217; the manifest entry, motion and scorecard rules are OPEN-1066. **Do not** build a second California path or
+  copy the checks. `test_deploy_scrapers_image.py` (family, login, the whole release run with stand-in commands) and
+  `test_california_trial.py`. A release is a person's step with Ramon's go.
   **It builds on the Mac's TEST Docker VM, never the main one (OPEN-860, AGENTS-250):** step 0a takes `DOCKER_HOST` from
   ddp-agents' `deployment/scripts/colima-test.sh` (the one place that knows where the VM is), stops with a clear message if
   DDP-HOT is not mounted or the VM is not running (nothing is built, pushed or cloned; it never falls back to the main VM that
