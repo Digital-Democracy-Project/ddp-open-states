@@ -2593,17 +2593,18 @@ def test_the_vote_pages_get_what_the_bill_pages_left_of_the_sixty_get_cap(tmp_pa
     assert any("vote-pages: 105 more vote page(s) were found and not asked for (cap 5" in d for d in result.details)
 
 
-def test_a_redirect_followed_for_a_vote_page_counts_against_the_sixty_get_cap(tmp_path, monkeypatch):
-    # OPEN-1121 x OPEN-1122: the remaining budget is the vote list's GET cap, so a hop cannot push the state past 60 GETs.
-    bills = [f"{_MS_HOST}/documents/2026/xml/HB{n:04d}.xml" for n in range(1, 59)]  # 58 bill pages: 2 GETs left of 60
-    first, second = f"{_MS_HOST}/Senate/votes/2026/S0001.pdf", f"{_MS_HOST}/Senate/votes/2026/S0002.pdf"
-    answers = {u: (_ms_xml("../../../../Senate/votes/2026/S0001.pdf", "../../../../Senate/votes/2026/S0002.pdf"), 200) for u in bills}
-    answers[first] = _redirect(first + "?x=1")
-    answers[first + "?x=1"] = (b"%PDF", 200)
-    answers[second] = (b"%PDF", 200)
-    _, src, _, votes, _ = _gate_d_ms(tmp_path, monkeypatch, answers, urls=bills)
-    assert len(src.gets) == 60 and src.gets[-2:] == [first, first + "?x=1"]   # the hop used the 2nd GET: the 2nd vote page waits
-    assert votes["gets"] == 2 and "GET cap of 2" in votes["stopped"]
+def test_a_vote_page_redirect_is_followed_within_the_remaining_sixty_get_budget_and_no_further(tmp_path, monkeypatch):
+    # OPEN-1121 x OPEN-1122: the remaining budget (60 minus the bill-page GETs, hops included) is the vote list's GET cap, not the
+    # number of vote URLs: one vote page with 2 GETs left may follow its one hop; with only 1 left the hop is refused.
+    first = f"{_MS_HOST}/Senate/votes/2026/S0001.pdf"
+    for n_bills, followed in ((58, True), (59, False)):
+        bills = [f"{_MS_HOST}/documents/2026/xml/HB{n:04d}.xml" for n in range(1, n_bills + 1)]
+        answers = {u: (_ms_xml("../../../../Senate/votes/2026/S0001.pdf"), 200) for u in bills}
+        answers[first] = _redirect(first + "?x=1")
+        answers[first + "?x=1"] = (b"%PDF", 200)
+        _, src, _, votes, _ = _gate_d_ms(tmp_path / str(n_bills), monkeypatch, answers, urls=bills)
+        assert (len(src.gets) == 60 and src.gets[-1] == first + "?x=1") if followed else (len(src.gets) == 60 and src.gets[-1] == first)
+        assert (votes["stopped"] is None) if followed else ("GET cap of 1" in votes["stopped"])
 
 
 def test_no_vote_page_is_asked_for_when_the_bill_pages_used_all_sixty(tmp_path, monkeypatch):
