@@ -132,7 +132,8 @@ STUBS = {
     "mariadb-admin": "exit 0",
     "sleep": "exit 0",
     "python3": 'if [ "${1:-}" = "-m" ]; then exit "${STUB_DOWNLOAD_RC:-0}"; fi; echo 200',   # the loader
-    "wget": 'printf "%b" "${STUB_WGET_OUT:-  HTTP/1.1 200 OK\\n}" >&2',                                 # the HEAD check (wget --spider -S)
+    # prints only when called with -S, as real wget does (without -S no response headers appear)
+    "wget": 'case " $* " in *" -S "*) printf "%b" "${STUB_WGET_OUT:-  HTTP/1.1 200 OK\\n}" >&2;; esac',                                 # the HEAD check (wget --spider -S)
     "du": 'echo "5\t$3"',
     "df": 'printf "Filesystem 1M-blocks Used Available\\nx 1 1 99\\n"',
 }
@@ -209,6 +210,9 @@ def test_the_downloads_check_uses_wget_and_reports_its_status(sandbox):
     # a redirect chain reports the final answer, not the first (wget follows redirects)
     p, _ = _run(sandbox, "ca", STUB_WGET_OUT="  HTTP/1.1 302 Found\\n  HTTP/1.1 403 Forbidden\\n")
     assert "TRIAL downloads_status=403" in p.stdout and "downloads_status=302" not in p.stdout
+    # a response HEADER that merely contains "HTTP/" (real wget -S prints headers) must not replace the status (review finding)
+    p, _ = _run(sandbox, "ca", STUB_WGET_OUT="  HTTP/1.1 200 OK\\n  Server: BaseHTTP/0.6\\n")
+    assert "TRIAL downloads_status=200" in p.stdout
     assert "import urllib" not in _text("docker-entrypoint-california.sh")
 
 

@@ -46,7 +46,7 @@ trial "step=db_start seconds=$(since "$t")"
 # 2. Does the Legislature's downloads server accept requests from this network?
 # wget, not Python's own client: the site's Cloudflare rule refuses Python's default client name with a 403 (error 1010), so a
 # urllib probe reported a false 403 on the first trial. wget is what the loader itself uses to fetch the kit.
-status=$(wget --spider -S -q -T 30 -t 1 https://downloads.leginfo.legislature.ca.gov/pubinfo_load.zip 2>&1 | awk '/HTTP\//{s=$2} END{print s}' || true)   # the LAST status: wget follows redirects
+status=$(wget --spider -S -q -T 30 -t 1 https://downloads.leginfo.legislature.ca.gov/pubinfo_load.zip 2>&1 | awk '/^ *HTTP\//{s=$2} END{print s}' || true)   # the LAST status: wget follows redirects
 trial "downloads_status=${status:-none}"
 
 # 3. Download and load the dump (drops and recreates capublic, then loads the newest pubinfo_daily_<day>.zip)
