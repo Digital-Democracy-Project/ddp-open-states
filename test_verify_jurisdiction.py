@@ -1472,6 +1472,78 @@ def test_gate_a_fails_on_an_empty_generator_session_list():
     assert "no sessions" in result.summary
 
 
+# ── gate A names the sessions the site lists that ours lacks, and the reverse (OPEN-1123) ──────────────────────
+
+
+class _SiteSessions:
+    """A scraper stand-in: the site's list, and our list as core's check_session_list() reads it."""
+
+    def __init__(self, site, ours, ignored=(), scraped_names=None):
+        self._site = site
+        self.legislative_sessions = [
+            {"identifier": i, **({"_scraped_name": scraped_names[i]} if scraped_names and i in scraped_names else {})}
+            for i in ours
+        ]
+        self.ignored_scraped_sessions = list(ignored)
+
+    def get_session_list(self):
+        return list(self._site)
+
+
+def test_gate_a_names_a_site_session_our_list_lacks_even_when_the_check_fails():
+    from openstates.cli.update import CommandError
+
+    with patch("openstates.cli.update.check_session_list", side_effect=CommandError("Session(s) 2027 were reported")):
+        result = vj.run_gate_a(_SiteSessions(["2026", "2027"], ["2026"]), "xx")
+    assert result.status == "fail"
+    assert "site lists, our scraper's list lacks: 2027" in result.details
+    assert "our list has, the site does not list: none" in result.details
+
+
+def test_gate_a_names_what_our_list_has_that_the_site_does_not_list_on_a_pass():
+    with patch("openstates.cli.update.check_session_list", return_value={"2026"}):
+        result = vj.run_gate_a(_SiteSessions(["2026"], ["2026", "2027"]), "xx")
+    assert result.status == "pass"
+    assert result.summary == "1 scraped session(s), 1 active"
+    assert "site lists, our scraper's list lacks: none" in result.details
+    assert "our list has, the site does not list: 2027" in result.details
+    assert result.details[0] == "active: 2026"  # the line that was always there is unchanged
+
+
+def test_gate_a_diff_uses_the_scraped_name_and_the_ignored_sessions_like_core():
+    site = ["2026 Regular Session", "2025 Special"]
+    with patch("openstates.cli.update.check_session_list", return_value={"2026"}):
+        result = vj.run_gate_a(
+            _SiteSessions(site, ["2026"], ignored=["2025 Special"], scraped_names={"2026": "2026 Regular Session"}), "xx")
+    assert "site lists, our scraper's list lacks: none" in result.details
+    assert "our list has, the site does not list: none" in result.details
+
+
+def test_gate_a_diff_lists_several_names_sorted():
+    lines = vj.session_diff_lines(_SiteSessions(["2028", "2027", "2026"], ["2026", "2025", "2024"]), ["2028", "2027", "2026"])
+    assert lines == ["site lists, our scraper's list lacks: 2027, 2028", "our list has, the site does not list: 2024, 2025"]
+
+
+def test_gate_a_says_so_when_the_scraper_has_no_site_session_list():
+    class NoList:
+        legislative_sessions = [{"identifier": "2026"}]
+
+        def get_session_list(self):
+            raise NotImplementedError()
+
+    result = vj.run_gate_a(NoList(), "xx")
+    assert result.status == "fail"
+    assert any("no site session list" in d for d in result.details)
+
+
+def test_gate_a_diff_reaches_the_report_and_result_json_as_names_only():
+    with patch("openstates.cli.update.check_session_list", return_value={"2026"}):
+        gate = vj.run_gate_a(_SiteSessions(["2026", "2027"], ["2026"]), "xx")
+    d = gate.to_dict()
+    assert "site lists, our scraper's list lacks: 2027" in d["details"]
+    assert vj.GateResult.from_dict(d).details == gate.details
+
+
 def test_guarded_turns_a_raising_gate_into_a_failed_gate_that_names_the_error():
     def boom():
         raise ModuleNotFoundError("No module named 'MySQLdb'")

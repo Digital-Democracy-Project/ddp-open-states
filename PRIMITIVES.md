@@ -2339,6 +2339,13 @@ Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and cou
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
 (one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
 
+**Gate A names the session difference (OPEN-1123).** `session_diff_lines(juris, site_sessions)` adds two lines, names only, to gate A's
+details (so to `report.md` and `result.json`, on a pass and on the failure that stops the run): "site lists, our scraper's list lacks: ..."
+(what core's `check_session_list()` refuses, e.g. a 2027 session we do not know) and "our list has, the site does not list: ...". A
+session's `_scraped_name` (else its identifier) is the name the site uses; `ignored_scraped_sessions` counts as known, as in core. A scraper
+with no site list (`get_session_list` not implemented) fails gate A with a detail saying so. **No new request:** it uses the one
+`get_session_list()` call gate A already made. Do not write a second session comparison; read these lines.
+
 **Saving a list of bills' status pages (OPEN-1096).** `verify-jurisdiction <st> --fargate --save-bill-pages FILE` (default none,
 which changes nothing) is the OPEN-1021 page saver for up to 60 URLs: FILE is UTF-8, one absolute URL per line, blank and `#`
 lines ignored (`bill_page_urls()`; a 61st URL is refused in argument parsing before anything runs). It is **the same
