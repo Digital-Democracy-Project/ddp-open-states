@@ -2410,6 +2410,10 @@ under its own cap `MAX_RECORD_ERRORS` (5, apart from N; the rest counted in `err
 an error with no response (timeout, connection) saves nothing. Summary keys `errors`, `error_limit`, `errors_over_cap`. **Gate A's `get_session_list()` is covered by the same `save_refusal()` (OPEN-1130)**
 (it runs outside the scraper's request method): `new_response_summary()` makes one summary in `main`, gate A and gate D both fill it, so the cap is shared; gate A's error line is unchanged and its details name the saved file. **Do not** add a second request wrapper, copy these bodies out of the file cache, or record headers/form data.
 Needs a new scrapers image.
+**FTP data ports (OPEN-1134):** `record_ftp_data_ports(summary)` (a context manager in `verify-jurisdiction`, wrapped around gate D under `--fargate` only) wraps
+`ftplib.parse227` / `parse229`, returns ftplib's own result unchanged and counts the data PORT NUMBER only (never the address); `ftp_port_stats()` /
+`ftp_port_report_lines()` give connections, distinct ports, min, max and the sorted list when `FTP_PORT_LIST_MAX` (50) or fewer; report line and
+`result.json` key `ftp_data_ports` exist only when a data connection was made. **Do not** log the server's reply or address, or add a second FTP hook.
 
 **A raised gate or dry scrape leaves its traceback (OPEN-1044).** When gate D's dry scrape raises, or any gate crashes
 (`guarded()`), `log_traceback(label, exc)` in `verify-jurisdiction` prints the full traceback to stderr (the Fargate task

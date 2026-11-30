@@ -98,12 +98,16 @@ OPEN-1127: with N set, a request of the scraper's own that RAISES an HTTP error 
 first 64 KB of the body (Location is cut to scheme, host and path). The same exception is re-raised unchanged. A timeout or connection error (no response) saves nothing.
 OPEN-1130: gate A's get_session_list() call (it runs before the dry scrape, outside the scraper's request method) is covered the same way: a raised HTTP
 error with a response is saved by the same save_refusal(), under the same cap of 5 shared with gate D's; gate A's error line is unchanged.
+OPEN-1134 (--fargate, always on, no option): during gate D's dry scrape ftplib's passive-reply parsers (parse227, parse229) are wrapped, and the report and result.json
+(`ftp_data_ports`) give the number of FTP data connections, the distinct data ports, min, max and the sorted list when 50 or fewer: port NUMBERS only,
+never the address in the reply. Only when a data connection was made; a state without FTP is unchanged.
 
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
 """
 
 import argparse
+import contextlib
 import datetime
 import glob
 import hashlib
@@ -1177,6 +1181,68 @@ def response_report_lines(summary):
     return lines
 
 
+# OPEN-1134: the passive-mode data ports an FTP server names, so a firewall rule for it (Texas, OPEN-1113) can be as narrow as what the
+# server uses. A passive reply ("227 Entering Passive Mode (a,b,c,d,p1,p2)", or "229 ... (|||port|)" for EPSV) names the data port
+# (p1*256+p2); ftplib reads it with ftplib.parse227 / parse229 and the scrapers never log it. During a --fargate probe's gate D these two
+# functions are wrapped: each call returns exactly what ftplib's own returned and the PORT NUMBER (never the address in the reply) is
+# counted. Nothing is requested; a state without FTP never calls them, so it records nothing and its report is unchanged.
+FTP_PORT_LIST_MAX = 50
+
+
+def new_ftp_port_summary():
+    return {"ports": {}}  # {data port number: how many data connections named it}
+
+
+@contextlib.contextmanager
+def record_ftp_data_ports(summary):
+    import ftplib
+
+    real227, real229 = ftplib.parse227, ftplib.parse229
+
+    def note(result):
+        try:
+            port = result[1]
+            if isinstance(port, int) and not isinstance(port, bool):
+                summary["ports"][port] = summary["ports"].get(port, 0) + 1
+        except Exception:  # noqa: BLE001 -- the recording must never change what ftplib sees
+            pass
+
+    def parse227(resp):
+        result = real227(resp)  # an error reply raises here, unchanged, and records nothing
+        note(result)
+        return result
+
+    def parse229(resp, peer):
+        result = real229(resp, peer)
+        note(result)
+        return result
+
+    ftplib.parse227, ftplib.parse229 = parse227, parse229
+    try:
+        yield summary
+    finally:
+        ftplib.parse227, ftplib.parse229 = real227, real229
+
+
+def ftp_port_stats(summary):
+    """None when no FTP data connection was made; else the numbers the report and result.json carry (ports as numbers only)."""
+    ports = summary.get("ports") or {}
+    if not ports:
+        return None
+    distinct = sorted(ports)
+    return {"connections": sum(ports.values()), "distinct": len(distinct), "min": distinct[0], "max": distinct[-1],
+            "ports": distinct if len(distinct) <= FTP_PORT_LIST_MAX else None}
+
+
+def ftp_port_report_lines(summary):
+    stats = ftp_port_stats(summary)
+    if stats is None:
+        return []
+    listing = f", ports {stats['ports']}" if stats["ports"] is not None else f", {stats['distinct']} distinct ports (more than {FTP_PORT_LIST_MAX}: list not shown)"
+    return [f"ftp data ports (OPEN-1134): {stats['connections']} data connection(s), {stats['distinct']} distinct port(s), "
+            f"min {stats['min']}, max {stats['max']}{listing}; port numbers only, the server's address is never recorded"]
+
+
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
                vote_pages=False, vote_summary=None, record_responses=0, response_summary=None):
@@ -1967,6 +2033,9 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
     if getattr(args, "save_vote_pages", False):  # OPEN-1122: likewise
         payload["save_vote_pages"] = True
         payload["vote_pages"] = ctx.get("vote_pages") or None
+    ftp_stats = ftp_port_stats(ctx.get("ftp_ports") or {})
+    if ftp_stats:  # OPEN-1134: only when an FTP data connection was made, so every other state's result.json is unchanged
+        payload["ftp_data_ports"] = ftp_stats
     if getattr(args, "record_responses", 0):  # OPEN-1107: likewise
         payload["record_responses"] = args.record_responses
         payload["responses"] = ctx.get("responses") or None
@@ -2237,11 +2306,14 @@ def main(argv=None):
             if args.save_vote_pages:  # OPEN-1122
                 ctx["vote_pages"] = {}
                 doc_kwargs.update(vote_pages=True, vote_summary=ctx["vote_pages"])
-        gate_d = guarded(
-            "D", True, run_gate_d,
-            juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects, **doc_kwargs,
-        )
+        ctx["ftp_ports"] = new_ftp_port_summary()
+        with (record_ftp_data_ports(ctx["ftp_ports"]) if args.fargate else contextlib.nullcontext()):  # OPEN-1134
+            gate_d = guarded(
+                "D", True, run_gate_d,
+                juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects, **doc_kwargs,
+            )
         gate_d_result, bill_files = (gate_d, []) if isinstance(gate_d, GateResult) else gate_d[:2]
+        gate_d_result.details = list(gate_d_result.details or []) + ftp_port_report_lines(ctx["ftp_ports"])  # only when a data connection was made
         results.append(gate_d_result)
         results.append(guarded("I", True, run_gate_i, juris, st, session, active_sessions, args.sample_bills,
                                scraped_data_dir, max_objects=args.max_objects)
