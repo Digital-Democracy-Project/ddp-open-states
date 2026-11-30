@@ -237,3 +237,26 @@ def test_deploy_script_checks_the_task_definition_and_the_database_before_anythi
     assert helper < build < smoke < push < register                    # refuse a bad definition and a broken database BEFORE the push
     assert 'test "$(id -un)" = scraper' in code[smoke - 300:smoke]        # and it fails unless the database really runs as the scraper user
     assert "--network none" in code[smoke - 200:smoke]                  # the check needs no network and downloads nothing
+
+
+def _build_only_guard():
+    lines = [l for l in _text("deploy-california-trial.sh").splitlines() if "BUILD_ONLY" in l and not l.lstrip().startswith("#")]
+    assert len(lines) == 1, lines
+    return lines[0]
+
+
+def test_build_only_stops_the_script_after_the_checks_and_before_the_push_and_the_register():
+    code = "\n".join(l for l in _text("deploy-california-trial.sh").splitlines() if not l.lstrip().startswith("#"))
+    guard, smoke = code.index(_build_only_guard()), code.index("mariadb-install-db")
+    push, register = code.index("docker push"), code.index("register-task-definition")
+    assert smoke < guard < push < register                              # after the in-image checks, before anything leaves the machine
+    assert "exit 0" in _build_only_guard()                              # and it really leaves the script
+
+
+@pytest.mark.parametrize("value,stops", [("1", True), ("", False), ("0", False), ("yes", False)])
+def test_build_only_guard_exits_only_when_set_to_one(value, stops):
+    # run the script's own guard line, followed by a marker standing in for the push
+    r = subprocess.run(["bash", "-c", _build_only_guard() + "\necho REACHED_PUSH"], capture_output=True, text=True,
+                       env={"PATH": os.environ["PATH"], "BUILD_ONLY": value, "IMG": "stub"})
+    assert r.returncode == 0
+    assert ("REACHED_PUSH" in r.stdout) is (not stops)
