@@ -110,7 +110,7 @@ SCRAPE_OPTIONAL_FIELDS = {
 }
 
 # OPEN-1136: a plain family name, optionally `:<revision>` (ECS allows letters, digits, hyphens and underscores, up to 255).
-TASK_FAMILY_RE = re.compile(r"^[A-Za-z0-9_-]{1,255}(:[0-9]+)?$")
+TASK_FAMILY_RE = re.compile(r"^[A-Za-z0-9_-]{1,255}(:[0-9]{1,6})?$")
 DB_TASK_FAMILY = "ddp-scrapers-db"  # the only family that may carry the database login (OPEN-639); ddp-sync refuses it under any spelling too
 
 ARCHIVE_FIELDS = {
