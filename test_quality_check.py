@@ -737,6 +737,129 @@ def test_load_govbot_vote_events_skips_malformed_file_not_raise(tmp_path):
     assert _load_govbot_vote_events(str(bill_dir)) == []
 
 
+# ── OPEN-1093: govbot's current layout, `vote_event_logs.jsonl` ────────────────────────
+
+def _jsonl_line(identifier="81-H", chamber="lower", n_yes=2, **over):
+    """One line of govbot's vote_event_logs.jsonl, in the real shape (Utah HB1, 2026-11-30)."""
+    ve = {
+        "identifier": identifier, "motion_text": "House/ passed 3rd reading",
+        "motion_classification": ["passage"], "start_date": "2026-01-28T18:31:08+00:00",
+        "result": "pass", "organization": '~{"classification": "%s"}' % chamber,
+        "legislative_session": "2026", "bill_identifier": "HB 1",
+        "votes": [{"option": "yes", "voter_name": f"Voter {i}.", "voter_id": '~{"name": "x"}', "note": ""}
+                  for i in range(n_yes)] + [{"option": "other", "voter_name": "Absent, A.", "note": ""}],
+        "counts": [{"option": "yes", "value": n_yes}, {"option": "no", "value": 0},
+                   {"option": "other", "value": 1}],
+        "sources": [], "extras": {}, "_id": "x",
+    }
+    ve.update(over)
+    return json.dumps({"id": "20260128T183108Z.vote_event.pass.lower", "first_seen": "2026-07-14T22:43:47-05:00",
+                       "chamber": chamber, "vote_event": ve, "bill_id": "ocd-bill/x"})
+
+
+def _write_jsonl(bill_dir, lines):
+    os.makedirs(str(bill_dir), exist_ok=True)
+    (bill_dir / "vote_event_logs.jsonl").write_text("\n".join(lines) + "\n")
+
+
+def test_load_govbot_vote_events_reads_the_jsonl_layout(tmp_path):
+    bill_dir = tmp_path / "HB1"
+    _write_jsonl(bill_dir, [_jsonl_line("81-H", "lower", 2), _jsonl_line("82-S", "upper", 3,
+                                                                       start_date="2026-01-29T18:29:12+00:00")])
+    events = _load_govbot_vote_events(str(bill_dir))
+    assert [e["start_date"] for e in events] == ["2026-01-28T18:31:08+00:00", "2026-01-29T18:29:12+00:00"]
+    assert events[0]["organization"] == {"classification": "lower"}
+    assert events[1]["organization"] == {"classification": "upper"}
+    assert events[0]["motion_text"] == "House/ passed 3rd reading"
+    assert events[0]["counts"] == [{"option": "yes", "value": 2}, {"option": "no", "value": 0},
+                                   {"option": "other", "value": 1}]
+    assert events[0]["votes"] == [{"voter_name": "Voter 0.", "option": "yes"},
+                                  {"voter_name": "Voter 1.", "option": "yes"},
+                                  {"voter_name": "Absent, A.", "option": "other"}]
+    assert len(events[1]["votes"]) == 4
+
+
+def test_load_govbot_vote_events_jsonl_skips_bad_lines_and_blank_lines(tmp_path):
+    bill_dir = tmp_path / "HB1"
+    _write_jsonl(bill_dir, ["{not json", "", "[]", json.dumps({"vote_event": None}),
+                            json.dumps({"no_vote_event": 1}), _jsonl_line()])
+    assert len(_load_govbot_vote_events(str(bill_dir))) == 1
+
+
+def test_load_govbot_vote_events_empty_jsonl_is_no_events(tmp_path):
+    bill_dir = tmp_path / "HB1"
+    _write_jsonl(bill_dir, [])
+    assert _load_govbot_vote_events(str(bill_dir)) == []
+
+
+def test_load_govbot_vote_events_prefers_jsonl_and_never_counts_both_layouts(tmp_path):
+    bill_dir = tmp_path / "HB1"
+    _write_jsonl(bill_dir, [_jsonl_line()])
+    _write_json(str(bill_dir / "logs" / "20260128T183108Z.vote_event.pass.lower.json"), {
+        "motion_text": "old layout", "start_date": "2026-01-28T18:31:08+00:00",
+        "organization": '~{"classification": "lower"}', "counts": [], "votes": []})
+    events = _load_govbot_vote_events(str(bill_dir))
+    assert len(events) == 1 and events[0]["motion_text"] == "House/ passed 3rd reading"
+
+
+def test_load_govbot_bill_carries_the_jsonl_votes(tmp_path):
+    bill_dir = tmp_path / "HB1"
+    _write_json(str(bill_dir / "metadata.json"), {"identifier": "HB 1", "title": "t", "actions": [],
+                                                  "sponsorships": []})
+    _write_jsonl(bill_dir, [_jsonl_line()])
+    assert len(_load_govbot_bill(str(bill_dir))["votes"]) == 1
+
+
+_REAL_UT_HB1 = os.path.expanduser("~/.govbot-data/ut-legislation/country:us/state:ut/sessions/2026/bills/HB1")
+
+
+@pytest.mark.skipif(not os.path.isfile(os.path.join(_REAL_UT_HB1, "vote_event_logs.jsonl")),
+                    reason="needs the real Utah govbot clone (~/.govbot-data)")
+def test_real_utah_hb1_folder_loads_its_vote_events():
+    """The independent check: the file's own numbers, counted here with plain json, not with the loader."""
+    with open(os.path.join(_REAL_UT_HB1, "vote_event_logs.jsonl")) as f:
+        raw = [json.loads(line)["vote_event"] for line in f if line.strip()]
+    assert len(raw) >= 1
+    events = _load_govbot_vote_events(_REAL_UT_HB1)
+    assert len(events) == len(raw)
+    for ev, r in zip(events, raw):
+        assert len(ev["votes"]) == len(r["votes"]) > 0
+        assert ev["counts"] == r["counts"]
+        assert ev["start_date"] == r["start_date"]
+        assert ev["votes"][0]["voter_name"] == r["votes"][0]["voter_name"]
+
+
+def _blind_run(ours_votes, govbot_votes):
+    """run_govbot_coverage_check over one bill that both sides hold, with the given vote lists."""
+    report = MagicMock()
+    local = {"identifier": "HB 1", "votes": ours_votes}
+    live = {"identifier": "HB 1", "title": "", "latest_action_description": "", "sponsorships": [],
+            "votes": govbot_votes}
+    with patch("quality_check.fetch_all_local_identifiers", return_value={"HB 1"}), \
+         patch("quality_check.fetch_bill", return_value=local), \
+         patch("quality_check.compare_bills"):
+        result = run_govbot_coverage_check(report, MagicMock(), "ut", "2026", {"HB 1": live})
+    fails = [c.args[1] for c in report.record.call_args_list if c.args[0] == FAIL]
+    return result, fails
+
+
+def test_a_vote_comparison_that_saw_no_govbot_vote_on_any_bill_with_ours_is_a_failure():
+    result, fails = _blind_run([{"start_date": "d"}], [])
+    assert any("vote comparison did not run" in f for f in fails)
+    assert result["bills_with_votes_ours"] == 1 and result["bills_with_votes_both"] == 0
+
+
+def test_a_vote_comparison_that_saw_govbot_votes_is_not_a_failure():
+    result, fails = _blind_run([{"start_date": "d"}], [{"start_date": "d"}])
+    assert not any("vote comparison did not run" in f for f in fails)
+    assert result["bills_with_votes_both"] == 1
+
+
+def test_no_votes_on_either_side_is_not_a_blind_check():
+    result, fails = _blind_run([], [])
+    assert not any("vote comparison did not run" in f for f in fails)
+
+
 def test_load_govbot_vote_events_no_logs_dir_returns_empty_list(tmp_path):
     """Most bills never get a roll call -- no logs/ dir at all is normal, not an error."""
     bill_dir = tmp_path / "HB1"

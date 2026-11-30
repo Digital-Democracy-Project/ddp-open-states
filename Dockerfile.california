@@ -1,0 +1,35 @@
+# OPEN-1017: a TRIAL image for California only. It is the live ddp-scrapers image plus a MariaDB server, so the
+# California bill scraper (openstates-scrapers/scrapers/ca) can read the Legislature's public data dump from a database
+# that exists only while the task runs. The shared Dockerfile and image are NOT changed: no other state gets MariaDB.
+#
+# Why this exists: California's scraper does not fetch pages. It loads the Legislature's PUBINFO dump (about 1.1 GB zipped)
+# into a MySQL database called `capublic` and reads that through SQLAlchemy (scrapers/ca/download.py, bills.py). The dump's
+# own table-creation and load scripts are MySQL-only. Upstream Open States ships a California image with MariaDB inside it
+# (openstates-scrapers/Dockerfile.california); this does the same on top of OUR image instead of a second toolchain.
+#
+# Build (the one command is deploy-california-trial.sh, on the Mac's test Docker VM, never the main VM):
+#   docker build --platform linux/arm64 --build-arg BASE_IMAGE=<ecr>/ddp-scrapers:<live tag> -t <ecr>/ddp-scrapers:ca-trial-N \
+#       -f Dockerfile.california .
+#
+# mysqlclient provides MySQLdb, which the scraper imports and which the shared image lacks (the all-states probe crashed
+# California with ModuleNotFoundError: MySQLdb, OPEN-471). It is built here and the compilers are removed again; only
+# libmariadb3 stays. wget and unzip are what download.py shells out to. The database runs as the unprivileged `scraper`
+# user, so this stays non-root.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        mariadb-server mariadb-client wget unzip \
+        build-essential pkg-config libmariadb-dev \
+    && /opt/venv/bin/pip install --no-cache-dir 'mysqlclient==2.2.4' \
+    && apt-get purge -y --auto-remove build-essential pkg-config libmariadb-dev \
+    && apt-get install -y --no-install-recommends libmariadb3 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY docker-entrypoint-california.sh /app/docker-entrypoint-california.sh
+RUN chmod +x /app/docker-entrypoint-california.sh && chown scraper:scraper /app/docker-entrypoint-california.sh
+
+USER scraper
+# Starts MariaDB, loads the dump, then hands over to the normal entrypoint (RUNNER_SCRIPT and its arguments work as before).
+ENTRYPOINT ["./docker-entrypoint-california.sh"]
