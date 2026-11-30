@@ -945,6 +945,16 @@ had to do by hand — **don't write a new one-off diffing/corpus-scan script for
   Pass a shared `blast_radius_cache={}` dict across a whole run so a repeating signature (266
   bills in OPEN-26's case) only queries once.
 
+**govbot's votes (OPEN-1093).** `_load_govbot_vote_events(bill_dir)` reads a bill folder's
+`vote_event_logs.jsonl` (one line per vote event, the event under its `vote_event` key) and falls back to the
+old `logs/*.vote_event.*.json` files only when the .jsonl is absent. Until OPEN-1093 it read only the old
+folder, which govbot no longer writes, so **every `--coverage` run before it (UT, AZ, FL, WA, NC, AL, PA, NE)
+never compared votes**: its "local has MORE votes than live" warnings meant "govbot's votes were not read".
+`run_govbot_coverage_check()` now also records a **FAIL** "vote comparison did not run (govbot)" when govbot
+shows no vote on ANY bill where our copy has votes (its result dict carries `bills_with_votes_ours` and
+`bills_with_votes_both`). Do not add a second govbot vote reader; if govbot's layout moves again, change this one.
+After this lands, re-run `--coverage` for those states to get a real vote comparison (not run by the ticket).
+
 `GOVBOT_SESSION_GROUPS` (OPEN-847) is the one table for "govbot keeps as one session folder what
 we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -> 2026+2026s1).
 `--coverage` takes either side's name and compares govbot's folder against the union of ours;
