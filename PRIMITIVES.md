@@ -2332,8 +2332,11 @@ from gate D with the same scraper object as the dry scrape (`scraper.get`, `retr
 state's own scraper module defines (`scraper_page_headers()`: Colorado's `scrapers/co/bills.py` passes it per call, so the
 session alone does not carry it; the probe writes no header of its own). Each URL is asked for once, at least 10 s apart
 (`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`) or, **always in addition** (OPEN-1089: Connecticut's dry scrape samples no bill; Arizona's, North Dakota's, Minnesota's and Oklahoma's calendar/rules pages are on another host than their bills), the one exact host of the state's declared site (`declared_site_hosts()`: `juris.url`, which openstates' Jurisdiction reads from the openstates metadata, not the scraper module; http/https only; never a host taken from the URLs asked for; `allowed_page_hosts()` joins the two and labels each "sampled bill" or "declared site" in the report line and the refusal text; the declared host adds to the sampled hosts and never replaces them, exact match only (no suffix or subdomain match); **do not** add a per-state host list or an "any host" switch; another host,
-another scheme or a repeat is refused before any request, with a report line; redirects are never followed, so a 3xx
-answer is a stop); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
+another scheme or a repeat is refused before any request, with a report line; **a redirect is followed only to one of those declared hosts
+(OPEN-1121: `redirect_target()`: exact host match on the site's own port, http or https, no `key=`; at most `MAX_REDIRECT_HOPS` = 2 hops by
+`get_following_redirects()`, each hop one GET after the same pause and counted against `get_cap`, the run's GET cap: 8 for
+`--save-pages`, 60 for `--save-bill-pages`, else the number of URLs; the page is saved under the original name and the report line
+names the target); any other 3xx, or a third hop, is a stop**); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
 which the OPEN-1011 document saver now also uses: **do not copy that fetch loop, those stop rules or the file-name logic**.
 Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and counted), one report line and one
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`

@@ -1604,8 +1604,8 @@ _BODY_FOR = {_HTML_T: _HTML_BODY, _PDF_T: _PDF_BODY, _DOCX_T: _DOCX_BODY}
 
 
 class _Resp:
-    def __init__(self, body, status=200):
-        self.content, self.status_code = body, status
+    def __init__(self, body, status=200, headers=None):
+        self.content, self.status_code, self.headers = body, status, headers or {}
 
 
 class _FakeSource:
@@ -2456,6 +2456,179 @@ def test_save_bill_pages_file_and_text_give_the_same_list(tmp_path):
             except RuntimeError:
                 pass
     assert len(seen) == 2  # both got past argument parsing (a 3-URL list, comments and blanks ignored)
+
+
+# ── OPEN-1121: the page saver follows a redirect to the declared host, and only there ─────────────────────────
+
+_HTTP = "http://leg.colorado.gov/bills/HB26-1033"
+_HTTPS = f"{_CO_HOST}/bills/HB26-1033"
+
+
+def _redirect(to, status=301):
+    return (b"", status, {"Location": to})
+
+
+def test_an_http_to_https_redirect_on_the_declared_host_is_followed_once_and_saved_under_the_original_name(tmp_path):
+    src = _PageSource({_HTTP: _redirect(_HTTPS)})
+    summary, src, clock, out = _pages(tmp_path, [_HTTP], src, get_cap=10)
+    assert src.gets == [_HTTP, _HTTPS] and src.kw_seen == {"allow_redirects": False}   # the client is never told to follow
+    assert summary["gets"] == 2 and not summary["stopped"]
+    assert os.listdir(out) == ["page_bills-HB26-1033.html"]   # the ORIGINAL address's name
+    entry = summary["pages"][0]
+    assert entry["status"] == 200 and entry["redirected_to"] == [_HTTPS]
+    assert entry["outcome"] == f"saved as page_bills-HB26-1033.html (after 1 redirect(s) to {_HTTPS})"
+
+
+def test_the_page_is_saved_under_the_original_addresss_name_not_the_redirect_targets(tmp_path):
+    old, new = f"{_CO_HOST}/bills/old-number", f"{_CO_HOST}/bills/renamed-bill/"
+    summary, src, _, out = _pages(tmp_path, [old], _PageSource({old: _redirect(new)}), get_cap=10)
+    assert src.gets == [old, new]
+    assert os.listdir(out) == ["page_bills-old-number.html"]          # the target's name would be page_bills-renamed-bill.html
+    assert summary["saved"][0]["url"] == old and summary["pages"][0]["redirected_to"] == [new]
+
+
+def test_a_redirect_to_another_port_is_not_followed_and_gets_no_request(tmp_path):
+    for label, start, target in (("https8443", _HTTPS, "https://leg.colorado.gov:8443/bills/x"),
+                                 ("http8080", _HTTP, "http://leg.colorado.gov:8080/bills/x"),
+                                 ("to-low-port", _HTTPS, "https://leg.colorado.gov:22/bills/x")):
+        summary, src, _, _ = _pages(tmp_path / label, [start], _PageSource({start: _redirect(target)}), get_cap=10)
+        assert src.gets == [start], label
+        assert "uses port" in summary["stopped"] and summary["pages"][0]["status"] == 301, label
+
+
+def test_the_default_port_and_the_pages_own_explicit_port_are_followed(tmp_path):
+    ported = "https://leg.colorado.gov:8443/bills/a"
+    cases = (("default443", _HTTP, "https://leg.colorado.gov:443/bills/x"),   # http -> https, the default port written out
+             ("default80", _HTTP, "http://leg.colorado.gov:80/bills/x"),
+             ("same-explicit", ported, "https://leg.colorado.gov:8443/bills/b"))   # the page's own port stays
+    for label, start, target in cases:
+        summary, src, _, _ = _pages(tmp_path / label, [start], _PageSource({start: _redirect(target)}), get_cap=10)
+        assert src.gets == [start, target] and not summary["stopped"], label
+    _, src, _, _ = _pages(tmp_path / "plain", [ported], _PageSource({ported: _redirect("https://leg.colorado.gov/bills/x")}), get_cap=10)
+    assert len(src.gets) == 2   # back to the default port is the same site too
+
+
+def test_a_relative_location_on_the_same_host_is_resolved_and_followed(tmp_path):
+    src = _PageSource({_HTTPS: _redirect("/bills/HB26-1033/")})
+    summary, src, _, _ = _pages(tmp_path, [_HTTPS], src, get_cap=10)
+    assert src.gets == [_HTTPS, f"{_CO_HOST}/bills/HB26-1033/"] and not summary["stopped"]
+
+
+def test_a_redirect_to_another_host_is_not_requested_and_ends_the_run(tmp_path):
+    src = _PageSource({_CO_PAGES[0]: _redirect("https://elsewhere.test/bills/HB26-1033")})
+    summary, src, _, out = _pages(tmp_path, _CO_PAGES, src)
+    assert src.gets == _CO_PAGES[:1]   # the target is never asked for, nor the next page
+    assert summary["pages"][0]["status"] == 301 and "host 'elsewhere.test'" in summary["stopped"] and not out.exists()
+    assert summary["pages"][1]["outcome"].startswith("not requested")
+
+
+def test_a_subdomain_a_port_free_other_scheme_or_a_secret_in_the_address_is_not_followed(tmp_path):
+    for label, target in (("a subdomain", "https://www.leg.colorado.gov/bills/x"), ("ftp", "ftp://leg.colorado.gov/x"),
+                          ("key=", f"{_CO_HOST}/bills/x?Key=SECRET123"), ("javascript", "javascript:alert(1)")):
+        summary, src, _, _ = _pages(tmp_path / label.replace("=", "_"), [_HTTPS], _PageSource({_HTTPS: _redirect(target)}))
+        assert src.gets == [_HTTPS], label
+        assert "redirect not followed" in summary["stopped"], label
+        assert "SECRET123" not in summary["stopped"], label
+
+
+def test_a_malformed_location_is_a_clean_stop_not_a_crash_and_no_target_is_requested(tmp_path):
+    for label, bad in (("ipv6", "http://[::1"), ("ipv6b", "https://leg.colorado.gov:80[/x")):
+        summary, src, _, _ = _pages(tmp_path / label, [_HTTPS], _PageSource({_HTTPS: _redirect(bad)}), get_cap=10)
+        assert src.gets == [_HTTPS], label
+        assert "not a valid URL" in summary["stopped"] or "redirect not followed" in summary["stopped"], label
+        assert summary["pages"][0]["status"] == 301, label
+
+
+def test_a_key_in_the_path_of_the_target_is_not_followed_either(tmp_path):
+    summary, src, _, _ = _pages(tmp_path, [_HTTPS], _PageSource({_HTTPS: _redirect(f"{_CO_HOST}/bills;key=SECRET789/x")}), get_cap=10)
+    assert src.gets == [_HTTPS] and "'key='" in summary["stopped"] and "SECRET789" not in summary["stopped"]
+
+
+def test_only_301_302_307_308_are_followed_so_a_303_ends_the_run(tmp_path):
+    followed = []
+    for status in (301, 302, 307, 308, 303):
+        summary, src, _, _ = _pages(tmp_path / str(status), [_HTTPS], _PageSource({_HTTPS: _redirect(f"{_CO_HOST}/new", status)}), get_cap=10)
+        followed.append((status, len(src.gets)))
+    assert followed == [(301, 2), (302, 2), (307, 2), (308, 2), (303, 1)]
+
+
+def test_a_redirect_with_no_location_header_ends_the_run(tmp_path):
+    summary, src, _, _ = _pages(tmp_path, [_HTTPS], _PageSource({_HTTPS: "redirect"}))
+    assert src.gets == [_HTTPS] and "no Location header" in summary["stopped"] and summary["pages"][0]["status"] == 301
+
+
+def test_two_hops_are_followed_and_a_third_redirect_stops_with_three_gets(tmp_path):
+    a, b, c = f"{_CO_HOST}/a", f"{_CO_HOST}/b", f"{_CO_HOST}/c"
+    src = _PageSource({a: _redirect(b, 302), b: _redirect(c, 307), c: (_PAGE_HTML, 200)})
+    summary, src, _, _ = _pages(tmp_path / "two", [a], src, get_cap=10)
+    assert src.gets == [a, b, c] and summary["pages"][0]["redirected_to"] == [b, c] and not summary["stopped"]
+    loop = _PageSource({a: _redirect(b), b: _redirect(c), c: _redirect(a, 308)})
+    summary, loop, _, out = _pages(tmp_path / "three", [a], loop, get_cap=10)
+    assert loop.gets == [a, b, c] and "more than 2 redirects" in summary["stopped"] and not out.exists()   # a loop cannot run on
+
+
+def test_every_hop_keeps_the_pause_by_the_injected_clock(tmp_path):
+    src = _PageSource({_HTTP: _redirect(_HTTPS)})
+    summary, _, clock, _ = _pages(tmp_path, [_HTTP, _CO_PAGES[1]], src, min_gap=10, get_cap=10)
+    assert src.gets == [_HTTP, _HTTPS, _CO_PAGES[1]]
+    assert len(clock.slept) == 2 and all(abs(x - 10) < 1e-6 for x in clock.slept)   # before the hop and before the next URL
+
+
+def test_the_followed_hops_count_against_the_get_cap_so_later_pages_are_not_asked_for(tmp_path):
+    urls = [f"{_CO_HOST}/p{n}" for n in range(4)]
+    src = _PageSource({u: _redirect(u + "/") for u in urls})
+    summary, src, _, out = _pages(tmp_path, urls, src, get_cap=5)
+    assert len(src.gets) == 5 and summary["gets"] == 5          # p0, p0/, p1, p1/, p2 -- then the cap
+    assert "GET cap of 5" in summary["stopped"]
+    assert [e["outcome"].startswith("saved") for e in summary["pages"][:2]] == [True, True]
+    assert summary["pages"][3]["outcome"].startswith("not requested")
+
+
+def test_the_default_cap_is_the_number_of_urls_so_a_redirect_uses_up_a_later_page(tmp_path):
+    src = _PageSource({_CO_PAGES[0]: _redirect(_CO_PAGES[0] + "/")})
+    summary, src, _, _ = _pages(tmp_path, _CO_PAGES, src)   # 3 URLs: 3 GETs at most
+    assert len(src.gets) == 3 and "GET cap of 3" in summary["stopped"]
+
+
+def _gate_d_bill_pages(tmp_path, monkeypatch, answers, urls, **module):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    for name, value in module.items():
+        monkeypatch.setattr(vj, name, value)
+    real = vj.save_pages
+    monkeypatch.setattr(vj, "save_pages", lambda *a, **kw: real(*a, **{**kw, "sleep": lambda s: None}))
+    src = _PageSource(answers)
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS)
+    summ = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / "data"),
+                                 save_pages_urls=urls, page_summary=summ, bill_pages=True)
+    return result, src, summ
+
+
+def test_gate_d_bill_pages_count_followed_hops_against_the_sixty_get_cap_and_off_host_gets_no_get(tmp_path, monkeypatch):
+    urls = [f"{_CO_HOST}/b{n}" for n in range(3)]
+    answers = {urls[0]: _redirect(urls[0] + "/"), urls[1]: _redirect("https://elsewhere.test/x")}
+    result, src, summ = _gate_d_bill_pages(tmp_path, monkeypatch, answers, urls)
+    assert src.gets == [urls[0], urls[0] + "/", urls[1]]        # the off-host target was never requested; nor urls[2]
+    assert summ["gets"] == 3 and "host 'elsewhere.test'" in summ["stopped"]
+    two = urls[:2]   # 2 URLs but a cap of 3: the gate passes the bill-pages cap (not the URL count), and hops count against it
+    capped, src2, summ2 = _gate_d_bill_pages(tmp_path / "capped", monkeypatch, {u: _redirect(u + "/") for u in two}, two, MAX_BILL_PAGES=3)
+    assert len(src2.gets) == 3 and "GET cap of 3" in summ2["stopped"]
+
+
+def test_gate_d_save_pages_uses_the_eight_get_cap_with_hops_counted(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    real = vj.save_pages
+    monkeypatch.setattr(vj, "save_pages", lambda *a, **kw: real(*a, **{**kw, "sleep": lambda s: None}))
+    results = {}
+    for label, n in (("four", 4), ("eight", 8)):
+        urls = [f"{_CO_HOST}/p{label}{i}" for i in range(n)]
+        src = _PageSource({u: _redirect(u + "/") for u in urls})
+        cls = _scraper_with_module_headers(src, tmp_path / label, _SCRAPER_HEADERS)
+        summ = {}
+        vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / label / "data"), save_pages_urls=urls, page_summary=summ)
+        results[label] = (len(src.gets), summ["stopped"])
+    assert results["four"] == (8, None)                      # 4 pages with a hop each use the whole 8-GET cap, and no more
+    assert results["eight"][0] == 8 == vj.MAX_SAVE_PAGES and "GET cap of 8" in results["eight"][1]
 
 
 # ── OPEN-1089: the state's declared site (juris.url, from the openstates metadata) is always an allowed host, besides the sampled bills' hosts (and nothing else) ──
