@@ -2484,6 +2484,33 @@ def test_gate_d_asks_for_no_vote_page_after_the_bill_pages_run_stopped(tmp_path,
     assert not (probe / "vote-pages").exists() and votes == {}
 
 
+def test_gate_d_one_bill_page_naming_35_votes_gets_exactly_30_vote_gets_and_reports_5_left_out(tmp_path, monkeypatch):
+    names = [f"../../../../Senate/votes/2026/S{n:04d}.pdf" for n in range(35)]
+    result, src, _, votes, _ = _gate_d_ms(tmp_path, monkeypatch, {_MS_BILL: (_ms_xml(*names), 200)})
+    assert len(src.gets) == 31 and src.gets[0] == _MS_BILL   # 1 bill page, then the 30 cap (60 - 1 would allow 59)
+    assert votes["gets"] == 30 and votes["left_out_by_cap"] == 5
+    assert any("5 more vote page(s) were found and not asked for (cap 30" in d for d in result.details)
+
+
+def test_a_derived_vote_url_on_another_host_is_refused_before_any_request_even_when_the_bill_page_was_fine(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "vote_page_urls", lambda *a, **kw: (["https://elsewhere.test/Senate/votes/S1.pdf", _MS_VOTE], 0))
+    result, src, _, votes, probe = _gate_d_ms(tmp_path, monkeypatch, _MS_ANSWERS)
+    assert src.gets == [_MS_BILL, _MS_VOTE]   # the off-host URL was never asked for; the same-host one was
+    first = votes["pages"][0]
+    assert first["outcome"].startswith("refused before any request: host 'elsewhere.test'") and first["status"] is None
+    assert [e["outcome"].startswith("saved as") for e in votes["pages"]] == [False, True]
+    assert not any("elsewhere.test" in f for f in os.listdir(probe / "vote-pages"))
+
+
+def test_an_xml_external_entity_in_a_saved_bill_page_is_not_resolved(tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("/Senate/votes/leaked.pdf")
+    xml = (f'<?xml version="1.0"?><!DOCTYPE m [<!ENTITY e SYSTEM "file://{secret}">]>'
+           "<MEASURE><HISTORY><ACTION><ACT_VOTE>&e;</ACT_VOTE></ACTION></HISTORY></MEASURE>").encode()
+    saved, d = _saved_ms(tmp_path, xml)
+    assert vj.vote_page_urls("ms", saved, d)[0] == []   # the file's text must never reach a URL
+
+
 def test_the_vote_pages_get_what_the_bill_pages_left_of_the_sixty_get_cap(tmp_path, monkeypatch):
     bills = [f"{_MS_HOST}/documents/2026/xml/HB{n:04d}.xml" for n in range(1, 56)]  # 55 bill pages: 5 GETs left of 60
     answers = {u: (_ms_xml(f"../../../../Senate/votes/2026/S{n:04d}.pdf", f"../../../../House/votes/2026/H{n:04d}.pdf"), 200)
