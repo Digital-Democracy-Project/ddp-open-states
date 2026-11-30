@@ -1821,3 +1821,328 @@ def test_the_real_scrapelib_client_makes_one_request_and_no_retry_on_a_refusal(t
     assert asked == ["https://x.test/1.pdf"]
     assert docs["gets"] == 1 and docs["saved"] == [] and "503" in docs["stopped"]
     assert result.status == "pass"
+
+
+# ── OPEN-1021: --save-pages URL [URL ...] (specific pages through the state's own client and headers) ──
+
+_CO_HOST = "https://leg.colorado.gov"
+_CO_PAGES = [f"{_CO_HOST}/bills/{b}" for b in ("HB26-1033", "SB26-080", "HB26-1410")]
+_PAGE_HTML = b"<html><body>Bill HB26-1033 Votes PERM MISC</body></html>"
+_SCRAPER_HEADERS = {"User-Agent": "Mozilla/5.0 test", "Accept": "text/html,*/*;q=0.8"}
+
+
+class _Clock:
+    """An injectable clock: sleep() moves time forward, nothing really sleeps."""
+
+    def __init__(self):
+        self.now, self.slept = 1000.0, []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+class _PageSource:
+    """The fake HTTP source for pages: answers 406 unless the scraper's own headers came with the request."""
+
+    def __init__(self, answers=None, need=_SCRAPER_HEADERS):
+        self.answers, self.need, self.gets, self.headers_seen = answers or {}, need, [], []
+
+    def get(self, url, headers=None, **kw):
+        self.gets.append(url)
+        self.headers_seen.append(headers)
+        self.kw_seen = kw
+        if kw.get("allow_redirects") is not False:  # a redirect-following GET could reach another host
+            raise AssertionError("page GETs must not follow redirects")
+        if url in self.answers and self.answers[url] == "redirect":
+            return _Resp(b"", 301)
+        if any((headers or {}).get(k) != v for k, v in (self.need or {}).items()):
+            return _Resp(b"", 406)
+        answer = self.answers.get(url)
+        if answer == "raise":
+            raise TimeoutError("read timed out")
+        return _Resp(*answer) if answer is not None else _Resp(_PAGE_HTML)
+
+
+def _pages(tmp_path, urls, source=None, clock=None, headers=_SCRAPER_HEADERS, **kw):
+    clock = clock or _Clock()
+    source = source or _PageSource()
+    out = tmp_path / "pages"
+    summary = vj.save_pages(source.get, urls, {"leg.colorado.gov"}, str(out), headers=headers,
+                            clock=clock, sleep=clock.sleep, **kw)
+    return summary, source, clock, out
+
+
+def test_save_pages_asks_once_per_url_and_saves_each_with_a_line_per_url(tmp_path):
+    summary, src, clock, out = _pages(tmp_path, _CO_PAGES)
+    assert src.gets == _CO_PAGES and summary["gets"] == 3 and summary["stopped"] is None
+    assert sorted(os.listdir(out)) == ["page_bills-HB26-1033.html", "page_bills-HB26-1410.html", "page_bills-SB26-080.html"]
+    assert (out / "page_bills-HB26-1033.html").read_bytes() == _PAGE_HTML
+    assert [(e["status"], e["bytes"]) for e in summary["pages"]] == [(200, len(_PAGE_HTML))] * 3
+    lines = vj.page_report_lines(summary, _SCRAPER_HEADERS)
+    assert len(lines) == 4 and "status 200" in lines[1] and f"{len(_PAGE_HTML)} bytes" in lines[1] and "saved as" in lines[1]
+
+
+def test_save_pages_sends_the_scrapers_own_headers_and_the_site_answers_406_without_them(tmp_path):
+    summary, src, _, out = _pages(tmp_path / "with", _CO_PAGES[:1])
+    assert src.headers_seen == [_SCRAPER_HEADERS] and len(summary["saved"]) == 1
+    summary, src, _, out = _pages(tmp_path / "without", _CO_PAGES, headers=None)
+    assert src.gets == _CO_PAGES[:1] and summary["saved"] == [] and "406" in summary["stopped"]
+    assert summary["pages"][0]["status"] == 406
+
+
+def test_save_pages_waits_until_ten_seconds_after_the_last_request(tmp_path):
+    clock = _Clock()
+    summary, src, _, _ = _pages(tmp_path, _CO_PAGES, clock=clock)
+    assert clock.slept == [10, 10]  # nothing in between took any time: the whole gap is slept
+    # a request that itself took 4 s only needs the remaining 6 s
+    clock2 = _Clock()
+    real_get = _PageSource().get
+
+    def slow_get(url, **kw):
+        clock2.now += 4
+        return real_get(url, **kw)
+
+    vj.save_pages(slow_get, _CO_PAGES[:2], {"leg.colorado.gov"}, str(tmp_path / "p2"), headers=_SCRAPER_HEADERS,
+                  clock=clock2, sleep=clock2.sleep)
+    assert clock2.slept == [6]
+
+
+def test_save_pages_stops_at_the_first_bad_answer_and_asks_for_nothing_more(tmp_path):
+    import pytest
+
+    bad = {
+        "406": (b"", 406), "429": (b"slow down", 429), "403": (b"no", 403), "empty 200": (b"", 200),
+        "timeout": "raise", "challenge": (b"<html>Just a moment...</html>", 200), "500": (b"err", 500),
+    }
+    for label, answer in bad.items():
+        src = _PageSource({_CO_PAGES[1]: answer})
+        summary, src, _, out = _pages(tmp_path / label.replace(" ", "_"), _CO_PAGES, src)
+        assert src.gets == _CO_PAGES[:2], label  # the third URL is never asked for, nor is anything retried
+        assert summary["stopped"] and summary["stopped"].startswith(_CO_PAGES[1]), label
+        assert [e["outcome"].split(" ")[0] for e in summary["pages"]] == ["saved", "stopped:", "not"], label
+        assert os.listdir(out) == ["page_bills-HB26-1033.html"], label
+
+
+def test_save_pages_refuses_other_hosts_before_any_request_and_goes_on_with_the_rest(tmp_path):
+    urls = ["https://evil.example/bills/HB26-1033", _CO_PAGES[0], "ftp://leg.colorado.gov/x", "https://leg.colorado.gov.evil.example/x"]
+    summary, src, _, _ = _pages(tmp_path, urls)
+    assert src.gets == [_CO_PAGES[0]]
+    outcomes = [e["outcome"] for e in summary["pages"]]
+    assert outcomes[0].startswith("refused before any request") and "evil.example" in outcomes[0]
+    assert outcomes[2].startswith("refused before any request") and outcomes[3].startswith("refused before any request")
+    assert summary["stopped"] is None and len(summary["saved"]) == 1
+
+
+def test_save_pages_asks_for_a_repeated_url_only_once(tmp_path):
+    summary, src, _, _ = _pages(tmp_path, [_CO_PAGES[0], _CO_PAGES[0]])
+    assert src.gets == [_CO_PAGES[0]] and "already asked" in summary["pages"][1]["outcome"]
+
+
+def test_save_pages_skips_and_counts_an_oversize_page_and_goes_on(tmp_path):
+    src = _PageSource({_CO_PAGES[0]: (b"x" * 100, 200)})
+    summary, src, _, out = _pages(tmp_path, _CO_PAGES[:2], src, max_bytes=len(_PAGE_HTML))
+    assert summary["skipped_oversize"] == 1 and len(src.gets) == 2 and os.listdir(out) == ["page_bills-SB26-080.html"]
+
+
+def test_save_pages_keeps_both_pages_when_two_urls_sanitise_to_the_same_name(tmp_path):
+    summary, _, _, out = _pages(tmp_path, [f"{_CO_HOST}/a-b", f"{_CO_HOST}/a_b", f"{_CO_HOST}/a/b"])
+    assert len(os.listdir(out)) == 3 and len(summary["saved"]) == 3
+
+
+def test_bill_source_hosts_come_from_the_sampled_bills_sources(tmp_path):
+    import json
+
+    f = tmp_path / "bill_1.json"
+    f.write_text(json.dumps({"sources": [{"url": "https://Leg.Colorado.gov/bills/HB26-1033"}, {"url": ""}, {"url": "https://other.test/x"}]}))
+    (tmp_path / "bill_2.json").write_text("not json")
+    assert vj.bill_source_hosts([str(f), str(tmp_path / "bill_2.json")]) == {"leg.colorado.gov", "other.test"}
+
+
+def _scraper_with_module_headers(source, tmp_path, headers, sources=("https://leg.colorado.gov/bills/HB26-1033",)):
+    """A bills scraper whose own module defines HEADERS (as scrapers/co/bills.py does) and passes them on each call."""
+    import json
+    import types
+
+    mod = types.ModuleType("fake_state_bills")
+    if headers is not None:
+        mod.HEADERS = headers
+    sys.modules["fake_state_bills"] = mod
+
+    class Scraper:
+        def __init__(self, juris, datadir, strict_validation=False):
+            self.datadir, self.retry_attempts = datadir, 5
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def do_scrape(self, **kw):
+            with open(os.path.join(self.datadir, "bill_1.json"), "w") as f:
+                json.dump({"identifier": "HB 1", "sources": [{"url": u} for u in sources], "versions": []}, f)
+
+        def get(self, url, **kw):
+            Scraper.retries_seen.append(self.retry_attempts)
+            return source.get(url, **kw)
+
+        retries_seen = []
+
+    Scraper.__module__ = "fake_state_bills"
+    return Scraper
+
+
+def test_gate_d_fetches_pages_through_the_scrapers_client_with_the_modules_own_headers(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    src = _PageSource()
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS)
+    page_summary = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / "data"),
+                                 save_pages_urls=_CO_PAGES[:1] + ["https://evil.example/x"], page_summary=page_summary)
+    assert src.headers_seen == [_SCRAPER_HEADERS]  # the probe wrote no header of its own: it is the module's dict
+    assert set(cls.retries_seen) == {0}
+    assert os.listdir(tmp_path / "data" / "_probe" / "co" / "pages") == ["page_bills-HB26-1033.html"]
+    assert result.status == "pass"  # the pages never change the gate's own verdict
+    assert any(d.startswith("pages: ") and "1 GET(s) made for 2 URL(s)" in d for d in result.details)
+    assert any(f"{_CO_PAGES[0]}: status 200" in d for d in result.details)
+    assert any("evil.example" in d and "refused before any request" in d for d in result.details)
+    assert page_summary["gets"] == 1
+    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "co", "bill_1.json")]
+
+
+def test_gate_d_without_module_headers_sends_none_and_the_site_refuses(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    src = _PageSource()
+    cls = _scraper_with_module_headers(src, tmp_path, None)
+    page_summary = {}
+    vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / "data"), save_pages_urls=_CO_PAGES, page_summary=page_summary)
+    assert src.gets == _CO_PAGES[:1] and "406" in page_summary["stopped"]
+
+
+def test_gate_d_default_requests_no_page_and_adds_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    src = _PageSource()
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS)
+    plain, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / "a"))
+    none, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / "b"), save_pages_urls=None, page_summary={})
+    strip = lambda g: [d for d in g.details if not d.startswith("wall clock") and not d.startswith("avg per-bill")]  # noqa: E731
+    assert (plain.status, strip(plain)) == (none.status, strip(none))
+    assert src.gets == [] and not (tmp_path / "b" / "_probe" / "co" / "pages").exists()
+    assert not any("pages" in d for d in none.details)
+
+
+def test_the_real_scrapelib_client_carries_the_modules_headers_and_stops_on_a_406_without_retry(tmp_path, monkeypatch):
+    """Through scraper.get itself: the headers passed per call reach the request, and a 406 is one request, no retry."""
+    import json
+    import types
+
+    import requests
+    import scrapelib
+
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    asked = []
+
+    def site(self, method, url, **kw):
+        asked.append((url, dict(kw.get("headers") or {})))
+        r = requests.Response()
+        ok = kw.get("headers", {}).get("Accept") == _SCRAPER_HEADERS["Accept"]
+        r.status_code, r._content, r.url = (200, _PAGE_HTML, url) if ok else (406, b"", url)
+        return r
+
+    monkeypatch.setattr(requests.Session, "request", site)
+
+    def build(headers):
+        mod = types.ModuleType("fake_real_bills")
+        if headers:
+            mod.HEADERS = headers
+        sys.modules["fake_real_bills"] = mod
+
+        class Bills(scrapelib.Scraper):
+            def __init__(self, juris, datadir, strict_validation=False):
+                super().__init__(requests_per_minute=0, retry_attempts=5, retry_wait_seconds=0)
+                self.datadir = datadir
+
+            def scrape(self, **kw):
+                return iter(())
+
+            def do_scrape(self, **kw):
+                with open(os.path.join(self.datadir, "bill_1.json"), "w") as f:
+                    json.dump({"identifier": "HB 1", "sources": [{"url": _CO_PAGES[0]}]}, f)
+
+        Bills.__module__ = "fake_real_bills"
+        return Bills
+
+    summ = {}
+    vj.run_gate_d(_FakeJurisWithBills(build(_SCRAPER_HEADERS)), "co", None, 5, str(tmp_path / "ok"), save_pages_urls=_CO_PAGES[:1], page_summary=summ)
+    assert len(asked) == 1 and asked[0][1]["Accept"] == _SCRAPER_HEADERS["Accept"] and len(summ["saved"]) == 1
+    asked.clear()
+    summ = {}
+    vj.run_gate_d(_FakeJurisWithBills(build(None)), "co", None, 5, str(tmp_path / "no"), save_pages_urls=_CO_PAGES, page_summary=summ)
+    assert [u for u, _ in asked] == _CO_PAGES[:1] and summ["saved"] == [] and "406" in summ["stopped"]
+
+
+def test_result_json_records_save_pages_only_when_used(tmp_path, monkeypatch):
+    default = _emit(tmp_path / "d", monkeypatch)
+    none = _emit(tmp_path / "n", monkeypatch, save_pages=None)
+    assert default == none and "save_pages" not in none and "pages" not in none
+    used = _emit(tmp_path / "u", monkeypatch, save_pages=["https://leg.colorado.gov/bills/HB26-1033"])
+    assert used["save_pages"] == ["https://leg.colorado.gov/bills/HB26-1033"] and "pages" in used
+    assert {k: v for k, v in used.items() if k not in ("save_pages", "pages")} == none
+
+
+def test_from_dir_accepts_a_sample_with_a_pages_folder(tmp_path):
+    root = _downloaded_folder(tmp_path)
+    _sample_session(root, "nc", [("k", "2025", "HB 1")])
+    _seal(root)
+    pages = root / "_probe" / "nc" / "pages"
+    pages.mkdir()
+    (pages / "page_bills-HB26-1033.html").write_bytes(_PAGE_HTML)
+    vj.load_fargate_payload(str(root), "nc")  # the manifest check still passes with the extra files
+
+
+def test_save_pages_needs_fargate_and_takes_at_most_eight_urls_and_asks_for_nothing_otherwise(capsys):
+    import pytest
+
+    nine = [f"{_CO_HOST}/bills/HB26-{n}" for n in range(1000, 1009)]
+    with patch.object(vj, "load_and_validate", side_effect=AssertionError("must be refused before anything runs")):
+        for argv in (["co", "--save-pages", nine[0]], ["co", "--fargate", "--save-pages", *nine],
+                     ["co", "--from-dir", "x", "--save-pages", nine[0]]):
+            with pytest.raises(SystemExit):
+                vj.main(argv)
+    err = capsys.readouterr().err
+    assert "only works with --fargate" in err and "at most 8" in err and "nothing was requested" in err
+
+
+def test_save_pages_never_follows_a_redirect_and_a_3xx_answer_ends_the_run(tmp_path):
+    summary, src, _, out = _pages(tmp_path, _CO_PAGES, _PageSource({_CO_PAGES[0]: "redirect"}))
+    assert src.gets == _CO_PAGES[:1] and src.kw_seen == {"allow_redirects": False}
+    assert "301" in summary["stopped"] and summary["pages"][0]["status"] == 301 and not out.exists()
+
+
+def test_the_real_scrapelib_client_is_told_not_to_follow_redirects(tmp_path, monkeypatch):
+    import requests
+    import scrapelib
+
+    seen = []
+
+    def site(self, method, url, **kw):
+        seen.append(kw.get("allow_redirects"))
+        r = requests.Response()
+        r.status_code, r._content, r.url = 302, b"", url
+        r.headers["Location"] = "https://other.example/"
+        return r
+
+    monkeypatch.setattr(requests.Session, "request", site)
+    client = scrapelib.Scraper(requests_per_minute=0, retry_attempts=0)
+    summary, _, _, _ = _pages(tmp_path, _CO_PAGES, type("S", (), {"get": staticmethod(client.get)})())
+    assert seen == [False] and "302" in summary["stopped"]
+
+
+def test_save_pages_reads_the_clock_once_per_gap_and_never_sleeps_a_negative_time(tmp_path):
+    ticks = iter([1000.0, 1009.5, 1011.0])  # the clock moves on between two reads; later reads are far past any gap
+    slept = []
+    src = _PageSource()
+    vj.save_pages(src.get, _CO_PAGES, {"leg.colorado.gov"}, str(tmp_path / "p"), headers=_SCRAPER_HEADERS,
+                  clock=lambda: next(ticks, 2000.0), sleep=slept.append)
+    assert slept == [0.5] and len(src.gets) == 3

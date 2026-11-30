@@ -418,3 +418,49 @@ def test_main_rejects_a_negative_save_documents():
 
     with pytest.raises(SystemExit):
         pof.main(["wv", "--dry-run", "--save-documents", "-1"])
+
+
+# ── OPEN-1021: --save-pages is passed through into the task command ──────────
+
+_PAGE_URLS = ["https://leg.colorado.gov/bills/HB26-1033", "https://leg.colorado.gov/bills/SB26-080?a=1&b=2 x"]
+
+
+def test_task_command_carries_save_pages_only_when_asked_for_and_each_url_is_one_argument():
+    base = ["co", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    assert pof.task_command("co", 10, 400) == base
+    assert pof.task_command("co", 10, 400, 0, None) == base and pof.task_command("co", 10, 400, 0, []) == base
+    assert pof.task_command("co", 10, 400, 0, _PAGE_URLS) == base + ["--save-pages", *_PAGE_URLS]
+    assert pof.task_command("co", 10, 400, 3, _PAGE_URLS) == base + ["--save-documents", "3", "--save-pages", *_PAGE_URLS]
+    assert pof.task_overrides("co", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_save_pages_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["co"], "20261129", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, save_pages=_PAGE_URLS)
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-3:] == ["--save-pages", *_PAGE_URLS]
+
+
+def test_dry_run_shows_save_pages_shell_quoted_and_the_default_output_is_unchanged(tmp_path, capsys):
+    import shlex
+
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["co", "--dry-run", "--date", "20261129", "--out", str(tmp_path / "o")]) == 0
+        default = capsys.readouterr().out
+        assert pof.main(["co", "--dry-run", "--date", "20261129", "--out", str(tmp_path / "o"), "--save-pages", *_PAGE_URLS]) == 0
+        used = capsys.readouterr().out
+    assert "save-pages" not in default and default.count("\n") == 1
+    last = used.splitlines()[-1]
+    assert used.startswith(default) and "--save-pages https://leg.colorado.gov/bills/HB26-1033 " in last
+    assert shlex.split(last)[-1] == _PAGE_URLS[1]  # the URL with a space and an & survives a shell round trip
+
+
+def test_save_pages_needs_one_state_and_at_most_eight_urls():
+    import pytest
+
+    nine = [f"https://leg.colorado.gov/bills/HB26-{n}" for n in range(1000, 1009)]
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["co", "--dry-run", "--save-pages", *nine], ["--all", "--dry-run", "--save-pages", nine[0]],
+                     ["co", "ga", "--dry-run", "--save-pages", nine[0]], ["--dry-run", "--save-pages", nine[0]]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+    assert pof.main(["co", "--dry-run", "--save-pages", *nine[:8]]) == 0

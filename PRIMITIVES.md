@@ -2303,6 +2303,19 @@ so they travel in `sample.tar.gz`). At most N x 3 GETs; the first refusal, chall
 **Do not** write a second document fetcher for probes, retry a refused document, or add a body-reading step to gate C.
 Reaching Fargate needs a new scrapers image (`verify-jurisdiction` is in the Dockerfile `COPY` line already).
 
+**Saving specific pages in the sample (OPEN-1021).** `verify-jurisdiction <st> --fargate --save-pages URL [URL ...]` (default
+none, which changes nothing; at most 8, a ninth is refused in argument parsing before anything runs) calls `save_pages()`
+from gate D with the same scraper object as the dry scrape (`scraper.get`, `retry_attempts` 0) and the `HEADERS` dict the
+state's own scraper module defines (`scraper_page_headers()`: Colorado's `scrapers/co/bills.py` passes it per call, so the
+session alone does not carry it; the probe writes no header of its own). Each URL is asked for once, at least 10 s apart
+(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`; another host,
+another scheme or a repeat is refused before any request, with a report line; redirects are never followed, so a 3xx
+answer is a stop); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
+which the OPEN-1011 document saver now also uses: **do not copy that fetch loop, those stop rules or the file-name logic**.
+Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and counted), one report line and one
+`result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
+(one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
+
 **The sample limit counts bills (OPEN-459).** `--sample-bills N` stops the dry scrape after N *bills*, each with its
 vote events; `--max-objects M` (default 300) is a separate cap on everything the scraper returns. The cap bounds what
 is **pulled** from the scraper, not only what is kept, because every vote event is a request to the state's website:
