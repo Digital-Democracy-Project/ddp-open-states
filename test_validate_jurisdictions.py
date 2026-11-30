@@ -371,7 +371,7 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["wa"]["quality"]["diff_cleaner"] == "clean_wa_text"
     assert data["va"]["quality"]["diff_cleaner"] == "clean_virginia_text"
     assert data["mi"]["quality"]["diff_cleaner"] == "clean_michigan_text"
-    assert data["az"]["quality"]["diff_cleaner"] == "reflow_paragraphs"
+    assert data["az"]["quality"]["diff_cleaner"] == "clean_az_text"  # OPEN-1094
     assert data["al"]["quality"]["diff_cleaner"] == "clean_al_text"  # was "none"; the code already cleaned AL
     assert data["nc"]["quality"]["diff_cleaner"] == "clean_nc_text"  # was "none"; the code already cleaned NC
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA

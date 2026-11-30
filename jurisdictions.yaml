@@ -555,8 +555,7 @@ az:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: reflow_paragraphs      # paragraph *reflow*, the opposite technique from
-                                         # boilerplate stripping (_reflow_paragraphs)
+    diff_cleaner: clean_az_text          # OPEN-1094: "[ ]" / "<< >>" change markers and the two header lines dropped, then paragraph reflow (_clean_az_text, ddp_states/az.py); needs the openstates-core change that adds it
   chambers:                    # OPEN-556: the legislature's own chamber names (display only)
     unicameral: false
     upper: Senate
