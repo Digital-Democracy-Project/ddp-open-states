@@ -2041,3 +2041,61 @@ md:
   onboarding:
     epic: OPEN-674
     evidence: notes/probe-all-20261031/md/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-674
+
+# written by new-jurisdiction from notes/probe-all-20261031/ny/result.json on 2026-11-29 (OPEN-461)
+ny:
+  name: New York
+  status: probing
+  scraper_module: ny      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:ny/government"
+  scrape:
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ny-specific entry in ddp-sync yet
+    probe_urls: [https://legislation.nysenate.gov]   # OPEN-887: the host the scraper reads (scrapers/ny/__init__.py, apiclient.py)
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start="
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ny-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:  # OPEN-556: Senate / Assembly. NOT read from the legislature's site (no live reads from the Mac, 2026-11-30): rests on the scraper's own chamber code (scrapers/ny/bills.py "ASSEMBLY") and the Assembly's own host in scrapers/ny/events.py (nyassembly.gov). Recheck against nysenate.gov / nyassembly.gov on Fargate or via the prod agent.
+    unicameral: false
+    upper: Senate
+    lower: Assembly
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: ["NEW_YORK_API_KEY"]   # name only. The probe also listed HTTP_PROXY (platform setting, not a state credential) -- dropped by hand
+  onboarding:
+    epic: OPEN-1083
+    evidence: notes/probe-all-20261031/ny/report.md   # on notes/ops-handoff
