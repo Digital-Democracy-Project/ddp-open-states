@@ -8,6 +8,8 @@ state, all at once, and read back how the tasks ended (OPEN-460, on top of OPEN-
                                               whichever ones the manifest says cannot run on Fargate (waf.fargate_safe)
     probe-on-fargate --all --dry-run          print what would be launched and change nothing
     probe-on-fargate wv --save-documents 3    also save up to 3 bill-text documents per type (HTML, DOCX, PDF) in the sample (OPEN-1011)
+    probe-on-fargate co --save-pages URL [URL ...]   also fetch up to 8 specific pages of that one state's own bill site through its
+                                              scraper's client and headers, once each, into the sample (OPEN-1021)
     probe-on-fargate --status --out DIR       how each launched task ended (exit 0 = finished and uploaded,
                                               3 = refused to start, 4 = upload failed, 2 = an option the image does
                                               not know: the image predates the probe's current options)
@@ -27,6 +29,7 @@ import datetime
 import hashlib
 import json
 import os
+import shlex
 import sys
 import time
 
@@ -44,6 +47,7 @@ SECURITY_GROUPS = ["sg-09346518873d48a08"]
 
 # The scraper module for US Congress is `usa`; the probe (and the database) call it `us`.
 MODULE_TO_STATE = {"usa": "us"}
+MAX_SAVE_PAGES = 8  # OPEN-1021: same cap as verify-jurisdiction's
 DEFAULT_SAMPLE_BILLS = 10
 DEFAULT_MAX_OBJECTS = 200
 DEFAULT_WAVE = 20
@@ -95,19 +99,21 @@ def refusal(states, prefix, refused):
     return None
 
 
-def task_command(state, sample_bills, max_objects, save_documents=0):
+def task_command(state, sample_bills, max_objects, save_documents=0, save_pages=None):
     """The probe's command line. `--save-documents` (OPEN-1011) is added only when asked for, so the default command
     is the one an image from before that option already understands."""
     command = [state, "--fargate", "--sample-bills", str(sample_bills), "--max-objects", str(max_objects)]
     if save_documents:
         command += ["--save-documents", str(save_documents)]
+    if save_pages:  # OPEN-1021: likewise only when asked for. ECS takes the command as a list (no shell), so a URL is one argument
+        command += ["--save-pages", *save_pages]
     return command
 
 
-def task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents=0):
+def task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents=0, save_pages=None):
     return {"containerOverrides": [{
         "name": CONTAINER,
-        "command": task_command(state, sample_bills, max_objects, save_documents),
+        "command": task_command(state, sample_bills, max_objects, save_documents, save_pages),
         "environment": [
             {"name": "RUNNER_SCRIPT", "value": "verify-jurisdiction"},
             {"name": "RUN_ID", "value": run_id},
@@ -122,7 +128,7 @@ def client_token(prefix, run_id):
     return hashlib.sha256(f"{prefix}/{run_id}".encode()).hexdigest()[:48]
 
 
-def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_documents=0):
+def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_documents=0, save_pages=None):
     """Start one probe task. Returns (task id, None, revision) or (None, why it did not start, None)."""
     try:
         resp = ecs.run_task(
@@ -131,7 +137,7 @@ def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_docum
             networkConfiguration={"awsvpcConfiguration": {
                 "subnets": SUBNETS, "securityGroups": SECURITY_GROUPS, "assignPublicIp": "ENABLED",
             }},
-            overrides=task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents),
+            overrides=task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents, save_pages),
         )
     except Exception as exc:  # noqa: BLE001 -- a refused call is a result to record, not a crash of the whole launch
         return None, f"{type(exc).__name__}: {exc}", None
@@ -142,7 +148,7 @@ def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_docum
 
 
 def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_pause, sleep=time.sleep, checkpoint=None,
-               save_documents=0):
+               save_documents=0, save_pages=None):
     """Launch in waves of `wave` tasks. A state that could not be placed is retried once after the last wave (with
     the same idempotency token). `checkpoint(entries)` is called before the first launch and after every one, so
     an interruption leaves a record of every task that was started.
@@ -154,7 +160,7 @@ def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_
     def run(batch):
         for state in batch:
             e = entries[state]
-            e["task_id"], e["error"], e["revision"] = launch_one(ecs, state, e["run_id"], prefix, sample_bills, max_objects, save_documents)
+            e["task_id"], e["error"], e["revision"] = launch_one(ecs, state, e["run_id"], prefix, sample_bills, max_objects, save_documents, save_pages)
             if checkpoint:
                 checkpoint(entries)
 
@@ -227,6 +233,7 @@ def main(argv=None):
     parser.add_argument("--sample-bills", type=int, default=DEFAULT_SAMPLE_BILLS, help=f"bills per sample (default {DEFAULT_SAMPLE_BILLS})")
     parser.add_argument("--max-objects", type=int, default=DEFAULT_MAX_OBJECTS, help=f"cap on everything a scrape returns (default {DEFAULT_MAX_OBJECTS})")
     parser.add_argument("--save-documents", type=int, default=0, metavar="N", help="also save up to N bill-text documents per media type (HTML, DOCX, PDF) into each sample, at most N x 3 GETs (default 0: none; needs an image built after OPEN-1011)")
+    parser.add_argument("--save-pages", nargs="+", default=None, metavar="URL", help="one state only: also fetch these pages (at most 8) of the state's own bill site through its scraper's client and headers, once each, at least 10 s apart, into the sample (default none; needs an image built after OPEN-1021)")
     parser.add_argument("--wave", type=int, default=DEFAULT_WAVE, help=f"tasks launched per wave (default {DEFAULT_WAVE})")
     parser.add_argument("--wave-pause", type=int, default=30, help="seconds between waves (default 30)")
     parser.add_argument("--scrapers-dir", default=None, help="the openstates-scrapers/scrapers directory (default: first PYTHONPATH entry)")
@@ -236,6 +243,11 @@ def main(argv=None):
 
     if args.save_documents < 0:
         parser.error("--save-documents cannot be negative")
+    if args.save_pages is not None:
+        if args.all or len(args.states) != 1:
+            parser.error("--save-pages needs exactly one state (its URLs belong to that state's site), not --all")
+        if len(args.save_pages) > MAX_SAVE_PAGES:
+            parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was launched")
     out = args.out or f"probe-all-{args.date}"
     launched_path = os.path.join(out, "launched.json")
 
@@ -273,8 +285,9 @@ def main(argv=None):
     print(f"{len(states)} state(s) -> memory prefix {prefix}, {args.sample_bills} bills / {args.max_objects} objects each, "
           f"waves of {args.wave}: {' '.join(states)}")
     if args.dry_run:
-        if args.save_documents:  # OPEN-1011: show the command each task would run; the default output is unchanged
-            print("task command: " + " ".join(task_command("<state>", args.sample_bills, args.max_objects, args.save_documents)))
+        if args.save_documents or args.save_pages:  # OPEN-1011/1021: show the command each task would run; the default output is unchanged
+            command = task_command("<state>", args.sample_bills, args.max_objects, args.save_documents, args.save_pages)
+            print("task command: " + " ".join([command[0]] + [shlex.quote(c) for c in command[1:]]))
         return 0
 
     os.makedirs(out, exist_ok=True)
@@ -292,11 +305,13 @@ def main(argv=None):
         with open(tmp, "w") as f:
             json.dump({"date": args.date, "prefix": prefix, "sample_bills": args.sample_bills,
                        "max_objects": args.max_objects, "entries": entries,
-                       **({"save_documents": args.save_documents} if args.save_documents else {})}, f, indent=2)
+                       **({"save_documents": args.save_documents} if args.save_documents else {}),
+                       **({"save_pages": args.save_pages} if args.save_pages else {})}, f, indent=2)
         os.replace(tmp, launched_path)
 
     entries = launch_all(_ecs_client(), states, args.date, prefix, args.sample_bills, args.max_objects,
-                         args.wave, args.wave_pause, checkpoint=checkpoint, save_documents=args.save_documents)
+                         args.wave, args.wave_pause, checkpoint=checkpoint, save_documents=args.save_documents,
+                         save_pages=args.save_pages)
     failed = [s for s, e in entries.items() if not e["task_id"]]
     print(f"launched {len(states) - len(failed)} task(s); written to {launched_path}")
     for s in failed:

@@ -830,6 +830,20 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   reason) say what happened. Only with `--fargate`; default 0 changes nothing (same command, report and `result.json`).
   The `docs/` files are not in the `sample_files` hash list, so `--from-dir` accepts them, and gate C still reads links only.
   **Needs an image built after this change:** an older image stops the task with exit 2 (unknown option).
+* **Fetching specific pages (`--save-pages URL ...`, OPEN-1021).** For a site that refuses this Mac but answers the cloud
+  address and wants the scraper's own headers (Colorado answers HTTP 406 without its browser-like User-Agent and Accept),
+  `probe-on-fargate <st> --save-pages URL [URL ...]` (one state, at most 8 URLs, default none) makes the task fetch exactly
+  those pages once each after the bounded scrape, through the scraper's own client and the `HEADERS` its module defines,
+  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs (another host or a
+  ninth URL is refused before any request); at least 10 s between requests; redirects are not followed (a 3xx ends
+  the run); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
+  (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
+  list, so `--from-dir` accepts them. `--dry-run` shows the task command with the (shell-quoted) URLs. **Needs an image
+  built after this change** (older image: exit 2). Colorado, after that image (a Mac command only Ramon runs):
+  `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate co --sample-bills 10 --max-objects 400 --save-pages
+  https://leg.colorado.gov/bills/HB26-1033 https://leg.colorado.gov/bills/SB26-080 https://leg.colorado.gov/bills/HB26-1410
+  https://leg.colorado.gov/bills/HB26-1325 https://leg.colorado.gov/bills/HB26-1226 --prefix dev-probe-co-pages-<date>
+  --out probe-co-pages-<date> )`.
 * **Finish on the Mac** (people loaded first, onboarding order rule 1):
 
 ```bash

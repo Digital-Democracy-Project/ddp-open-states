@@ -55,7 +55,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -68,6 +68,12 @@ against the downloaded sample. RUNBOOK.md "Running the onboarding probe on Farga
 type (HTML, DOCX, PDF) from the sampled bills' version links into _probe/<st>/docs/ (so they travel in sample.tar.gz),
 with the scraper's own client: single GETs, at most D x 3, no retry, ending at the first refusal, challenge, timeout or
 empty answer; a document over 5 MB is skipped and counted. The report (gate D) and result.json say what was done.
+
+--save-pages URL [URL ...] (OPEN-1021, --fargate only, default none = nothing changes, at most 8) fetches those pages of the
+state's own bill site, once each, with the same scraper object and client as the dry scrape (its retries off, and the
+HEADERS its module defines, e.g. Colorado's browser-like User-Agent and Accept), at least 10 s apart, into
+_probe/<st>/pages/. Only the host of the sampled bills' own source URLs; any other host or a ninth URL is refused
+before any request. The first refusal, challenge, timeout, rate limit, 406 or empty answer ends it. One report line per URL.
 
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
@@ -625,6 +631,32 @@ def document_problem(kind, status, body):
     return None
 
 
+def unique_name(directory, name):
+    """`name`, made collision-safe in `directory` (two identifiers or paths that sanitise alike)."""
+    ext = name.rsplit(".", 1)[1]
+    while os.path.exists(os.path.join(directory, name)):
+        name = f"{name.rsplit('.', 1)[0]}_x.{ext}"
+    return name
+
+
+def checked_get(fetch, url, kind, summary, **kw):
+    """ONE GET through `fetch` (the scraper's own client). Counts it in summary["gets"]; returns the body, or None after
+    setting summary["stopped"] (any exception, non-200, empty 200 or challenge page: no retry, the caller ends its run).
+    Shared by the document saver (OPEN-1011) and the page saver (OPEN-1021)."""
+    summary["gets"] += 1
+    try:
+        resp = fetch(url, **kw)
+    except Exception as exc:  # noqa: BLE001 -- any failure to get the page ends the run, whatever its type
+        summary["stopped"] = f"{url}: {type(exc).__name__}: {exc}"
+        return None
+    body = getattr(resp, "content", b"") or b""
+    problem = document_problem(kind, getattr(resp, "status_code", None), body)
+    if problem:
+        summary["stopped"] = f"{url}: {problem}"
+        return None
+    return body
+
+
 def save_bill_documents(fetch, bill_files, docs_dir, per_kind, max_bytes=MAX_DOCUMENT_BYTES):
     """Save up to `per_kind` documents of each media type into `docs_dir`, one GET at a time through `fetch(url)`
     (the scraper's own client, so its pacing and user agent apply), at most per_kind x 3 GETs in all. The first
@@ -639,22 +671,12 @@ def save_bill_documents(fetch, bill_files, docs_dir, per_kind, max_bytes=MAX_DOC
             break
         if got[kind] >= per_kind or (path, number, kind) in seen:
             continue
-        name = f"doc_{slug or 'bill'}__v{number}__{kind}.{ext}"
-        while os.path.exists(os.path.join(docs_dir, name)):  # two identifiers that sanitise alike ("HB 1", "HB-1")
-            name = f"{name.rsplit('.', 1)[0]}_x.{ext}"
+        name = unique_name(docs_dir, f"doc_{slug or 'bill'}__v{number}__{kind}.{ext}")
         if summary["gets"] >= summary["get_cap"]:
             summary["stopped"] = f"GET cap of {summary['get_cap']} reached"
             break
-        summary["gets"] += 1
-        try:
-            resp = fetch(url)
-        except Exception as exc:  # noqa: BLE001 -- any failure to get the page ends the run, whatever its type
-            summary["stopped"] = f"{url}: {type(exc).__name__}: {exc}"
-            break
-        body = getattr(resp, "content", b"") or b""
-        problem = document_problem(kind, getattr(resp, "status_code", None), body)
-        if problem:
-            summary["stopped"] = f"{url}: {problem}"
+        body = checked_get(fetch, url, kind, summary)
+        if body is None:
             break
         if len(body) > max_bytes:
             summary["skipped_oversize"] += 1
@@ -680,8 +702,109 @@ def document_report_lines(summary):
     return lines
 
 
+# OPEN-1021: --save-pages URL [URL ...] fetches specific pages of the state's own bill site, once each, through the
+# state's own scraper client, for a site that refuses the Mac (Colorado: HTTP 406 without the scraper's headers).
+MAX_SAVE_PAGES = 8
+MIN_PAGE_GAP_SECONDS = 10
+PAGES_DIRNAME = "pages"  # under _probe/<st>/; names start "page_", so sample_manifest() never lists them
+
+
+def scraper_page_headers(scraper):
+    """The headers the state's scraper module defines for its own requests (a module-level HEADERS dict, as Colorado's
+    scrapers/co/bills.py has, which it passes on each call rather than setting on the session), or None. The probe
+    never writes a header itself."""
+    headers = getattr(sys.modules.get(type(scraper).__module__), "HEADERS", None)
+    return dict(headers) if isinstance(headers, dict) and headers else None
+
+
+def bill_source_hosts(bill_files):
+    """The hosts of the sampled bills' own source URLs: the state's own bill site."""
+    hosts = set()
+    for path in bill_files:
+        try:
+            with open(path) as f:
+                bill = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            continue
+        for source in bill.get("sources", []) or []:
+            host = urlparse(str(source.get("url") or "")).hostname
+            if host:
+                hosts.add(host.lower())
+    return hosts
+
+
+def page_file_name(url):
+    parsed = urlparse(url)
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", f"{parsed.path}?{parsed.query}" if parsed.query else parsed.path).strip("-")
+    return f"page_{slug[:120] or 'index'}.html"
+
+
+def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic, sleep=time.sleep,
+               max_bytes=MAX_DOCUMENT_BYTES, min_gap=MIN_PAGE_GAP_SECONDS):
+    """Save each of `urls` (at most 8) once into `pages_dir` through `fetch(url, headers=..., allow_redirects=False)` (the scraper's own client).
+    A URL not on one of `hosts` (or a duplicate) is refused before any request, with a line of its own. Requests are at
+    least `min_gap` seconds apart (`clock`/`sleep` are injectable). The first refusal, challenge, timeout, rate limit,
+    406 or empty 200 ends the run: no retry, no further request. A page over `max_bytes` is skipped and counted.
+    Returns what the report and result.json record: one entry per URL."""
+    summary = {"requested": len(urls), "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None, "pages": []}
+    # A redirect would be a second request, possibly to another host, so it is never followed: a 3xx answer is a non-200 stop.
+    kw = {"allow_redirects": False, **({"headers": headers} if headers else {})}
+    last = None
+    seen = set()
+    for url in urls:
+        entry = {"url": url, "status": None, "bytes": None, "outcome": None}
+        summary["pages"].append(entry)
+        if summary["stopped"]:
+            entry["outcome"] = "not requested (an earlier page stopped the run)"
+            continue
+        host = (urlparse(url).hostname or "").lower()
+        if urlparse(url).scheme not in ("http", "https") or host not in hosts:
+            entry["outcome"] = f"refused before any request: host '{host}' is not the state's bill source ({', '.join(sorted(hosts)) or 'none known'})"
+            continue
+        if url in seen:
+            entry["outcome"] = "refused before any request: the same URL was already asked for"
+            continue
+        seen.add(url)
+        now = clock()
+        if last is not None and now - last < min_gap:
+            sleep(min_gap - (now - last))
+            now = clock()
+        last = now
+        body = checked_get(fetch, url, "html", summary, **kw)
+        if body is None:
+            entry["outcome"] = f"stopped: {summary['stopped']}"
+            m = re.search(r"answered (\d+)", summary["stopped"])
+            entry["status"] = int(m.group(1)) if m else None
+            continue
+        entry["status"], entry["bytes"] = 200, len(body)
+        if len(body) > max_bytes:
+            summary["skipped_oversize"] += 1
+            entry["outcome"] = f"skipped: over {max_bytes // (1024 * 1024)} MB"
+            continue
+        os.makedirs(pages_dir, exist_ok=True)
+        name = unique_name(pages_dir, page_file_name(url))
+        with open(os.path.join(pages_dir, name), "wb") as f:
+            f.write(body)
+        entry["outcome"] = f"saved as {name}"
+        summary["saved"].append({"file": name, "url": url, "bytes": len(body)})
+    return summary
+
+
+def page_report_lines(summary, headers):
+    lines = [f"pages: {summary['gets']} GET(s) made for {summary['requested']} URL(s) asked for, {len(summary['saved'])} saved, "
+             f"{summary['skipped_oversize']} skipped as over {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB; "
+             f"headers from the scraper's own module: {', '.join(sorted(headers)) if headers else 'none (the client defaults)'}"]
+    for e in summary["pages"]:
+        status = e["status"] if e["status"] is not None else "-"
+        size = f"{e['bytes']} bytes" if e["bytes"] is not None else "-"
+        lines.append(f"pages: {e['url']}: status {status}, size {size}, {e['outcome']}")
+    if summary["stopped"]:
+        lines.append(f"pages: stopped, no further request: {summary['stopped']}")
+    return lines
+
+
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
-               save_documents=0, doc_summary=None):
+               save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -750,6 +873,16 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         if doc_summary is not None:
             doc_summary.update(docs)
         details.extend(document_report_lines(docs))
+
+    if save_pages_urls:
+        # OPEN-1021: the same scraper object and client, retries off, the scraper module's own headers.
+        scraper.retry_attempts = 0
+        headers = scraper_page_headers(scraper)
+        pages = save_pages(scraper.get, save_pages_urls, bill_source_hosts(bill_files),
+                           os.path.join(datadir, PAGES_DIRNAME), headers=headers)
+        if page_summary is not None:
+            page_summary.update(pages)
+        details.extend(page_report_lines(pages, headers))
 
     if error_text:
         status = "fail"
@@ -1409,6 +1542,9 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
         "sample_files": sample_manifest(os.environ["SCRAPED_DATA_DIR"]),
         "gates": [g.to_dict() for g in results],
     }
+    if getattr(args, "save_pages", None):  # OPEN-1021: likewise only when asked for
+        payload["save_pages"] = args.save_pages
+        payload["pages"] = ctx.get("pages") or None
     if getattr(args, "save_documents", 0):  # OPEN-1011: only recorded when asked for, so the default result.json is unchanged
         payload["save_documents"] = args.save_documents
         payload["documents"] = ctx.get("documents") or None
@@ -1459,7 +1595,18 @@ def main(argv=None):
              "bills' version links into the sample (_probe/<st>/docs/), at most N x 3 GETs, stopping at the first "
              "refusal, challenge, timeout or empty answer (OPEN-1011). Default 0: nothing changes",
     )
+    parser.add_argument(
+        "--save-pages", nargs="+", default=None, metavar="URL",
+        help="with --fargate: fetch these pages (at most 8) of the state's own bill site, once each, through the scraper's "
+             "own client and headers, at least 10 s apart, into the sample (_probe/<st>/pages/); stops at the first "
+             "refusal, challenge, timeout, 406 or empty answer (OPEN-1021). Default: none",
+    )
     args = parser.parse_args(argv)
+    if args.save_pages is not None:
+        if not args.fargate:
+            parser.error("--save-pages only works with --fargate (the pages come from the cloud address)")
+        if len(args.save_pages) > MAX_SAVE_PAGES:
+            parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was requested")
     if args.fargate and args.from_dir:
         parser.error("--fargate and --from-dir cannot be combined")
     if args.save_documents < 0:
@@ -1602,6 +1749,9 @@ def main(argv=None):
     if payload is None:
         ctx["documents"] = {}
         doc_kwargs = {"save_documents": args.save_documents, "doc_summary": ctx["documents"]} if args.save_documents else {}
+        if args.save_pages:
+            ctx["pages"] = {}
+            doc_kwargs.update(save_pages_urls=args.save_pages, page_summary=ctx["pages"])
         gate_d = guarded(
             "D", True, run_gate_d,
             juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects, **doc_kwargs,
