@@ -11,7 +11,8 @@ state, all at once, and read back how the tasks ended (OPEN-460, on top of OPEN-
     probe-on-fargate co --save-pages URL [URL ...]   also fetch up to 8 specific pages of that one state's own bill site through its
                                               scraper's client and headers, once each, into the sample (OPEN-1021)
     probe-on-fargate co --record-responses N     also save the raw bodies (GET and POST) of the first N (at most 40) responses the scraper's own
-                                                 requests got in its dry scrape (OPEN-1107)
+                                                 requests got in its dry scrape (OPEN-1107); also up to 5 raised HTTP errors (403, 429, 5xx: status, a few
+                                                 headers, first 64 KB) as error_<nnn>_*.http (OPEN-1127)
     probe-on-fargate co --save-bill-pages FILE   the same for a list of up to 60 bills' status pages (one URL per line, '#' lines
                                               ignored), 2 s apart, into _probe/<st>/bill-pages/ (OPEN-1096)
     probe-on-fargate ms --save-bill-pages FILE --save-vote-pages   then also the roll-call pages those pages point to (ms, nd only; at most 30, 60 GETs in all; OPEN-1122)
@@ -258,7 +259,7 @@ def main(argv=None):
     parser.add_argument("--save-pages", nargs="+", default=None, metavar="URL", help="one state only: also fetch these pages (at most 8) of the state's own bill site through its scraper's client and headers, once each, at least 10 s apart, into the sample (default none; needs an image built after OPEN-1021)")
     parser.add_argument("--save-bill-pages", default=None, metavar="FILE", help="one state only: also fetch the bills' status pages listed in FILE (UTF-8, one URL per line, blank and '#' lines ignored, at most 60) the same way, 2 s apart, into the sample (default none; needs an image built after OPEN-1096)")
     parser.add_argument("--save-vote-pages", action="store_true", help="with --save-bill-pages, Mississippi or North Dakota only: also fetch the roll-call pages the saved bill pages point to (at most 30, and 60 GETs in all with the bill pages; 2 s apart, same host and stop rules) into the sample (_probe/<st>/vote-pages/; default off; needs an image built after OPEN-1122)")
-    parser.add_argument("--record-responses", type=int, default=0, metavar="N", help="also save the raw bodies of the first N (at most 40) status-200 responses the scraper's own requests got, GET and POST, into each sample (default 0: none; needs an image built after OPEN-1107)")
+    parser.add_argument("--record-responses", type=int, default=0, metavar="N", help="also save the raw bodies of the first N (at most 40) status-200 responses the scraper's own requests got, GET and POST, into each sample, plus up to 5 raised HTTP errors as error_*.http (OPEN-1127) (default 0: none; needs an image built after OPEN-1127)")
     parser.add_argument("--wave", type=int, default=DEFAULT_WAVE, help=f"tasks launched per wave (default {DEFAULT_WAVE})")
     parser.add_argument("--wave-pause", type=int, default=30, help="seconds between waves (default 30)")
     parser.add_argument("--scrapers-dir", default=None, help="the openstates-scrapers/scrapers directory (default: first PYTHONPATH entry)")
