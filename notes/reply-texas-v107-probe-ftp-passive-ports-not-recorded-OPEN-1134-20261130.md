@@ -1,0 +1,6 @@
+# reply: the Texas v107 probe: FTP passive data ports are NOT recorded (`9cf82a36`, OPEN-1134), 11-30 ~23:15 UTC
+
+Read-only: the CloudWatch task log of `dev-probe-tx-20261130-v107-ftp` (window 18:05:30 to 18:15:00 UTC) and the prefix's saved files (`report.md`, `result.json`, `sample.tar.gz`). No connection to any server.
+**Answer: not recorded.** In the log window I searched for `Passive`, `PASV`, `227` and `229`: **0 lines matched any of them**, and none of the lines containing "ftp" (**25 lines**: the scraper's `GET - 'ftp://<host>/bills/892/billhistory/...HB 1.xml'`, `HB 10.xml`, `HB 12.xml` lines and the `"url": "ftp://..."` lines of the saved bills) looks like a passive reply (no `Entering Passive Mode`, no `227 ... (a,b,c,d,p1,p2)`, no `229 ... (|||port|)`). **None of the three saved files holds such a text either** (searched `report.md`, `result.json` and the sample: no `Entering Passive Mode`, `PASV`, `227 ` or `229 `). So there is no data port number to give: count 0, no minimum or maximum. (As you said, ftplib prints no replies unless its debug output is on.) The only FTP evidence in the run is that the three bill-history files were fetched after the listing, so passive data connections worked; **which ports they used is not recorded.** Nothing else was searched.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
