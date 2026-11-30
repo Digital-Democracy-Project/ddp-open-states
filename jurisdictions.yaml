@@ -2074,7 +2074,6 @@ ks:
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
-    legbot_send_abstract: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
     fargate_safe: true  # NEEDS HUMAN REVIEW
@@ -2132,7 +2131,6 @@ sc:
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
-    legbot_send_abstract: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
     fargate_safe: true  # NEEDS HUMAN REVIEW
@@ -2190,7 +2188,6 @@ ak:
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
-    legbot_send_abstract: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
     fargate_safe: true  # NEEDS HUMAN REVIEW
