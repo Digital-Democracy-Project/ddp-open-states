@@ -893,6 +893,60 @@ cd ~/Developer/repos/ddp-open-states-dev && source activate-dev.sh      # the sc
   --from-probe <that folder>` turns it into the Stage 0 manifest entry (OPEN-461) instead of a hand edit — see
   "Adding a jurisdiction, or enrolling one in a feature" below and PRIMITIVES.md.
 
+## California on Fargate: the timed trial (OPEN-1017)
+
+California was left out of onboarding on 2026-10-31 (OPEN-471) because its scraper needs a MySQL database loaded with the
+Legislature's public data and the cloud task has none. The trial tests the smallest fix: **MariaDB inside the task**, built on
+the live scraper image, loaded at run time and gone when the task ends. Nothing is hosted, and no other state is affected.
+
+**What is read** (2026-11-30). The Legislature publishes `downloads.leginfo.legislature.ca.gov`: a `pubinfo_daily_<day>.zip` of
+about 1.1 GB (all current-session data except the code tables, refreshed once a day around 21:20 UTC), the loader kit
+`pubinfo_load.zip` (15 KB), and small Monday-to-Saturday increments. The load scripts are MySQL-only. We run every state daily in
+session and weekly out of session, so a daily California run would download about 1.1 GB. Upstream Open States runs California in
+4 GB and 0.5 vCPU on its own infrastructure; that is a hint, not our measurement.
+
+**Not yet done (needs Ramon's go on OPEN-1017):** every step below that pushes, registers or launches. `BUILD_ONLY=1` builds and
+checks the image on the test Docker VM and pushes and registers nothing.
+
+1. **Build, check, push, register** (a person, on the Mac, after the PR is merged):
+
+   ```bash
+   bash ~/Developer/repos/ddp-open-states/deploy-california-trial.sh            # build + check + push ca-trial-N + register
+   BUILD_ONLY=1 bash ~/Developer/repos/ddp-open-states/deploy-california-trial.sh  # build + check only
+   ```
+
+   It uses the **test** Docker VM only (OPEN-860), builds `Dockerfile.california` on whatever image the `ddp-scrapers` family runs,
+   and registers a **new** family `ddp-scrapers-ca-trial` (default 2 vCPU, 8 GiB, 50 GiB temporary disk; change with
+   `CA_TRIAL_CPU`, `CA_TRIAL_MEMORY`, `CA_TRIAL_STORAGE_GIB`). The shared families `ddp-scrapers` and `ddp-scrapers-db` are not
+   read for writing or changed; the trial family never holds the database login.
+
+2. **Run once, cheap first: the probe on California** (the same path as every state's probe; no database of ours, nothing written
+   outside its own `MEMORY_PREFIX`):
+
+   ```bash
+   aws ecs run-task --region us-east-1 --cluster ddp-scrapers --launch-type FARGATE --task-definition ddp-scrapers-ca-trial \
+     --network-configuration 'awsvpcConfiguration={subnets=[subnet-0fdc71c33a5cb60bc,subnet-0dbb01bb8fd1cd1e8,subnet-087136704d428e5f2],securityGroups=[sg-09346518873d48a08],assignPublicIp=ENABLED}' \
+     --overrides '{"containerOverrides":[{"name":"scraper","command":["ca","--fargate","--sample-bills","50","--max-objects","500"],"environment":[{"name":"RUNNER_SCRIPT","value":"verify-jurisdiction"},{"name":"RUN_ID","value":"ca-trial-1"},{"name":"MEMORY_PREFIX","value":"dev-ca-trial"}]}]}'
+   ```
+
+   The subnets, security group and launch shape are the ones `probe-on-fargate` uses. Then, if the probe is clean, a full bills
+   collection (`RUNNER_SCRIPT=cloud_collector.py`, command `["ca","session=<current session>"]`, a `MEMORY_PREFIX` that is not
+   `prod`); the session spelling California uses is **not verified** and is read from the probe's report.
+
+3. **Read it** (the prod agent: the scraper login cannot read logs or the bucket): the task's log lines that start with `TRIAL `
+   (database start seconds, the downloads server's answer, download and load seconds, disk used and free, peak memory, scrape
+   seconds and exit code, total seconds), and the probe's `report.md`/`result.json` under the `MEMORY_PREFIX`. One request note,
+   read-only. Record them on OPEN-1017 and give the recommendation its acceptance asks for: fits as is, needs a prepared copy of the
+   database on S3 or persistent storage, or needs the Postgres port.
+
+4. **Clean up** after the numbers are recorded: deregister the trial family's revisions
+   (`aws ecs deregister-task-definition --task-definition ddp-scrapers-ca-trial:<n>`) and delete the `ca-trial-N` image tag.
+
+**What the trial costs and asks.** One run is Fargate time for the task (at list prices, roughly a dollar or less for a few hours at
+the default size; not measured) and **one ~1.1 GB download from the Legislature's server**, plus a HEAD request and a 15 KB download
+of the loader kit. The database listens on 127.0.0.1 inside a task with no inbound access, has no password, and disappears with
+the task.
+
 ## Development / testing environment (`ddp-open-states-dev`)
 
 **Never edit code or switch branches directly in this checkout while a scrape is running anywhere**

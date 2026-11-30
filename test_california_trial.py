@@ -1,0 +1,239 @@
+"""OPEN-1017: the California trial image's files (Dockerfile.california, docker-entrypoint-california.sh,
+california_trial_taskdef.py, deploy-california-trial.sh).
+
+Nothing here builds an image, calls AWS or downloads the Legislature's data: the entrypoint runs with stand-in commands that
+only record what they are asked, the task-definition step runs on stand-in definitions, and the Dockerfiles are read as text.
+The real MariaDB start and load is checked on the test Docker VM by hand (see the PR), because it needs a database server."""
+
+import json
+import os
+import stat
+import subprocess
+import sys
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import california_trial_taskdef as td  # noqa: E402
+
+
+def _text(name):
+    with open(os.path.join(HERE, name)) as f:
+        return f.read()
+
+
+# ---- the shared image is untouched; the trial image is a separate file --------------------------------------------------
+
+def test_shared_dockerfile_has_no_mariadb():
+    """No other state gets a database server: the California variant is its own file."""
+    shared = _text("Dockerfile").lower()
+    assert "mariadb" not in shared and "mysqlclient" not in shared
+
+
+def test_california_dockerfile_builds_on_the_live_image_and_adds_the_database():
+    df = _text("Dockerfile.california")
+    code = "\n".join(l for l in df.splitlines() if not l.lstrip().startswith("#"))
+    assert "ARG BASE_IMAGE" in code and "FROM ${BASE_IMAGE}" in code
+    assert "mariadb-server" in code and "mysqlclient==" in code        # the server, and MySQLdb the scraper imports
+    assert "wget" in code and "unzip" in code                           # what download.py shells out to
+    assert code.rstrip().splitlines()[-1].startswith("ENTRYPOINT") and "docker-entrypoint-california.sh" in code
+    assert "USER scraper" in code                                       # the database runs unprivileged
+
+
+# ---- the task definition ---------------------------------------------------------------------------------------------
+
+def _current(**container):
+    c = {"name": "scraper", "image": "350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:v107",
+         "environment": [{"name": "MEMORY_BUCKET", "value": "b"}], "secrets": [{"name": "VA_API_KEY", "valueFrom": "arn:x"}]}
+    c.update(container)
+    return {"family": "ddp-scrapers", "revision": 9, "status": "ACTIVE", "taskDefinitionArn": "arn:x", "cpu": "1024",
+            "memory": "4096", "networkMode": "awsvpc", "executionRoleArn": "arn:role", "taskRoleArn": "arn:role2",
+            "requiresCompatibilities": ["FARGATE"], "containerDefinitions": [c]}
+
+
+def test_trial_definition_is_a_new_family_with_the_new_image_and_a_bigger_size():
+    new = td.trial_task_definition(_current(), "ca-trial-3", env={})
+    c = new["containerDefinitions"][0]
+    assert new["family"] == "ddp-scrapers-ca-trial"
+    assert c["image"].endswith("/ddp-scrapers:ca-trial-3")
+    assert (new["cpu"], new["memory"], new["ephemeralStorage"]) == ("2048", "8192", {"sizeInGiB": 50})
+    for key in ("revision", "status", "taskDefinitionArn"):
+        assert key not in new                                           # ECS's read-only fields are dropped
+
+
+def test_trial_definition_keeps_roles_logs_environment_and_secrets_of_the_live_one():
+    new = td.trial_task_definition(_current(), "ca-trial-3", env={})
+    c = new["containerDefinitions"][0]
+    assert (new["executionRoleArn"], new["taskRoleArn"], new["networkMode"]) == ("arn:role", "arn:role2", "awsvpc")
+    assert c["environment"] == [{"name": "MEMORY_BUCKET", "value": "b"}] and c["secrets"][0]["name"] == "VA_API_KEY"
+
+
+@pytest.mark.parametrize("where, entry", [("secrets", {"name": "RDS_PASSWORD", "valueFrom": "arn"}),
+                                           ("environment", {"name": "DATABASE_URL", "value": "x"}),
+                                           ("environment", {"name": "RDS_HOST", "value": "h"})])
+def test_trial_definition_refuses_to_carry_the_database_login(where, entry):
+    with pytest.raises(SystemExit):
+        td.trial_task_definition(_current(**{where: [entry]}), "ca-trial-3", env={})
+
+
+def _with_sidecar(first_sidecar=False, sidecar_env=None):
+    cur = _current()
+    side = {"name": "log-router", "image": "x/log:1", "environment": sidecar_env or []}
+    cur["containerDefinitions"] = [side, cur["containerDefinitions"][0]] if first_sidecar else cur["containerDefinitions"] + [side]
+    return cur
+
+
+def test_the_database_login_is_refused_on_any_container_not_only_the_first():
+    with pytest.raises(SystemExit):
+        td.trial_task_definition(_with_sidecar(sidecar_env=[{"name": "DATABASE_URL", "value": "x"}]), "t", env={})
+
+
+def test_the_image_is_replaced_on_the_container_named_scraper_even_when_a_sidecar_comes_first():
+    new = td.trial_task_definition(_with_sidecar(first_sidecar=True), "ca-trial-9", env={})
+    by_name = {c["name"]: c for c in new["containerDefinitions"]}
+    assert by_name["scraper"]["image"].endswith(":ca-trial-9") and by_name["log-router"]["image"] == "x/log:1"
+
+
+@pytest.mark.parametrize("names", [["worker"], ["scraper", "scraper"]])
+def test_a_definition_without_exactly_one_scraper_container_is_refused(names):
+    cur = _current()
+    cur["containerDefinitions"] = [dict(cur["containerDefinitions"][0], name=n) for n in names]
+    with pytest.raises(SystemExit):
+        td.trial_task_definition(cur, "t", env={})
+
+
+def test_the_default_environment_is_the_process_environment(monkeypatch):
+    monkeypatch.setenv("CA_TRIAL_MEMORY", "12288")
+    assert td.trial_task_definition(_current(), "t")["memory"] == "12288"
+
+
+def test_trial_definition_sizes_can_be_set_and_storage_is_bounded():
+    new = td.trial_task_definition(_current(), "t", env={"CA_TRIAL_CPU": "4096", "CA_TRIAL_MEMORY": "16384", "CA_TRIAL_STORAGE_GIB": "100"})
+    assert (new["cpu"], new["memory"], new["ephemeralStorage"]["sizeInGiB"]) == ("4096", "16384", 100)
+    for bad in ("20", "201"):
+        with pytest.raises(SystemExit):
+            td.trial_task_definition(_current(), "t", env={"CA_TRIAL_STORAGE_GIB": bad})
+
+
+def test_trial_definition_leaves_the_input_alone():
+    cur = _current()
+    before = json.dumps(cur, sort_keys=True)
+    td.trial_task_definition(cur, "t", env={})
+    assert json.dumps(cur, sort_keys=True) == before
+
+
+# ---- the entrypoint, with stand-in commands -------------------------------------------------------------------------------
+
+STUBS = {
+    # every stand-in appends its name and arguments to $LOG, then behaves as the test needs
+    "mariadb-install-db": "exit 0",
+    "mariadbd": "exit 0",
+    "mariadb-admin": "exit 0",
+    "sleep": "exit 0",
+    "python3": 'if [ "${1:-}" = "-m" ]; then exit "${STUB_DOWNLOAD_RC:-0}"; fi; echo 200',   # HEAD check, or the loader
+    "du": 'echo "5\t$3"',
+    "df": 'printf "Filesystem 1M-blocks Used Available\\nx 1 1 99\\n"',
+}
+
+
+@pytest.fixture()
+def sandbox(tmp_path):
+    """A directory of stand-in commands, an /app with a stand-in docker-entrypoint.sh, and a log of every call."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "calls.log"
+    for name, body in STUBS.items():
+        path = bindir / name
+        path.write_text(f'#!/usr/bin/env bash\necho "{name} $*" >> "$LOG"\n{body}\n')
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "docker-entrypoint.sh").write_text('#!/usr/bin/env bash\necho "base-entrypoint $*" >> "$LOG"\nexit "${STUB_SCRAPE_RC:-0}"\n')
+    (app / "docker-entrypoint.sh").chmod(0o755)
+    script = tmp_path / "entry.sh"
+    # the real script, with its one hard-coded directory (/app) pointed at the stand-in
+    script.write_text(_text("docker-entrypoint-california.sh").replace("cd /app", f"cd {app}"))
+    script.chmod(0o755)
+    return tmp_path, bindir, log, script
+
+
+def _run(sandbox, *args, **env):
+    tmp, bindir, log, script = sandbox
+    e = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", LOG=str(log), CA_WORKDIR=str(tmp / "work"), **env)
+    p = subprocess.run(["bash", str(script), *args], env=e, capture_output=True, text=True, timeout=60)
+    return p, (log.read_text().splitlines() if log.exists() else [])
+
+
+def _first(calls, prefix):
+    return next(i for i, c in enumerate(calls) if c.startswith(prefix))
+
+
+def test_entrypoint_starts_the_database_then_loads_then_runs_the_normal_entrypoint_with_its_arguments(sandbox):
+    p, calls = _run(sandbox, "ca", "session=20252026")
+    assert p.returncode == 0, p.stderr
+    assert _first(calls, "mariadb-install-db") < _first(calls, "mariadbd") < _first(calls, "mariadb-admin")
+    assert _first(calls, "mariadb-admin") < _first(calls, "python3 -m scrapers.ca.download") < _first(calls, "base-entrypoint")
+    assert "base-entrypoint ca session=20252026" in calls                # RUNNER_SCRIPT and its arguments work as before
+
+
+def test_entrypoint_prints_one_trial_line_per_measurement(sandbox):
+    p, _ = _run(sandbox, "ca")
+    lines = [l for l in p.stdout.splitlines() if l.startswith("TRIAL ")]
+    keys = " ".join(lines)
+    for expected in ("step=db_start", "downloads_status=200", "step=download_load", "disk download=", "memory_peak_bytes=",
+                     "step=scrape", "exit=0", "total_seconds="):
+        assert expected in keys, expected
+
+
+def test_the_database_listens_on_localhost_only_and_nothing_is_exposed(sandbox):
+    _, calls = _run(sandbox, "ca")
+    start = next(c for c in calls if c.startswith("mariadbd"))
+    assert "--bind-address=127.0.0.1" in start and "--local-infile=1" in start and "--max_allowed_packet=512M" in start
+
+
+def test_a_failed_download_stops_before_the_scrape_and_reports_the_step(sandbox):
+    p, calls = _run(sandbox, "ca", STUB_DOWNLOAD_RC="3")
+    assert p.returncode != 0
+    assert not any(c.startswith("base-entrypoint") for c in calls)      # no scrape against an empty database
+    assert "TRIAL failed step=download_load" in p.stdout
+
+
+def test_the_scrapers_exit_code_is_passed_through_and_timed(sandbox):
+    p, _ = _run(sandbox, "ca", STUB_SCRAPE_RC="7")
+    assert p.returncode == 7 and "step=scrape" in p.stdout and "exit=7" in p.stdout
+
+
+def test_a_database_that_never_answers_fails_at_db_start(sandbox):
+    tmp, bindir, _, _ = sandbox
+    (bindir / "mariadb-admin").write_text('#!/usr/bin/env bash\necho "mariadb-admin $*" >> "$LOG"\nexit 1\n')
+    p, calls = _run(sandbox, "ca")
+    assert p.returncode != 0 and "TRIAL failed step=db_start" in p.stdout
+    assert not any(c.startswith("python3 -m") for c in calls)
+
+
+# ---- the human-run script ---------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["deploy-california-trial.sh", "docker-entrypoint-california.sh"])
+def test_shell_files_parse(name):
+    assert subprocess.run(["bash", "-n", os.path.join(HERE, name)]).returncode == 0
+
+
+def test_deploy_script_uses_only_the_test_vm_and_never_touches_the_shared_families():
+    s = _text("deploy-california-trial.sh")
+    assert "colima-test.sh" in s and "never the main VM" in s
+    code = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))
+    assert "register-task-definition" in code and "ddp-scrapers-ca-trial" in _text("california_trial_taskdef.py")
+    assert "ddp-scrapers-db" not in code                                # the load and archive family is never read or changed
+    assert "ca-trial-" in code and "v(\\d+)" not in code                # its own tag series, never the shared image's vN tags
+    assert "run-task" not in code                                       # nothing is launched
+
+
+def test_deploy_script_checks_the_task_definition_and_the_database_before_anything_is_pushed():
+    code = "\n".join(l for l in _text("deploy-california-trial.sh").splitlines() if not l.lstrip().startswith("#"))
+    build, push, register = code.index("docker build --platform"), code.index("docker push"), code.index("register-task-definition")
+    helper = code.index("california_trial_taskdef.py")
+    smoke = code.index("mariadb-install-db")
+    assert helper < build < smoke < push < register                    # refuse a bad definition and a broken database BEFORE the push
+    assert 'test "$(id -un)" = scraper' in code[smoke - 300:smoke]        # and it fails unless the database really runs as the scraper user
+    assert "--network none" in code[smoke - 200:smoke]                  # the check needs no network and downloads nothing
