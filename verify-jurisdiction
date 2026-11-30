@@ -81,6 +81,11 @@ is refused before anything runs). The same code path (same client, headers, same
 URL whose query contains 'key=' refused, and the pages go to _probe/<st>/bill-pages/. One state per run; not with --save-pages.
 (--save-bill-pages-text TEXT is the same list as the text itself: what probe-on-fargate sends to the task, which has no file.)
 
+--save-vote-pages (OPEN-1122, with --save-bill-pages, Mississippi and North Dakota only, default off) then fetches the roll-call
+pages the saved bill pages point to (Mississippi: each ACT_VOTE of the bill XML; North Dakota: the bill-actions page of each
+bill-overview page), at most 30 and never more than 60 GETs in all with the bill pages, by the same code and rules, into
+_probe/<st>/vote-pages/.
+
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
 """
@@ -779,6 +784,50 @@ def bill_page_urls(text):
     return urls
 
 
+# OPEN-1122: --save-vote-pages follows the bill pages --save-bill-pages saved to the pages that hold their roll calls, for the two
+# states whose votes are not on the bill page itself. The URLs are derived from the saved pages the way the state's own scraper
+# derives them (scrapers/ms/bills.py reads ACT_VOTE from the bill's XML; scrapers/nd/bills.py turns the bill-overview URL into
+# the bill-actions URL), so the probe asks for no page the scraper would not.
+VOTE_PAGE_STATES = ("ms", "nd")
+MAX_VOTE_PAGES = 30
+VOTE_PAGES_DIRNAME = "vote-pages"
+
+
+def vote_page_urls(st, saved_pages, pages_dir, cap=None):
+    """The vote pages to fetch for the bill pages just saved (`saved_pages`: the entries of save_pages()["saved"]), in order, with
+    duplicates removed and at most `cap` (default MAX_VOTE_PAGES); returns (urls, how many more there were). Mississippi: each `ACT_VOTE` under
+    //HISTORY/ACTION of a saved bill XML, on the XML's own scheme and host (the scraper adds its own http:// prefix, which the
+    site redirects; the probe never follows a redirect). North Dakota: the bill-overview URL with `/bo` and `bill-overview`
+    replaced by `/ba` and `bill-actions`, as the scraper does. Any other state: none."""
+    urls = []
+    for entry in saved_pages:
+        if st == "nd":
+            derived = entry["url"].replace("/bo", "/ba").replace("bill-overview", "bill-actions")
+            candidates = [derived] if derived != entry["url"] else []
+        elif st == "ms":
+            from lxml import etree  # in the scrapers' environment; imported here so the probe's other paths need nothing new
+
+            candidates = []
+            parsed = urlparse(entry["url"])
+            try:
+                parser = etree.XMLParser(resolve_entities=False, no_network=True)
+                with open(os.path.join(pages_dir, entry["file"]), "rb") as f:
+                    root = etree.fromstring(f.read(), parser)
+            except (OSError, etree.XMLSyntaxError):
+                continue  # not an XML bill page: nothing derived from it
+            for text in root.xpath("//HISTORY/ACTION/ACT_VOTE/text()"):
+                path = text.replace("../../../..", "").strip()
+                if path.startswith("/"):
+                    candidates.append(f"{parsed.scheme}://{parsed.netloc}{path}")
+        else:
+            candidates = []
+        for url in candidates:
+            if url not in urls:
+                urls.append(url)
+    cap = MAX_VOTE_PAGES if cap is None else cap
+    return urls[:cap], max(0, len(urls) - cap)
+
+
 def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic, sleep=time.sleep,
                max_bytes=MAX_DOCUMENT_BYTES, min_gap=MIN_PAGE_GAP_SECONDS, forbid_key=False):
     """Save each of `urls` (at most 8) once into `pages_dir` through `fetch(url, headers=..., allow_redirects=False)` (the scraper's own client).
@@ -849,7 +898,8 @@ def page_report_lines(summary, headers, label="pages"):
 
 
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
-               save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False):
+               save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
+               vote_pages=False, vote_summary=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -933,6 +983,20 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         if page_summary is not None:
             page_summary.update(pages)
         details.extend(page_report_lines(pages, headers, mode[2]))
+        # OPEN-1122: then the vote pages those bill pages point to (ms, nd), the same save_pages() with the bill-pages rules, its own
+        # folder, never after a stop (the first refusal, challenge, timeout or empty answer ends the whole probe's requests).
+        if vote_pages and bill_pages and not pages["stopped"]:
+            # Ramon's cap is 60 GETs a state in all (OPEN-1021 comment 25433): the vote pages get what the bill pages left of it.
+            cap = max(0, min(MAX_VOTE_PAGES, MAX_BILL_PAGES - pages["gets"]))
+            vote_urls, left_out = vote_page_urls(st, pages["saved"], os.path.join(datadir, BILL_PAGES_DIRNAME), cap)
+            votes = save_pages(scraper.get, vote_urls, bill_source_hosts(bill_files), os.path.join(datadir, VOTE_PAGES_DIRNAME),
+                               headers=headers, min_gap=BILL_PAGE_GAP_SECONDS, forbid_key=True)
+            votes["left_out_by_cap"] = left_out
+            if vote_summary is not None:
+                vote_summary.update(votes)
+            details.extend(page_report_lines(votes, headers, "vote-pages"))
+            if left_out:
+                details.append(f"vote-pages: {left_out} more vote page(s) were found and not asked for (cap {cap}: at most {MAX_VOTE_PAGES}, and {MAX_BILL_PAGES} GETs with the bill pages)")
 
     if error_traceback:
         details.append(error_traceback)
@@ -1607,6 +1671,9 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
     if getattr(args, "bill_page_urls", None):  # OPEN-1096: likewise
         payload["save_bill_pages"] = len(args.bill_page_urls)  # a count: the URLs themselves are in bill_pages (a key= one withheld)
         payload["bill_pages"] = ctx.get("pages") or None
+    if getattr(args, "save_vote_pages", False):  # OPEN-1122: likewise
+        payload["save_vote_pages"] = True
+        payload["vote_pages"] = ctx.get("vote_pages") or None
     if getattr(args, "save_documents", 0):  # OPEN-1011: only recorded when asked for, so the default result.json is unchanged
         payload["save_documents"] = args.save_documents
         payload["documents"] = ctx.get("documents") or None
@@ -1670,6 +1737,11 @@ def main(argv=None):
              "_probe/<st>/bill-pages/ (OPEN-1096). Not with --save-pages. Default: none",
     )
     parser.add_argument("--save-bill-pages-text", default=None, metavar="TEXT", help=argparse.SUPPRESS)  # the list itself: what probe-on-fargate sends the task
+    parser.add_argument(
+        "--save-vote-pages", action="store_true",
+        help="with --save-bill-pages, Mississippi or North Dakota only: also fetch the roll-call pages the saved bill pages point "
+             "to (at most 30, and 60 GETs in all with the bill pages; 2 s apart, same host and stop rules) into _probe/<st>/vote-pages/ (OPEN-1122). Default: off",
+    )
     args = parser.parse_args(argv)
     args.bill_page_urls = None
     if args.save_bill_pages is not None or args.save_bill_pages_text is not None:
@@ -1689,6 +1761,11 @@ def main(argv=None):
             parser.error(f"--save-bill-pages: {exc}")
         if not args.bill_page_urls:
             parser.error("--save-bill-pages: the list has no URL in it")
+    if args.save_vote_pages:
+        if args.bill_page_urls is None:
+            parser.error("--save-vote-pages needs --save-bill-pages (the vote pages are found on the saved bill pages)")
+        if args.state.lower() not in VOTE_PAGE_STATES:
+            parser.error(f"--save-vote-pages is only defined for {', '.join(VOTE_PAGE_STATES)} (got '{args.state}')")
     if args.save_pages is not None:
         if not args.fargate:
             parser.error("--save-pages only works with --fargate (the pages come from the cloud address)")
@@ -1842,6 +1919,9 @@ def main(argv=None):
         elif args.bill_page_urls:  # OPEN-1096
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.bill_page_urls, page_summary=ctx["pages"], bill_pages=True)
+            if args.save_vote_pages:  # OPEN-1122
+                ctx["vote_pages"] = {}
+                doc_kwargs.update(vote_pages=True, vote_summary=ctx["vote_pages"])
         gate_d = guarded(
             "D", True, run_gate_d,
             juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects, **doc_kwargs,
