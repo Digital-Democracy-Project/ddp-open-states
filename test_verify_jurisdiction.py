@@ -3289,3 +3289,162 @@ def test_gate_d_a_refused_request_is_saved_reported_and_gate_a_style_error_text_
     assert os.listdir(tmp_path / "b" / "_probe" / "il" / "responses") == ["error_001_GET_GetGeneralAssemblies.http"]
     assert any("refused, status 403" in d for d in rec.details) and len(summ["errors"]) == 1
     assert not (tmp_path / "a" / "_probe" / "il" / "responses").exists()
+
+
+# ── OPEN-1130: the same capture on gate A's get_session_list() (Illinois' 403 happens there, before the dry scrape) ──
+
+class _ReqInfo:
+    method = "GET"
+
+
+class _SessionListResp(_RefusedResp):
+    """Like a requests.Response behind raise_for_status(): status, headers, body, the url and the request."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.url = "https://USERNAME:USERINFOSECRET@ilga.gov/API/Legislation/GetGeneralAssemblies?key=URLKEYSECRET#FRAGSECRET"
+        self.request = _ReqInfo()
+
+
+class _SessionListJuris:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def get_session_list(self):
+        raise self.exc
+
+
+def _gate_a_403(body=b"<html>Access Denied ref 123</html>", headers=None):
+    resp = _SessionListResp(body, 403, dict(_NASTY_HEADERS, **(headers or {})))
+    return _HTTPErr(resp)
+
+
+def _gate_a(tmp_path, exc, limit=3, summary=None):
+    summary = new = summary if summary is not None else vj.new_response_summary(limit)
+    out = tmp_path / "responses"
+    return vj.run_gate_a(_SessionListJuris(exc), "il", (summary, str(out))), new, out
+
+
+def test_gate_a_a_403_on_the_session_list_is_saved_with_status_allowed_headers_and_body(tmp_path):
+    result, summary, out = _gate_a(tmp_path, _gate_a_403(headers={"Content-Length": "34"}))
+
+    assert os.listdir(out) == ["error_001_GET_API-Legislation-GetGeneralAssemblies.http"]
+    text = (out / "error_001_GET_API-Legislation-GetGeneralAssemblies.http").read_bytes()
+    head, _, body = text.partition(b"\n\n")
+    assert head.decode().splitlines() == ["HTTP 403", "Content-Type: text/html", "Content-Length: 34", "Server: AkamaiGHost", "Date: Mon, 30 Nov 2026"]
+    assert body == b"<html>Access Denied ref 123</html>"
+    assert summary["errors"] == [{"file": "error_001_GET_API-Legislation-GetGeneralAssemblies.http", "method": "GET", "host": "ilga.gov",
+                                  "path": "/API/Legislation/GetGeneralAssemblies", "status": 403, "bytes": 34}]
+    assert any("gate A's session-list call" in d and "refused, status 403" in d and "not redacted" in d for d in result.details)
+
+
+def test_gate_a_the_error_line_is_the_same_with_and_without_the_capture(tmp_path):
+    plain = vj.run_gate_a(_SessionListJuris(_gate_a_403()), "il")
+    recorded, _, _ = _gate_a(tmp_path, _gate_a_403())
+
+    assert plain.status == recorded.status == "fail" and plain.blocking == recorded.blocking
+    assert plain.summary == recorded.summary == "get_session_list() raised " + repr(_gate_a_403())
+    assert plain.details == []  # no recording asked for: nothing added, nothing saved
+
+
+def test_gate_a_never_lets_a_cookie_authorization_or_key_reach_a_file_a_name_the_summary_or_the_report(tmp_path):
+    import json
+
+    result, summary, out = _gate_a(tmp_path, _gate_a_403())
+
+    everything = b"\n".join([p.name.encode() + b"\n" + p.read_bytes() for p in out.iterdir()])
+    everything += json.dumps(summary).encode() + "\n".join(result.details).encode()
+    everything += "\n".join(vj.response_report_lines(summary)).encode()
+    for secret in (b"SESSIONCOOKIE", b"COOKIEVAL", b"AUTHSECRET", b"APIKEYSECRET", b"TOKENSECRET", b"URLKEYSECRET", b"USERINFOSECRET", b"USERNAME", b"FRAGSECRET", b"Set-Cookie", b"Authorization"):
+        assert secret not in everything, secret
+
+
+def test_gate_a_a_timeout_or_connection_error_saves_nothing_and_the_answer_is_unchanged(tmp_path):
+    for exc in (TimeoutError("timed out"), ConnectionError("reset"), _HTTPErr(type("NoStatus", (), {"status_code": None})())):
+        result, summary, out = _gate_a(tmp_path, exc)
+        assert result.status == "fail" and result.summary == "get_session_list() raised " + repr(exc)
+        assert not out.exists() and summary["errors"] == [] and result.details == []
+
+
+def test_gate_a_the_body_is_cut_at_64_kb(tmp_path):
+    _, summary, out = _gate_a(tmp_path, _gate_a_403(body=b"x" * (64 * 1024 + 500)))
+
+    text = next(out.iterdir()).read_bytes()
+    assert len(text.partition(b"\n\n")[2]) == 64 * 1024 and summary["errors"][0]["bytes"] == 64 * 1024
+
+
+def test_gate_a_and_gate_d_share_the_cap_of_five_refusals(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    data = tmp_path / "data"
+    out = data / "_probe" / "il" / "responses"
+    summary = vj.new_response_summary(2)
+    for _ in range(3):  # gate A (three calls stand for three refusals before the scrape)
+        vj.run_gate_a(_SessionListJuris(_gate_a_403()), "il", (summary, str(out)))
+    assert len(summary["errors"]) == 3
+
+    class Scraper(_RecScraper):
+        def __init__(self, juris, datadir, strict_validation=False):
+            super().__init__()
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def request(self, method, url, **kw):
+            raise _HTTPErr(_RefusedResp(b"nope", 403, {"Server": "x"}))
+
+        def do_scrape(self, **kw):
+            for n in range(4):
+                try:
+                    self.get(f"{_RI}/e{n}")
+                except _HTTPErr:
+                    pass
+
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(data), record_responses=2, response_summary=summary)
+
+    assert len(summary["errors"]) == 5 and summary["errors_over_cap"] == 2
+    assert sorted(os.listdir(out)) == [f"error_{n:03d}_GET_{slug}.http" for n, slug in
+                                       enumerate(["API-Legislation-GetGeneralAssemblies"] * 3 + ["e0", "e1"], start=1)]
+    assert any("2 more not saved (cap reached)" in d for d in result.details)
+
+
+def test_gate_a_a_failure_to_save_is_counted_and_gate_a_answers_as_before(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file where the folder should be")
+    summary = vj.new_response_summary(3)
+
+    result = vj.run_gate_a(_SessionListJuris(_gate_a_403()), "il", (summary, str(blocker / "responses")))
+
+    assert result.status == "fail" and result.summary == "get_session_list() raised " + repr(_gate_a_403())
+    assert summary["save_errors"] == 1 and summary["errors"] == []
+
+
+def test_main_gives_gate_a_and_gate_d_the_same_summary_only_when_asked(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-probe-x")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    seen = {}
+
+    def fake_a(juris, module_name, refusals=None):
+        seen["a"] = refusals
+        return vj.GateResult("A", True, "pass", "ok", details=["active: 2026A"])
+
+    def fake_d(juris, st, session, sample, scraped_data_dir, datadir=None, max_objects=None, **kw):
+        seen["d"] = kw.get("response_summary")
+        return _passing("D"), [], None
+
+    def run(args):
+        seen.clear()
+        with patch("openstates.cli.update.get_jurisdiction", return_value=(type("J", (), {"name": "X"})(), None)), \
+                patch.object(vj, "run_gate_a", side_effect=fake_a), patch.object(vj, "run_gate_b", return_value=_passing("B")), \
+                patch.object(vj, "run_gate_d", side_effect=fake_d), patch.object(vj, "run_gate_i", return_value=_passing("I")), \
+                patch.object(vj, "_s3_client", return_value=_FakeS3()):
+            assert vj.main(["co", "--fargate"] + args) == 0
+
+    run(["--record-responses", "4"])
+    summary, responses_dir = seen["a"]
+    assert seen["d"] is summary and summary["limit"] == 4
+    assert responses_dir.endswith(os.path.join("_probe", "co", "responses"))
+
+    run([])
+    assert seen["a"] is None and not seen["d"]

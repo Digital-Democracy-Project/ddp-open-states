@@ -96,6 +96,8 @@ Recorded: method, host, path, status, bytes. Never recorded: request headers, fo
 OPEN-1127: with N set, a request of the scraper's own that RAISES an HTTP error (403, 429, 5xx) is also saved, as error_<nnn>_<METHOD>_<path>.http
 (its own cap of 5, apart from N): the status, only the headers Content-Type, Content-Length, Server, Retry-After, Location and Date, and the
 first 64 KB of the body (Location is cut to scheme, host and path). The same exception is re-raised unchanged. A timeout or connection error (no response) saves nothing.
+OPEN-1130: gate A's get_session_list() call (it runs before the dry scrape, outside the scraper's request method) is covered the same way: a raised HTTP
+error with a response is saved by the same save_refusal(), under the same cap of 5 shared with gate D's; gate A's error line is unchanged.
 
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
@@ -483,7 +485,7 @@ def session_diff_lines(juris, site_sessions):
     ]
 
 
-def run_gate_a(juris, module_name):
+def run_gate_a(juris, module_name, refusals=None):
     from openstates.cli.update import check_session_list, CommandError
 
     try:
@@ -494,7 +496,21 @@ def run_gate_a(juris, module_name):
         return GateResult("A", True, "fail", "get_session_list() raised NotImplementedError()",
                           details=["this scraper has no site session list (get_session_list is not implemented), so the site's sessions cannot be compared with ours"])
     except Exception as exc:  # pragma: no cover - exercised only against a real broken scraper
-        return GateResult("A", True, "fail", f"get_session_list() raised {exc!r}")
+        details = []
+        if refusals:  # OPEN-1130: --record-responses N: a refusal (HTTP error with a response) of the session-list call is saved, as gate D's are
+            summary, responses_dir = refusals
+            before = len(summary["errors"])
+            try:
+                resp = getattr(exc, "response", None)
+                request = getattr(resp, "request", None)
+                save_refusal(summary, responses_dir, getattr(request, "method", None) or "GET", getattr(resp, "url", None) or "", exc)
+            except Exception:  # noqa: BLE001 -- the recording must never change gate A's answer
+                summary["save_errors"] += 1
+            for e in summary["errors"][before:]:
+                details.append(f"responses: gate A's session-list call, {e['method']} {e['host']}{e['path']}: refused, status {e['status']}, "
+                               f"size {e['bytes']} bytes, saved as {e['file']} (allow-listed headers and the first {MAX_ERROR_BODY_BYTES // 1024} KB of the body only; "
+                               "the body is not redacted)")
+        return GateResult("A", True, "fail", f"get_session_list() raised {exc!r}", details=details)
 
     if not scraped_sessions:
         return GateResult("A", True, "fail", "get_session_list() returned no sessions")
@@ -1054,48 +1070,62 @@ MAX_ERROR_BODY_BYTES = 64 * 1024
 ERROR_HEADER_ALLOW_LIST = ("Content-Type", "Content-Length", "Server", "Retry-After", "Location", "Date")  # never Set-Cookie, Cookie, Authorization, key/token
 
 
-def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUMENT_BYTES):
+def new_response_summary(limit):
+    return {"limit": limit, "seen": 0, "saved": [], "skipped_oversize": 0, "save_errors": 0,
+            "error_limit": MAX_RECORD_ERRORS, "errors": [], "errors_over_cap": 0}
+
+
+def _safe_name_parts(url):
+    parts = urlsplit(url.decode() if isinstance(url, bytes) else str(url))
+    path = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + "=", parts.path)
+    return parts, path, re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")[:100] or "index"
+
+
+def save_refusal(summary, responses_dir, method, url, exc):
+    """The refusal behind a raised HTTPError: status, allow-listed headers, first 64 KB. No response (a timeout) saves nothing.
+    One function for the dry scrape's own requests (gate D, through record_scraper_responses) and gate A's get_session_list()
+    (OPEN-1130), so both follow the same rules and share the cap of MAX_RECORD_ERRORS."""
+    resp = getattr(exc, "response", None)
+    status = getattr(resp, "status_code", None)
+    if not isinstance(status, int):
+        return
+    if len(summary["errors"]) >= MAX_RECORD_ERRORS:
+        summary["errors_over_cap"] += 1
+        return
+    parts, path, slug = _safe_name_parts(url)
+    raw_headers = getattr(resp, "headers", None) or {}
+    lines = [f"HTTP {status}"]
+    for name in ERROR_HEADER_ALLOW_LIST:
+        value = raw_headers.get(name)
+        if value is not None:
+            if name == "Location":  # itself a URL: keep scheme, host and path only (no userinfo, query or fragment)
+                loc = urlsplit(str(value))
+                value = f"{loc.scheme + '://' if loc.scheme else ''}{(loc.hostname or '')}{_SECRET_QUERY_RE.sub(lambda m: m.group(1) + '=', loc.path)}"
+            lines.append(f"{name}: {value}")
+    body = (getattr(resp, "content", b"") or b"")[:MAX_ERROR_BODY_BYTES]
+    os.makedirs(responses_dir, exist_ok=True)
+    name = f"error_{len(summary['errors']) + 1:03d}_{str(method).upper()}_{slug}.http"
+    with open(os.path.join(responses_dir, name), "wb") as f:
+        f.write("\n".join(lines).encode("utf-8", "replace") + b"\n\n" + body)
+    summary["errors"].append({"file": name, "method": str(method).upper(), "host": (parts.hostname or "").lower(),
+                              "path": path, "status": status, "bytes": len(body)})
+
+
+def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUMENT_BYTES, summary=None):
     """Wrap `scraper.request` (scrapelib's one method every get/post goes through) so that the first `limit` answers with status
     200 and a non-empty body are saved into `responses_dir`, in the order they arrive. It records the method, host and path only:
     never the query string (so no key=/token= value), request headers or request form data; a key=/token=/apikey=/api_key= value
     left in the path is blanked. The wrapper returns the very object the scraper's own request returned and makes no request of
     its own; a failure to save is counted, never raised into the scraper. A body over `max_bytes` is skipped and counted.
     Returns the summary the report and result.json record; undo with stop_recording_responses(scraper)."""
-    summary = {"limit": limit, "seen": 0, "saved": [], "skipped_oversize": 0, "save_errors": 0,
-               "error_limit": MAX_RECORD_ERRORS, "errors": [], "errors_over_cap": 0}
+    if summary is None:
+        summary = {}
+    if not summary:  # a summary that gate A already put a refusal into (OPEN-1130) is continued, so the error cap is shared
+        summary.update(new_response_summary(limit))
     real_request = scraper.request
 
     def safe_name_parts(method, url):
-        parts = urlsplit(url.decode() if isinstance(url, bytes) else str(url))
-        path = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + "=", parts.path)
-        return parts, path, re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")[:100] or "index"
-
-    def save_error(method, url, exc):
-        """The refusal behind a raised HTTPError: status, allow-listed headers, first 64 KB. No response (a timeout) saves nothing."""
-        resp = getattr(exc, "response", None)
-        status = getattr(resp, "status_code", None)
-        if not isinstance(status, int):
-            return
-        if len(summary["errors"]) >= MAX_RECORD_ERRORS:
-            summary["errors_over_cap"] += 1
-            return
-        parts, path, slug = safe_name_parts(method, url)
-        raw_headers = getattr(resp, "headers", None) or {}
-        lines = [f"HTTP {status}"]
-        for name in ERROR_HEADER_ALLOW_LIST:
-            value = raw_headers.get(name)
-            if value is not None:
-                if name == "Location":  # itself a URL: keep scheme, host and path only (no userinfo, query or fragment)
-                    loc = urlsplit(str(value))
-                    value = f"{loc.scheme + '://' if loc.scheme else ''}{(loc.hostname or '')}{_SECRET_QUERY_RE.sub(lambda m: m.group(1) + '=', loc.path)}"
-                lines.append(f"{name}: {value}")
-        body = (getattr(resp, "content", b"") or b"")[:MAX_ERROR_BODY_BYTES]
-        os.makedirs(responses_dir, exist_ok=True)
-        name = f"error_{len(summary['errors']) + 1:03d}_{str(method).upper()}_{slug}.http"
-        with open(os.path.join(responses_dir, name), "wb") as f:
-            f.write("\n".join(lines).encode("utf-8", "replace") + b"\n\n" + body)
-        summary["errors"].append({"file": name, "method": str(method).upper(), "host": (parts.hostname or "").lower(),
-                                  "path": path, "status": status, "bytes": len(body)})
+        return _safe_name_parts(url)
 
     def recording_request(method, url, *args, **kwargs):
         try:
@@ -1103,7 +1133,7 @@ def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUME
         except Exception as exc:
             summary["seen"] += 1
             try:
-                save_error(method, url, exc)
+                save_refusal(summary, responses_dir, method, url, exc)
             except Exception:  # noqa: BLE001 -- the probe's recording must never change what the scraper sees
                 summary["save_errors"] += 1
             raise  # the same exception object, unchanged
@@ -1183,7 +1213,7 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     scraper.scrape = capped_scrape
 
     if record_responses:  # OPEN-1107: only when asked for; the scraper's own requests are made as usual
-        recorded = record_scraper_responses(scraper, record_responses, os.path.join(datadir, RESPONSES_DIRNAME))
+        recorded = record_scraper_responses(scraper, record_responses, os.path.join(datadir, RESPONSES_DIRNAME), summary=response_summary)
 
     kwargs = {"session": session} if session else {}
     start = time.monotonic()
@@ -2140,7 +2170,11 @@ def main(argv=None):
 
     results = []
     if payload is None:
-        results.append(guarded("A", True, run_gate_a, juris, module_name))
+        gate_a_refusals = None
+        if args.record_responses:  # OPEN-1130: one summary for gate A and gate D, so their refusals share the cap of 5
+            ctx["responses"] = new_response_summary(args.record_responses)
+            gate_a_refusals = (ctx["responses"], os.path.join(scraped_data_dir, "_probe", st, RESPONSES_DIRNAME))
+        results.append(guarded("A", True, run_gate_a, juris, module_name, gate_a_refusals))
         results.append(guarded("B", True, run_gate_b, juris, module_name, st, scrapers_src_dir))
         active_sessions = []
         for line in (results[0].details or []):
@@ -2192,7 +2226,7 @@ def main(argv=None):
         ctx["documents"] = {}
         doc_kwargs = {"save_documents": args.save_documents, "doc_summary": ctx["documents"]} if args.save_documents else {}
         if args.record_responses:  # OPEN-1107
-            ctx["responses"] = {}
+            ctx.setdefault("responses", {})
             doc_kwargs.update(record_responses=args.record_responses, response_summary=ctx["responses"])
         if args.save_pages:
             ctx["pages"] = {}
