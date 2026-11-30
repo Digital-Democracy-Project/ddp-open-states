@@ -857,7 +857,7 @@ step matters — a newer pip breaks one of the pinned deps' build.
   Open States does the same in its own California image). **The shared `Dockerfile`, the shared image and
   `deploy-scrapers-image.sh` are not changed, and no other state gets a database server**; a test fails if the shared Dockerfile
   mentions MariaDB. The entrypoint starts MariaDB as the unprivileged `scraper` user on 127.0.0.1, checks the downloads server answers
-  (one HEAD request), runs upstream's loader, then runs the normal entrypoint (`RUNNER_SCRIPT` and its arguments), and prints one
+  (one `wget --spider` request: Python's default client name gets a Cloudflare 403, error 1010), runs upstream's loader (the MariaDB keeps its grant tables ON because the Legislature's `capublic.sql` runs a GRANT: the first trial died on `--skip-grant-tables`, error 1290), then runs the normal entrypoint (`RUNNER_SCRIPT` and its arguments), and prints one
   `TRIAL ...` line per measurement (step seconds, disk, peak memory, the downloads server's status). `deploy-california-trial.sh` is
   run by a person, only after Ramon's go: it builds on the test Docker VM, pushes the tag `ca-trial-N` and registers the **new**
   throwaway family `ddp-scrapers-ca-trial` (a copy of `ddp-scrapers` with its own size and temporary disk, and **never** the database
