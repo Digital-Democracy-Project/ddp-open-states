@@ -2218,3 +2218,169 @@ def test_a_traceback_that_contains_a_code_fence_stays_inside_one_block():
     fences = [i for i, r in enumerate(lines) if set(r) == {"`"} and len(r) >= 3]
     assert [len(lines[i]) for i in fences] == [5, 5]  # one opening and one closing fence, longer than the 4-run inside
     assert any("bad ```html``` page ````" in r for r in lines[fences[0]:fences[1]])
+
+
+# ── OPEN-1096: --save-bill-pages FILE (up to 60 bills' status pages, 2 s apart, through the same save_pages) ──
+
+_BILL_LIST = "# co 2026 run 1\n\n" + "\n".join(f"{_CO_HOST}/bills/HB26-{n}" for n in range(1000, 1003)) + "\n  # trailing note\n"
+
+
+def _bill_pages(tmp_path, urls, source=None, clock=None, **kw):
+    clock = clock or _Clock()
+    source = source or _PageSource()
+    out = tmp_path / "bill-pages"
+    summary = vj.save_pages(source.get, urls, {"leg.colorado.gov"}, str(out), headers=_SCRAPER_HEADERS, clock=clock, sleep=clock.sleep,
+                            min_gap=vj.BILL_PAGE_GAP_SECONDS, forbid_key=True, **kw)
+    return summary, source, clock, out
+
+
+def test_bill_page_urls_ignores_blank_and_comment_lines_and_keeps_the_order():
+    assert vj.bill_page_urls(_BILL_LIST) == [f"{_CO_HOST}/bills/HB26-{n}" for n in (1000, 1001, 1002)]
+    assert vj.bill_page_urls("\n# only a header\n\n") == []
+    assert vj.bill_page_urls("  https://a.test/x  \r\nhttps://a.test/y\r\n") == ["https://a.test/x", "https://a.test/y"]
+
+
+def test_bill_page_urls_allows_sixty_and_refuses_the_sixty_first():
+    import pytest
+
+    sixty = "\n".join(f"{_CO_HOST}/bills/HB26-{n}" for n in range(60))
+    assert len(vj.bill_page_urls(sixty)) == 60 == vj.MAX_BILL_PAGES
+    with pytest.raises(ValueError, match="at most 60 URLs .got 61"):
+        vj.bill_page_urls(sixty + f"\n{_CO_HOST}/bills/HB26-60")
+    assert len(vj.bill_page_urls("# header\n" * 100 + sixty)) == 60  # comment lines do not count
+
+
+def test_bill_pages_are_two_seconds_apart_by_an_injected_clock_and_the_default_stays_ten(tmp_path):
+    summary, src, clock, out = _bill_pages(tmp_path, _CO_PAGES)
+    assert clock.slept == [2, 2] and vj.BILL_PAGE_GAP_SECONDS == 2 and len(src.gets) == 3
+    ten = _pages(tmp_path / "d", _CO_PAGES)[2]
+    assert ten.slept == [10, 10] and vj.MIN_PAGE_GAP_SECONDS == 10  # --save-pages keeps its own pacing
+
+
+def test_bill_pages_same_host_accepted_and_refused_with_the_allowed_hosts_named(tmp_path):
+    urls = [_CO_PAGES[0], "https://evil.example/bills/1", "https://leg.colorado.gov.evil.example/x"]
+    summary, src, _, _ = _bill_pages(tmp_path, urls)
+    assert src.gets == [_CO_PAGES[0]]
+    assert "evil.example" in summary["pages"][1]["outcome"] and "leg.colorado.gov" in summary["pages"][1]["outcome"]
+    assert summary["pages"][2]["outcome"].startswith("refused before any request") and summary["stopped"] is None
+
+
+def test_bill_pages_stop_at_the_first_refusal_and_at_an_empty_200_and_ask_for_nothing_more(tmp_path):
+    for label, answer in {"406": (b"", 406), "empty 200": (b"", 200), "timeout": "raise", "429": (b"x", 429),
+                          "challenge": (b"<html>Just a moment...</html>", 200)}.items():
+        urls = [f"{_CO_HOST}/bills/HB26-{n}" for n in range(1000, 1010)]
+        summary, src, _, out = _bill_pages(tmp_path / label.replace(" ", "_"), urls, _PageSource({urls[2]: answer}))
+        assert src.gets == urls[:3], label  # nothing after the third, and no retry of it
+        assert summary["gets"] == 3 and summary["stopped"], label
+        assert all(e["outcome"].startswith("not requested") for e in summary["pages"][3:]), label
+        assert len(os.listdir(out)) == 2, label
+
+
+def test_bill_pages_refuse_a_url_with_key_in_the_query_without_echoing_it_and_go_on(tmp_path):
+    import json
+
+    secret = f"{_CO_HOST}/bills/HB26-1033?apikey=SECRET123"
+    summary, src, _, _ = _bill_pages(tmp_path, [secret, f"{_CO_HOST}/bills/x?Key=SECRET456", _CO_PAGES[1], f"{_CO_HOST}/bills/keyword", f"{_CO_HOST}/bills/key=7"])
+    assert src.gets == [_CO_PAGES[1], f"{_CO_HOST}/bills/keyword", f"{_CO_HOST}/bills/key=7"]  # only the QUERY is checked, as the ticket says
+    text = "\n".join(vj.page_report_lines(summary, _SCRAPER_HEADERS, "bill-pages")) + json.dumps(summary)
+    assert "SECRET123" not in text and "SECRET456" not in text and "'key='" in text
+    assert summary["pages"][0]["outcome"].startswith("refused before any request")
+
+
+def test_a_key_url_on_another_host_is_withheld_too_and_a_relative_url_is_refused(tmp_path):
+    import json
+
+    summary, src, _, _ = _bill_pages(tmp_path, ["https://evil.example/x?api_key=SECRET789", "/bills/HB26-1033", "bills/HB26-1033", _CO_PAGES[0]])
+    assert src.gets == [_CO_PAGES[0]]
+    assert "SECRET789" not in json.dumps(summary) + "".join(vj.page_report_lines(summary, None, "bill-pages"))
+    assert all(e["outcome"].startswith("refused before any request") for e in summary["pages"][:3])
+
+
+def test_save_pages_itself_does_not_refuse_key_so_the_older_option_is_unchanged(tmp_path):
+    summary, src, _, _ = _pages(tmp_path, [f"{_CO_HOST}/bills/HB26-1033?key=1"])
+    assert len(src.gets) == 1
+
+
+def test_gate_d_bill_pages_use_their_own_folder_label_gap_and_the_same_client(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    calls = []
+    real = vj.save_pages
+    monkeypatch.setattr(vj, "save_pages", lambda *a, **kw: calls.append(kw) or real(*a, **{**kw, "sleep": lambda s: None}))
+    src = _PageSource()
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS)
+    summ = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / "data"),
+                                 save_pages_urls=_CO_PAGES[:2], page_summary=summ, bill_pages=True)
+    probe = tmp_path / "data" / "_probe" / "co"
+    assert sorted(os.listdir(probe / "bill-pages")) == ["page_bills-HB26-1033.html", "page_bills-SB26-080.html"]
+    assert not (probe / "pages").exists()
+    assert src.headers_seen == [_SCRAPER_HEADERS] * 2 and set(cls.retries_seen) == {0}
+    assert any(d.startswith("bill-pages: 2 GET(s) made for 2 URL(s)") for d in result.details)
+    assert not any(d.startswith("pages: ") for d in result.details)
+    assert calls[0]["min_gap"] == 2 and calls[0]["forbid_key"] is True  # the bill-pages rules reach save_pages from gate D
+    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "co", "bill_1.json")]
+    plain = []
+    vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / "d2"), save_pages_urls=_CO_PAGES[:1], page_summary={})
+    assert "min_gap" not in calls[-1] and "forbid_key" not in calls[-1]  # --save-pages is called as before
+
+
+def test_result_json_records_save_bill_pages_only_when_used(tmp_path, monkeypatch):
+    default = _emit(tmp_path / "d", monkeypatch)
+    none = _emit(tmp_path / "n", monkeypatch, bill_page_urls=None)
+    assert default == none and "save_bill_pages" not in none and "bill_pages" not in none
+    used = _emit(tmp_path / "u", monkeypatch, bill_page_urls=_CO_PAGES)
+    assert used["save_bill_pages"] == len(_CO_PAGES) and "bill_pages" in used
+    assert {k: v for k, v in used.items() if k not in ("save_bill_pages", "bill_pages")} == none
+
+
+def test_from_dir_accepts_a_sample_with_a_bill_pages_folder(tmp_path):
+    root = _downloaded_folder(tmp_path)
+    _sample_session(root, "nc", [("k", "2025", "HB 1")])
+    _seal(root)
+    pages = root / "_probe" / "nc" / "bill-pages"
+    pages.mkdir()
+    (pages / "page_bills-HB26-1033.html").write_bytes(_PAGE_HTML)
+    vj.load_fargate_payload(str(root), "nc")
+
+
+def test_save_bill_pages_options_are_refused_before_anything_runs(tmp_path, capsys):
+    import pytest
+
+    lst = tmp_path / "list.txt"
+    lst.write_text(_BILL_LIST, encoding="utf-8")
+    sixty_one = tmp_path / "big.txt"
+    sixty_one.write_text("\n".join(f"{_CO_HOST}/b/{n}" for n in range(61)))
+    empty = tmp_path / "empty.txt"
+    empty.write_text("# nothing\n")
+    bad = tmp_path / "bad.txt"
+    bad.write_bytes(b"\xff\xfe\x00bad")
+    cases = [["co", "--save-bill-pages", str(lst)],                                    # needs --fargate
+             ["co", "--from-dir", "x", "--save-bill-pages", str(lst)],
+             ["co", "--fargate", "--save-bill-pages", str(sixty_one)],                  # the 61st
+             ["co", "--fargate", "--save-bill-pages", str(empty)],
+             ["co", "--fargate", "--save-bill-pages", str(tmp_path / "missing.txt")],
+             ["co", "--fargate", "--save-bill-pages", str(bad)],
+             ["co", "--fargate", "--save-bill-pages", str(lst), "--save-pages", _CO_PAGES[0]],
+             ["co", "--fargate", "--save-bill-pages", str(lst), "--save-bill-pages-text", "x"],
+             ["co", "ga", "--fargate", "--save-bill-pages", str(lst)],                  # one state only
+             ["--all", "--fargate", "--save-bill-pages", str(lst)]]
+    with patch.object(vj, "load_and_validate", side_effect=AssertionError("must be refused before anything runs")):
+        for argv in cases:
+            with pytest.raises(SystemExit):
+                vj.main(argv)
+    err = capsys.readouterr().err
+    for needle in ("only works with --fargate", "at most 60 URLs (got 61)", "no URL in it", "cannot be combined"):
+        assert needle in err
+
+
+def test_save_bill_pages_file_and_text_give_the_same_list(tmp_path):
+    lst = tmp_path / "list.txt"
+    lst.write_text(_BILL_LIST, encoding="utf-8")
+    seen = []
+    with patch.object(vj, "load_and_validate", side_effect=lambda *a: seen.append(1) or (_ for _ in ()).throw(RuntimeError("stop here"))):
+        for argv in (["co", "--fargate", "--save-bill-pages", str(lst)], ["co", "--fargate", "--save-bill-pages-text", _BILL_LIST]):
+            try:
+                vj.main(argv)
+            except RuntimeError:
+                pass
+    assert len(seen) == 2  # both got past argument parsing (a 3-URL list, comments and blanks ignored)

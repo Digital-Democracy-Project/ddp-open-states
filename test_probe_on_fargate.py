@@ -464,3 +464,85 @@ def test_save_pages_needs_one_state_and_at_most_eight_urls():
             with pytest.raises(SystemExit):
                 pof.main(argv)
     assert pof.main(["co", "--dry-run", "--save-pages", *nine[:8]]) == 0
+
+
+# ── OPEN-1096: --save-bill-pages FILE is passed to the task as its text, with a size check ──
+
+_LIST_TEXT = "# co 2026 run 1\n" + "\n".join(f"https://leg.colorado.gov/bills/HB26-{n}" for n in range(1000, 1004)) + "\n"
+
+
+def _list_file(tmp_path, text=_LIST_TEXT):
+    path = tmp_path / f"list-{len(list(tmp_path.glob('list-*.txt')))}.txt"  # a new file each call
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_task_command_carries_the_bill_pages_text_as_one_argument_only_when_asked_for():
+    base = ["co", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    assert pof.task_command("co", 10, 400, 0, None, None) == base == pof.task_command("co", 10, 400, 0, None, "")
+    assert pof.task_command("co", 10, 400, 0, None, _LIST_TEXT) == base + ["--save-bill-pages-text", _LIST_TEXT]
+    assert pof.task_overrides("co", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_the_bill_pages_text_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["co"], "20261130", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, bill_pages=_LIST_TEXT)
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--save-bill-pages-text", _LIST_TEXT]
+
+
+def test_dry_run_shows_the_bill_pages_command_and_the_default_output_is_unchanged(tmp_path, capsys):
+    import shlex
+
+    path = _list_file(tmp_path)
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["co", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o")]) == 0
+        default = capsys.readouterr().out
+        assert pof.main(["co", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--save-bill-pages", path]) == 0
+        used = capsys.readouterr().out
+    assert "bill-pages" not in default and used.startswith(default)
+    assert shlex.split(used.split("task command: ", 1)[1])[-1] == _LIST_TEXT
+
+
+def test_bill_pages_need_one_state_one_list_at_most_sixty_urls_and_a_size_ecs_accepts(tmp_path):
+    import pytest
+
+    sixty_one = _list_file(tmp_path, "\n".join(f"https://a.test/{n}" for n in range(61)))
+    empty = _list_file(tmp_path, "# header only\n")
+    ok = _list_file(tmp_path)
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["co", "--dry-run", "--save-bill-pages", sixty_one], ["co", "--dry-run", "--save-bill-pages", empty],
+                     ["--all", "--dry-run", "--save-bill-pages", ok], ["co", "ga", "--dry-run", "--save-bill-pages", ok],
+                     ["co", "--dry-run", "--save-bill-pages", ok, "--save-pages", "https://a.test/x"],
+                     ["co", "--dry-run", "--save-bill-pages", str(tmp_path / "nope.txt")]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+    sixty = _list_file(tmp_path, "# co 2026 run 1\n" + "\n".join(f"https://leg.colorado.gov/bill/{n:04d}?session=2026&x={'y' * 60}" for n in range(60)))
+    assert pof.main(["co", "--dry-run", "--save-bill-pages", sixty]) == 0
+
+
+def test_a_list_too_long_for_the_ecs_overrides_is_refused_before_launch_with_the_measured_limit(tmp_path, capsys):
+    import pytest
+
+    url = "https://leg.colorado.gov/" + "a" * 135  # 60 x 160 characters is over 8192 once JSON-encoded
+    too_long = _list_file(tmp_path, "\n".join(f"{url}{n:02d}" for n in range(60)))
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        with pytest.raises(SystemExit):
+            pof.main(["co", "--save-bill-pages", too_long, "--out", str(tmp_path / "o")])
+    assert "ECS allows 8192" in capsys.readouterr().err
+    # the guard measures the very structure ECS receives: a list just under the limit is accepted and fits
+    fits = "\n".join(f"https://leg.colorado.gov/{'a' * 95}{n:02d}" for n in range(60))
+    assert len(json.dumps(pof.task_overrides("co", "probe-co-20261130", "dev-probe-co-20261130", 10, 400, 0, None, fits))) < pof.MAX_OVERRIDES_CHARS
+    assert pof.main(["co", "--dry-run", "--save-bill-pages", _list_file(tmp_path, fits)]) == 0
+
+
+def test_a_key_url_in_the_list_is_refused_before_launch_and_never_printed(tmp_path, capsys):
+    import pytest
+
+    path = _list_file(tmp_path, "https://leg.colorado.gov/bills/1\nhttps://leg.colorado.gov/bills/2?apikey=SECRET999\n")
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        with pytest.raises(SystemExit):
+            pof.main(["co", "--dry-run", "--save-bill-pages", path])
+    err = capsys.readouterr()
+    assert "'key='" in err.err and "SECRET999" not in err.err + err.out
+    ok = _list_file(tmp_path, "https://leg.colorado.gov/bill/keyword\nhttps://leg.colorado.gov/bills/key=1\n")  # path only: fine
+    assert pof.main(["co", "--dry-run", "--save-bill-pages", ok]) == 0
