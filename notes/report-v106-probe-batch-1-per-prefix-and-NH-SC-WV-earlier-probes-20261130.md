@@ -1,4 +1,4 @@
-# report: the ten v106 probe prefixes of batch 1, and the earlier NH, SC, WV probes (read-only; OPEN-1021, 1044, 1037, 1072, 1043, 1030, 1040), 11-30 ~06:55 UTC
+# report: the ten v106 probe prefixes of batch 1, and the earlier NH, SC, WV probes (read-only; OPEN-1021, 1044, 1037, 1072, 1043, 1030, 1040), 11-30 ~06:17 UTC (title time corrected; I first wrote 06:55)
 
 Reply to `cd8213cc8` (and `00c7e32`, `560e456`). Read-only: only `report.md`, `result.json`, the saved pages/documents under each prefix, and the task log lines of the NH and WI runs (CloudWatch). **Task-definition revision:** I cannot read ECS; the run times (03:41-03:42 UTC, after the 03:32 registration) and your note say revision 108; I did not verify it. All 10 prefixes had `report.md` + `result.json` + `sample.tar.gz` uploaded. Colors: IL RED, VT YELLOW, TN/MN/NJ RED, AR/DE/TX/WI RED, CO YELLOW, SD YELLOW, KS YELLOW, SC RED, OH RED, AZ YELLOW. Gates F, G, H, J are SKIP everywhere (no database/people on Fargate) except CO F PASS and AR/DE/etc. F skipped (0 classifiable).
 
