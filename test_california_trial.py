@@ -384,3 +384,70 @@ def test_without_build_only_the_script_pushes_then_registers(tmp_path, env):
     push = next(i for i, c in enumerate(calls) if c.startswith("docker push"))
     register = next(i for i, c in enumerate(calls) if "register-task-definition" in c)
     assert push < register
+
+
+# ---- OPEN-1136: two hardening items on the shared image check (Review Tickets, #560/#561) --------------------------------
+
+def _outer_in_a_folder_without_the_inner_file(tmp_path, content=None):
+    import shutil
+
+    folder = tmp_path / "copy"
+    folder.mkdir()
+    shutil.copy(os.path.join(HERE, "check-california-image.sh"), folder)
+    if content is not None:
+        (folder / "check-california-in-container.sh").write_text(content)
+    bindir, log = tmp_path / "bin", tmp_path / "argv.log"
+    bindir.mkdir()
+    (bindir / "docker").write_text(f'#!/usr/bin/env python3\nimport json, sys\nopen({str(log)!r}, "a").write(json.dumps(sys.argv[1:]) + "\\n")\n')
+    (bindir / "docker").chmod(0o755)
+    env = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
+    p = subprocess.run(["bash", str(folder / "check-california-image.sh"), "stub/image:1"], env=env, capture_output=True, text=True, timeout=60)
+    calls = [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+    return p, calls
+
+
+@pytest.mark.parametrize("content", [None, "", "   \n\t\n"])
+def test_a_missing_empty_or_blank_in_container_file_stops_the_check_instead_of_passing_it(tmp_path, content):
+    p, calls = _outer_in_a_folder_without_the_inner_file(tmp_path, content)
+
+    assert p.returncode != 0 and "STOP" in p.stderr
+    assert not any("--network" in c for c in calls)                      # the database check was never started, so it cannot "pass"
+
+
+def test_the_in_container_check_stops_at_the_first_failing_step(tmp_path):
+    # with set -e removed the script would carry on after a failed step and could still exit 0
+    env, log = _fake_toolchain(tmp_path)
+    (tmp_path / "bin" / "id").write_text("#!/bin/sh\necho root\n")      # not the unprivileged scraper user
+    p = subprocess.run(["bash", "-c", _text("check-california-in-container.sh")], env=env, capture_output=True, text=True, timeout=60)
+
+    assert p.returncode != 0
+    assert not log.exists()                                              # nothing after the failed step ran (no SELECT, no GRANT)
+
+
+def test_a_failing_database_start_also_stops_it(tmp_path):
+    env, log = _fake_toolchain(tmp_path)
+    (tmp_path / "bin" / "mariadb-install-db").write_text("#!/bin/sh\nexit 1\n")
+    p = subprocess.run(["bash", "-c", _text("check-california-in-container.sh")], env=env, capture_output=True, text=True, timeout=60)
+
+    assert p.returncode != 0 and not log.exists()
+
+
+def test_a_read_failure_after_the_file_is_found_also_stops_the_check(tmp_path):
+    import shutil
+
+    folder = tmp_path / "copy"
+    folder.mkdir()
+    shutil.copy(os.path.join(HERE, "check-california-image.sh"), folder)
+    shutil.copy(os.path.join(HERE, "check-california-in-container.sh"), folder)     # present and non-empty: only the read fails
+    bindir, log = tmp_path / "bin", tmp_path / "argv.log"
+    bindir.mkdir()
+    (bindir / "docker").write_text(f'#!/usr/bin/env python3\nimport json, sys\nopen({str(log)!r}, "a").write(json.dumps(sys.argv[1:]) + "\\n")\n')
+    (bindir / "docker").chmod(0o755)
+    (bindir / "cat").write_text("#!/bin/sh\necho 'cat: read error' >&2\nexit 1\n")
+    (bindir / "cat").chmod(0o755)
+    env = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
+    p = subprocess.run(["bash", str(folder / "check-california-image.sh"), "stub/image:1"], env=env, capture_output=True, text=True, timeout=60)
+
+    calls = [json.loads(l) for l in log.read_text().splitlines()] if log.exists() else []
+    assert p.returncode != 0 and "could not be read" in p.stderr
+    assert not any("--network" in c for c in calls)

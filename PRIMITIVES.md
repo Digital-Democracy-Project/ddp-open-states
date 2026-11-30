@@ -877,6 +877,14 @@ step matters — a newer pip breaks one of the pinned deps' build.
   California is SYNC-217; the manifest entry, motion and scorecard rules are OPEN-1066. **Do not** build a second California path or
   copy the checks. `test_deploy_scrapers_image.py` (family, login, the whole release run with stand-in commands) and
   `test_california_trial.py`. A release is a person's step with Ramon's go.
+  **`scrape.task_family` (OPEN-1136, SYNC-217; Ramon 2026-11-30 "In the state list"):** an optional manifest value (absent or null = ddp-sync's shared
+  family) naming the ECS task-definition family a state's collection runs on, `family` or `family:revision`; ddp-sync reads it. `validate_jurisdictions.py` accepts
+  null or `[A-Za-z0-9_-]{1,255}` with an optional `:<revision number>` and refuses any value containing `ddp-scrapers-db` (the database family, OPEN-639) under every
+  spelling (name, `name:rev`, an ARN, any case); it is not checked against any state, and nothing checks that the named family is registered: the release registers
+  `ddp-scrapers-ca` (OPEN-1131). No state's entry names one yet (California's is a later step); `new-jurisdiction` writes none. Release order (Votebot Upgrades):
+  ddp-sync deployed, then this validator and the image build with the California family registered, then California's entry names `ddp-scrapers-ca`.
+  The shared image check also stops when `check-california-in-container.sh` is missing, unreadable or blank (an empty `bash -c ""` succeeds, so the database check would
+  pass without running), and a test fails if `set -e` is removed from it.
   **It builds on the Mac's TEST Docker VM, never the main one (OPEN-860, AGENTS-250):** step 0a takes `DOCKER_HOST` from
   ddp-agents' `deployment/scripts/colima-test.sh` (the one place that knows where the VM is), stops with a clear message if
   DDP-HOT is not mounted or the VM is not running (nothing is built, pushed or cloned; it never falls back to the main VM that
