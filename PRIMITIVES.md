@@ -2331,13 +2331,23 @@ none, which changes nothing; at most 8, a ninth is refused in argument parsing b
 from gate D with the same scraper object as the dry scrape (`scraper.get`, `retry_attempts` 0) and the `HEADERS` dict the
 state's own scraper module defines (`scraper_page_headers()`: Colorado's `scrapers/co/bills.py` passes it per call, so the
 session alone does not carry it; the probe writes no header of its own). Each URL is asked for once, at least 10 s apart
-(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`; another host,
-another scheme or a repeat is refused before any request, with a report line; redirects are never followed, so a 3xx
-answer is a stop); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
+(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`) or, **always in addition** (OPEN-1089: Connecticut's dry scrape samples no bill; Arizona's, North Dakota's, Minnesota's and Oklahoma's calendar/rules pages are on another host than their bills), the one exact host of the state's declared site (`declared_site_hosts()`: `juris.url`, which openstates' Jurisdiction reads from the openstates metadata, not the scraper module; http/https only; never a host taken from the URLs asked for; `allowed_page_hosts()` joins the two and labels each "sampled bill" or "declared site" in the report line and the refusal text; the declared host adds to the sampled hosts and never replaces them, exact match only (no suffix or subdomain match); **do not** add a per-state host list or an "any host" switch; another host,
+another scheme or a repeat is refused before any request, with a report line; **a redirect is followed only to one of those declared hosts
+(OPEN-1121: `redirect_target()`: exact host match on the site's own port, http or https, no `key=`; at most `MAX_REDIRECT_HOPS` = 2 hops by
+`get_following_redirects()`, each hop one GET after the same pause and counted against `get_cap`, the run's GET cap: 8 for
+`--save-pages`, 60 for `--save-bill-pages`, else the number of URLs; the page is saved under the original name and the report line
+names the target); any other 3xx, or a third hop, is a stop**); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
 which the OPEN-1011 document saver now also uses: **do not copy that fetch loop, those stop rules or the file-name logic**.
 Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and counted), one report line and one
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
 (one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
+
+**Gate A names the session difference (OPEN-1123).** `session_diff_lines(juris, site_sessions)` adds two lines, names only, to gate A's
+details (so to `report.md` and `result.json`, on a pass and on the failure that stops the run): "site lists, our scraper's list lacks: ..."
+(what core's `check_session_list()` refuses, e.g. a 2027 session we do not know) and "our list has, the site does not list: ...". A
+session's `_scraped_name` (else its identifier) is the name the site uses; `ignored_scraped_sessions` counts as known, as in core. A scraper
+with no site list (`get_session_list` not implemented) fails gate A with a detail saying so. **No new request:** it uses the one
+`get_session_list()` call gate A already made. Do not write a second session comparison; read these lines.
 
 **Saving a list of bills' status pages (OPEN-1096).** `verify-jurisdiction <st> --fargate --save-bill-pages FILE` (default none,
 which changes nothing) is the OPEN-1021 page saver for up to 60 URLs: FILE is UTF-8, one absolute URL per line, blank and `#`
@@ -2362,7 +2372,7 @@ OPEN-1096 page saver, then `vote_page_urls(st, saved_pages, pages_dir)` derives 
 state's own scraper does** and fetches them through **the same `save_pages()`** (same client, headers, same-host rule, stop rules,
 `checked_get()`, 2 s gap, `key=` refusal), into `_probe/<st>/vote-pages/` (report lines labelled `vote-pages:`; `result.json` has
 `save_vote_pages` and `vote_pages`). Mississippi: each `ACT_VOTE` under `//HISTORY/ACTION` of a saved bill XML (the roll-call PDF),
-on the XML's own scheme and host (the scraper adds an `http://` prefix the site redirects; the probe never follows a redirect, OPEN-1121).
+on the XML's own scheme and host (the scraper adds an `http://` prefix the site redirects; the page saver follows a redirect to a declared host, OPEN-1121, each hop counted in the 60-GET budget and passed as `get_cap`).
 North Dakota: the bill-overview URL with `/bo` and `bill-overview` replaced by `/ba` and `bill-actions` (the page the scraper reads
 the votes from, with a plain `requests.get`, which `--record-responses` therefore cannot see). **At most 30 vote pages** per run
 (`MAX_VOTE_PAGES`) **and never more than 60 GETs in all with the bill pages** (Ramon's 60-a-state cap, OPEN-1021 comment 25433: the vote pages get what
@@ -2370,6 +2380,18 @@ the bill pages left; the count left out is reported), never after the bill-pages
 a new state's rule is one more branch in `vote_page_urls()`. **Needs an image built after this change** (an older image: exit 2).
 **Oregon and Wyoming need nothing here:** their data comes from an OData and a JSON service the scraper reaches with its own client
 (`self.scraper.get` / `self.get`), so `--record-responses` (OPEN-1107, #549) saves those bodies without a URL list.
+**Recording the scraper's own responses (OPEN-1107).** `verify-jurisdiction <st> --fargate --record-responses N` (default 0, which
+changes nothing; 1 to 40, refused in argument parsing otherwise; `probe-on-fargate <st> --record-responses N` passes it through as
+one small integer, 22 characters of the 8192-character ECS overrides limit) calls `record_scraper_responses(scraper, N, dir)` from
+gate D. It wraps the scraper object's `request` (scrapelib's one method every `get`/`post` goes through) for the dry scrape only
+(`stop_recording_responses()` removes it before `--save-pages`/`--save-documents` run), and saves the first N status-200 non-empty
+bodies to `_probe/<st>/responses/response_<nnn>_<METHOD>_<path>.body` (over 5 MB: skipped and counted, among the responses that would have been saved, so none after the cap is reached). Why a wrapper: core's
+`FileCache` (`CACHE_DIR`) stores GET responses only, so a POST-driven site (Rhode Island) is not in the cache and no URL list
+(`--save-pages`, `--save-bill-pages`) can address its bills. The wrapper makes no request, returns the scraper's own response
+object and never raises into the scraper (a failed save is counted). Recorded: method, host, path, status, bytes; **never** request
+headers, form data or query values. Report lines `responses:`; `result.json` has `record_responses` and `responses`; not in
+`sample_manifest()`. **Do not** add a second request wrapper, copy these bodies out of the file cache, or record headers/form data.
+Needs a new scrapers image.
 
 **A raised gate or dry scrape leaves its traceback (OPEN-1044).** When gate D's dry scrape raises, or any gate crashes
 (`guarded()`), `log_traceback(label, exc)` in `verify-jurisdiction` prints the full traceback to stderr (the Fargate task

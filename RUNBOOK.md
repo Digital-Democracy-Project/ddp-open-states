@@ -834,9 +834,12 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   address and wants the scraper's own headers (Colorado answers HTTP 406 without its browser-like User-Agent and Accept),
   `probe-on-fargate <st> --save-pages URL [URL ...]` (one state, at most 8 URLs, default none) makes the task fetch exactly
   those pages once each after the bounded scrape, through the scraper's own client and the `HEADERS` its module defines,
-  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs (another host or a
-  ninth URL is refused before any request); at least 10 s between requests; redirects are not followed (a 3xx ends
-  the run); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
+  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs, and, always (also when no bill was sampled, as in Connecticut), the exact host of the
+  state's declared site, the `url` in the openstates metadata that the jurisdiction reads (`juris.url`, not the scraper module; OPEN-1089; the report line names where each allowed host came from;
+  needs an image built after that change). Another host or a
+  ninth URL is refused before any request); at least 10 s between requests; **a redirect is followed only to one of those hosts (OPEN-1121, Ramon 2026-11-30:
+  exact host match, http or https, no `key=`, at most 2 hops, each hop a GET with the same pause that counts against the 8-GET cap; any other
+  redirect ends the run)**; the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
   (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
   list, so `--from-dir` accepts them. `--dry-run` shows the task command with the (shell-quoted) URLs. **Needs an image
   built after this change** (older image: exit 2). Colorado, after that image (a Mac command only Ramon runs):
@@ -849,7 +852,7 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   state, never `--all`; default none). FILE is UTF-8, one absolute URL per line taken from api-v3's `sources`; blank lines and
   `#` lines (a `# <st> <session> run <n>` header) are ignored; more than 60 URLs is refused before launch. The task asks each URL
   once through the state's own scraper client and headers, **2 s apart**, only on a host named by the sampled bills' own
-  sources, never following a redirect, no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
+  sources, following a redirect only to that same host (at most 2 hops, each a GET and a 2 s pause counted against the 60-GET cap, OPEN-1121), no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
   200** (later URLs are "not requested"); a URL with `key=` in its query is refused (the report never shows it); a page over 5 MB is
   skipped and counted. Pages are in `_probe/<st>/bill-pages/` in `sample.tar.gz`; `report.md` has one `bill-pages:` line per URL
   plus the GET total and stop reason; `result.json` has `save_bill_pages` and `bill_pages`. `--dry-run` shows the task command.
@@ -858,6 +861,18 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `--save-pages`. **Needs an image built after this change** (older image: exit 2). Mac command (Ramon runs it):
   `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate <st> --sample-bills 10 --max-objects 400
   --save-bill-pages <list file> --prefix dev-probe-<st>-billpages-<date> --out probe-<st>-billpages-<date> )`.
+* **The bodies the scraper itself was given, GET and POST (`--record-responses N`, OPEN-1107).** For a form-driven site where
+  no URL addresses a bill (Rhode Island's status.rilegislature.gov: the scraper reaches each bill with a POST):
+  `probe-on-fargate <st> --record-responses N` (N 1 to 40; default 0 = nothing changes; N above 40 is refused before launch).
+  The dry scrape runs as usual; **no extra request is made**. The first N answers with status 200 and a non-empty body, in the
+  order they arrived, are saved to `_probe/<st>/responses/response_<nnn>_<GET|POST>_<path>.body` in `sample.tar.gz`; a body over 5 MB is
+  skipped and counted. Recorded: method, host, path, status, size. **Never recorded:** request headers (the key header of key
+  states), request form data, query values (the path alone; a `key=`/`token=`/`apikey=`/`api_key=` value in a path is blanked).
+  `report.md` has one `responses:` line per saved response plus a count line; `result.json` has `record_responses` and `responses`.
+  The body is what the site sent: check a saved page for a session token before sharing it. Only the dry scrape's requests are
+  recorded (not `--save-pages` / `--save-documents` fetches). **Needs an image built after this change** (older image: exit 2).
+  Mac command (Ramon runs it): `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate ri
+  --sample-bills 3 --max-objects 100 --record-responses 10 --prefix dev-probe-ri-responses-<date> --out probe-ri-responses-<date> )`.
 * **Finish on the Mac** (people loaded first, onboarding order rule 1):
 
 ```bash
