@@ -588,6 +588,9 @@ def test_one_release_builds_checks_pushes_and_registers_both_images_and_all_thre
         "350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:v70", "350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:ca-v70"]
     # then all three families, California's first (nothing launches it yet), the collection family last
     assert len(registers) == 3 and pushes[-1] < registers[0]
+    # each registration reads its OWN definition, in this order: California's, the db family's, then ddp-scrapers'
+    assert [calls[i].split("--cli-input-json ")[1].split()[0] for i in registers] == [
+        "file:///tmp/taskdef-ca-register.json", "file:///tmp/taskdef-db-register.json", "file:///tmp/taskdef-register.json"]
     assert "ddp-scrapers-ca:7" in p.stdout and "ddp-scrapers-db:7" in p.stdout and "ddp-scrapers:7" in p.stdout
     assert json.loads(open("/tmp/taskdef-ca-register.json").read())["family"] == "ddp-scrapers-ca"
     assert "run-task" not in "\n".join(calls)                                            # nothing is launched
@@ -608,3 +611,12 @@ def test_a_failed_california_push_registers_nothing_and_launches_nothing(tmp_pat
     assert p.returncode != 0
     assert [c.split()[-1].rsplit(":", 1)[1] for c in calls if c.startswith("docker push")] == ["v70", "ca-v70"]
     assert not any("register-task-definition" in c for c in calls) and "run-task" not in "\n".join(calls)
+
+
+def test_the_cli_refuses_a_family_other_than_the_two_california_ones(tmp_path):
+    (tmp_path / "cur.json").write_text(json.dumps(_current()))
+    for family, ok in (("ddp-scrapers", False), ("ddp-scrapers-db", False), ("ddp-scrapers-ca", True)):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "california_trial_taskdef.py"), str(tmp_path / "cur.json"),
+                            str(tmp_path / f"{family}.json"), "ca-v99", family], capture_output=True, text=True)
+        assert (p.returncode == 0) == ok, family
+        assert (tmp_path / f"{family}.json").exists() == ok       # a refused family writes nothing
