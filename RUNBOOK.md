@@ -873,7 +873,10 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `Server`, `Retry-After`, `Location` (cut to scheme, host and path: no userinfo, query or fragment) and `Date`, a blank line, and the first 64 KB of the body. Its
   own cap is 5 (apart from N); more are counted, not saved. The scraper sees the same exception as before. A timeout or connection
   error has no answer and saves nothing. `Set-Cookie`, `Cookie`, `Authorization` and anything named key or token are never saved.
-  The body is saved as the site sent it, unredacted (a server can echo what it was sent): read it before sharing. **Needs an image built after OPEN-1127.**
+  **Gate A's session-list call is covered too (OPEN-1130):** `get_session_list()` runs before the dry scrape and outside the scraper's request method (Illinois'
+  403 happens there), so gate A saves its refusal itself with the same rules into the same folder; the cap of 5 is shared with gate D's, gate A's error line is
+  unchanged, and gate A's details get a `responses:` line naming the saved file. Only gate A makes the scraper's own request before gate D.
+  The body is saved as the site sent it, unredacted (a server can echo what it was sent, such as the task's egress address): read it before sharing. **Needs an image built after OPEN-1130.**
   `report.md` has one `responses:` line per saved response plus a count line; `result.json` has `record_responses` and `responses`.
   The body is what the site sent: check a saved page for a session token before sharing it. Only the dry scrape's requests are
   recorded (not `--save-pages` / `--save-documents` fetches). **Needs an image built after this change** (older image: exit 2).
