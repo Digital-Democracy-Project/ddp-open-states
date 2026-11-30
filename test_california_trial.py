@@ -253,10 +253,42 @@ def test_build_only_stops_the_script_after_the_checks_and_before_the_push_and_th
     assert "exit 0" in _build_only_guard()                              # and it really leaves the script
 
 
-@pytest.mark.parametrize("value,stops", [("1", True), ("", False), ("0", False), ("yes", False)])
-def test_build_only_guard_exits_only_when_set_to_one(value, stops):
-    # run the script's own guard line, followed by a marker standing in for the push
-    r = subprocess.run(["bash", "-c", _build_only_guard() + "\necho REACHED_PUSH"], capture_output=True, text=True,
-                       env={"PATH": os.environ["PATH"], "BUILD_ONLY": value, "IMG": "stub"})
-    assert r.returncode == 0
-    assert ("REACHED_PUSH" in r.stdout) is (not stops)
+
+def _run_deploy_script(tmp_path, **env):
+    """Run the REAL deploy script end to end with stand-in docker, aws, git and colima commands that only log what they are asked."""
+    bindir, home, log = tmp_path / "bin", tmp_path / "home", tmp_path / "calls.log"
+    bindir.mkdir()
+    (home / "Developer/repos/ddp-open-states-dev").mkdir(parents=True)
+    (home / "Developer/repos/ddp-open-states-dev/.env").write_text("DUMMY=1\n")
+    (tmp_path / "colima-test.sh").write_text('case "$1" in docker-host) echo unix:///stub.sock;; esac\n')
+    taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "containerDefinitions": [{"name": "scraper", "image": "stub/base:1", "environment": []}]})
+    stubs = {
+        "docker": "exit 0",
+        "git": f'[ "$1" = clone ] || exit 0; for last; do :; done; mkdir -p "$last"; cp {HERE}/Dockerfile.california {HERE}/california_trial_taskdef.py "$last"/',
+        "aws": f"case \"$*\" in *describe-task-definition*) echo '{taskdef}';; esac",
+    }
+    for name, body in stubs.items():
+        f = bindir / name
+        f.write_text(f'#!/usr/bin/env bash\necho "{name} $*" >> "{log}"\n{body}\n')
+        f.chmod(0o755)
+    e = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "DDP_COLIMA_TEST_SH": str(tmp_path / "colima-test.sh"), **env}
+    p = subprocess.run(["bash", os.path.join(HERE, "deploy-california-trial.sh")], env=e, capture_output=True, text=True, timeout=60)
+    return p, (log.read_text().splitlines() if log.exists() else [])
+
+
+def test_build_only_runs_the_checks_but_never_pushes_or_registers(tmp_path):
+    p, calls = _run_deploy_script(tmp_path, BUILD_ONLY="1")
+    assert p.returncode == 0, p.stderr
+    assert any(c.startswith("docker build") for c in calls) and any("mariadbd" in c for c in calls)     # built and checked
+    assert not any(c.startswith("docker push") for c in calls)
+    assert not any("register-task-definition" in c for c in calls)
+    assert "nothing pushed or registered" in p.stdout
+
+
+@pytest.mark.parametrize("env", [{}, {"BUILD_ONLY": ""}, {"BUILD_ONLY": "0"}])
+def test_without_build_only_the_script_pushes_then_registers(tmp_path, env):
+    p, calls = _run_deploy_script(tmp_path, **env)
+    assert p.returncode == 0, p.stderr
+    push = next(i for i, c in enumerate(calls) if c.startswith("docker push"))
+    register = next(i for i, c in enumerate(calls) if "register-task-definition" in c)
+    assert push < register
