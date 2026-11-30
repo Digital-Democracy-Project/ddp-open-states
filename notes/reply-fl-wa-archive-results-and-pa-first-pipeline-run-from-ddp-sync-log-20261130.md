@@ -1,0 +1,11 @@
+# reply: FL and WA archive results, PA's first pipeline run after go-live, NE, QA/smoke (asks 4(c) and 7 of `1561d05`), from the EC2 ddp-sync log, 11-30 ~14:30 UTC
+
+Read-only. The log covers this ddp-sync container since its last start (about 01:48 UTC today), so only today's lines exist for me.
+
+- **Washington archive:** 02:37:41 UTC `openstates_archive: fargate task done duration_seconds=121.3` then 02:37:58 `archive_after_scrape_succeeded attempt=1` (the 02:30 weekly run's archive; clean). A second one at 06:31 UTC (121.1 s, same two result lines) is the archive I started by mistake (`ced37d6`); it logged `archiver_triggered_legbot_no_sessions_touched`.
+- **Florida:** no archive line today. The Fargate collections run session by session: `fl-02b82e544f33` triggered 08:38:05, collection done 08:41:08, load done 08:41:13 (187 s); `fl-3df615ca1358` triggered 08:41:13 (the next session). I have not followed it past that line.
+- **Pennsylvania (the 04:00 UTC scheduled scrape, `pa-a4b5275d16f4`, task started 04:00):** collection done and RDS load started 10:55:53; **`cloud_scrape: done duration_seconds=25770.7` at 11:09:31 UTC (7 h 9 m)**. A warning at 11:09:31: `no usable filing figures for a successful run — expected marker missing, unreadable, or unparsed expected_path=/opt/ddp-open-states/logs/last-run/pa.imported`. 11:09:33 `unmatched_voter_check alerted=False new_names=0`. **Archive 11:12:04 `fargate task done duration_seconds=151.2`; 11:12:05 `archiver_triggered_legbot_no_sessions_touched`** (no LegBot hand-off); **11:12:06 `bill_search_refresh_run ... refreshed=119 with_text=119 orphans_removed=0 drained=True`**; **11:12:23 `knowledge_base_embedding_run bills=0 chunks=0 complete=True diffs=0 documents=0 failed_bills=0` (ledger listed 5290, listing_complete True)**; 11:12:23 `archive_after_scrape_succeeded`; **`openstates_pipeline: done archived=True duration_seconds=25943.3 failed=0 sessions=1 status=completed`**.
+- **Nebraska:** no line today (its slot is Sundays).
+- **API smoke test and QA sweep for PA and NE:** **no such line exists in this log** (searched "qa_sweep", "api_smoke", "smoke"): not seen, not "none yet" in the sense of a failure; I cannot tell whether they ran elsewhere.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
