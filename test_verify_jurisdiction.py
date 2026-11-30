@@ -2407,6 +2407,35 @@ def test_an_http_to_https_redirect_on_the_declared_host_is_followed_once_and_sav
     assert entry["outcome"] == f"saved as page_bills-HB26-1033.html (after 1 redirect(s) to {_HTTPS})"
 
 
+def test_the_page_is_saved_under_the_original_addresss_name_not_the_redirect_targets(tmp_path):
+    old, new = f"{_CO_HOST}/bills/old-number", f"{_CO_HOST}/bills/renamed-bill/"
+    summary, src, _, out = _pages(tmp_path, [old], _PageSource({old: _redirect(new)}), get_cap=10)
+    assert src.gets == [old, new]
+    assert os.listdir(out) == ["page_bills-old-number.html"]          # the target's name would be page_bills-renamed-bill.html
+    assert summary["saved"][0]["url"] == old and summary["pages"][0]["redirected_to"] == [new]
+
+
+def test_a_redirect_to_another_port_is_not_followed_and_gets_no_request(tmp_path):
+    for label, start, target in (("https8443", _HTTPS, "https://leg.colorado.gov:8443/bills/x"),
+                                 ("http8080", _HTTP, "http://leg.colorado.gov:8080/bills/x"),
+                                 ("to-low-port", _HTTPS, "https://leg.colorado.gov:22/bills/x")):
+        summary, src, _, _ = _pages(tmp_path / label, [start], _PageSource({start: _redirect(target)}), get_cap=10)
+        assert src.gets == [start], label
+        assert "uses port" in summary["stopped"] and summary["pages"][0]["status"] == 301, label
+
+
+def test_the_default_port_and_the_pages_own_explicit_port_are_followed(tmp_path):
+    ported = "https://leg.colorado.gov:8443/bills/a"
+    cases = (("default443", _HTTP, "https://leg.colorado.gov:443/bills/x"),   # http -> https, the default port written out
+             ("default80", _HTTP, "http://leg.colorado.gov:80/bills/x"),
+             ("same-explicit", ported, "https://leg.colorado.gov:8443/bills/b"))   # the page's own port stays
+    for label, start, target in cases:
+        summary, src, _, _ = _pages(tmp_path / label, [start], _PageSource({start: _redirect(target)}), get_cap=10)
+        assert src.gets == [start, target] and not summary["stopped"], label
+    _, src, _, _ = _pages(tmp_path / "plain", [ported], _PageSource({ported: _redirect("https://leg.colorado.gov/bills/x")}), get_cap=10)
+    assert len(src.gets) == 2   # back to the default port is the same site too
+
+
 def test_a_relative_location_on_the_same_host_is_resolved_and_followed(tmp_path):
     src = _PageSource({_HTTPS: _redirect("/bills/HB26-1033/")})
     summary, src, _, _ = _pages(tmp_path, [_HTTPS], src, get_cap=10)

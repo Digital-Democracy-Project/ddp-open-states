@@ -2333,7 +2333,7 @@ state's own scraper module defines (`scraper_page_headers()`: Colorado's `scrape
 session alone does not carry it; the probe writes no header of its own). Each URL is asked for once, at least 10 s apart
 (`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`; another host,
 another scheme or a repeat is refused before any request, with a report line; **a redirect is followed only to a declared host
-(OPEN-1121: `redirect_target()`: exact host match, http or https, no `key=`; at most `MAX_REDIRECT_HOPS` = 2 hops by
+(OPEN-1121: `redirect_target()`: exact host match on the site's own port, http or https, no `key=`; at most `MAX_REDIRECT_HOPS` = 2 hops by
 `get_following_redirects()`, each hop one GET after the same pause and counted against `get_cap`, the run's GET cap: 8 for
 `--save-pages`, 60 for `--save-bill-pages`, else the number of URLs; the page is saved under the original name and the report line
 names the target); any other 3xx, or a third hop, is a stop**); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,

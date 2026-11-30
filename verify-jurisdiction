@@ -703,7 +703,8 @@ MAX_REDIRECT_HOPS = 2
 
 def redirect_target(url, resp, hosts):
     """(the address a 3xx answer points to, None) when it may be followed, else (None, why not). The address must be http or https,
-    on one of the declared `hosts` (an exact host match: no subdomain, no other host), and carry no 'key=' anywhere in it. Only the four
+    on one of the declared `hosts` (an exact host match: no subdomain, no other host) and on the site's own port (the default port of its
+    scheme, or the explicit port of the address that redirected), and carry no 'key=' anywhere in it. Only the four
     statuses of REDIRECT_STATUSES are followed (the ticket's list: a 303 is a stop)."""
     headers = getattr(resp, "headers", None) or {}
     location = headers.get("Location") or headers.get("location")
@@ -713,10 +714,14 @@ def redirect_target(url, resp, hosts):
         target = urljoin(url, str(location).strip())
         parsed = urlparse(target)
         host = (parsed.hostname or "").lower()
+        port = parsed.port   # explicit port, or None (also raises ValueError for a malformed one)
+        own_port = urlparse(url).port
     except ValueError:
         return None, "the address is not a valid URL"
     if parsed.scheme not in ("http", "https"):
         return None, "the address is not http or https"
+    if port not in (None, 443 if parsed.scheme == "https" else 80) and port != own_port:
+        return None, f"the address uses port {port}, not the site's own"   # "the same site": the same host AND the same port
     if host not in hosts:
         return None, f"the address is on host '{host}', not a declared host ({', '.join(sorted(hosts)) or 'none known'})"
     if "key=" in target.lower():  # the whole address, not only its query: a secret may sit in a path parameter too
