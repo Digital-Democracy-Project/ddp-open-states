@@ -19,10 +19,6 @@
 # and validate_jurisdictions.py refuses a state past `probing` that lacks them. LegBot (legbot_replica), embedding and
 # routing are never set by it: they stay human decisions.
 #
-# OPEN-929 (2026-11-27): enrollment.legbot_send_abstract (optional bool, absent = false) is the per-state yes/no for sending the
-# stored legislature summary of a bill to LegBot. Oregon only at first; a state joins by a manifest PR after a sample of its
-# summaries is read and Ramon says yes. It is data, not code: ddp-sync reads it through jurisdiction_enrollment.manifest_value.
-#
 # OPEN-221 / PLAN-push-button-onboarding.md §4.1 ("Manifest v0"). This is deliberately a SMALL
 # first step: the file + validate_jurisdictions.py + jurisdiction-field.sh, consumed ONLY by
 # ddp-open-states scripts and the onboarding probe (this repo's scripts were wired in by OPEN-327, see
@@ -107,6 +103,10 @@
 # search_refresh and legbot_replica enrollments. ddp-sync's global switches (`enabled`) and numbers stay in its own file.
 # OPEN-633 (2026-11-19): scrape.load_on_fargate -- true makes ddp-sync run this state's load as a Fargate task of the
 # scrapers image (cloud_loader.py) instead of in its own container; false (every state at first) keeps the local load.
+# OPEN-633 (prepared 2026-11-29; live only when this file is rolled out on Ramon's go, not before Arizona's second scheduled run,
+# Wed 12-02 12:00 UTC, unless he waives it): staged, not all at once. az was the canary (2026-11-24); stage 1 adds ut, nm, wy, ri, id,
+# ne, nc, la, mo, ms (each with a measured load of 10 minutes or less); the long and large states (fl, va, mi, ma, me, hi, ga, pa and
+# the rest) stay false until stage 1's first run per state has been read and its row counts checked.
 #
 # Every value below was pulled from the real running config on 2026-08-30, not guessed:
 #   - scrape.timeout_s / archive.timeout_s: ddp-sync's SCRAPE_TIMEOUT_S / ARCHIVE_TIMEOUT_S dicts
@@ -155,6 +155,7 @@ us:
   scraper_module: usa   # OPEN-555: the openstates-scrapers module (US Congress is "usa")
   ocd_id: ocd-jurisdiction/country:us/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://www.govinfo.gov, https://www.congress.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 14400        # SCRAPE_TIMEOUT_S["usa"], 4h
     session_arg: null        # explicit "119 chamber=lower"/"119 chamber=upper" sessions are
@@ -182,7 +183,6 @@ us:
     qa_sweep: false
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false    # ddp-sync (jurisdiction_enrollment.manifest_value): the stored legislature summary of this state's bills is sent to LegBot; false = not sent, absent = false (OPEN-929); a state joins only after a sample is read and Ramon says yes
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none
@@ -214,6 +214,7 @@ fl:
   scraper_module: fl   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:fl/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://flsenate.gov, https://flhouse.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: true    # pagination overlap produces duplicate bill JSON (upstream #5697)
     timeout_s: 57600           # SCRAPE_TIMEOUT_S["fl"], 16h -- FL is the longest-running job
     session_arg: null           # no session argument (ddp-sync SYNC-130): the scraper takes
@@ -243,7 +244,6 @@ fl:
     qa_sweep: true
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: cookie_provider     # FL_COOKIE_PROVIDER, flhouse.gov UA-signature warm-up (OPEN-66)
@@ -277,6 +277,7 @@ wa:
   scraper_module: wa   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:wa/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://wslwebservices.leg.wa.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 28800            # SCRAPE_TIMEOUT_S["wa"], 8h
     session_arg: null            # no session arg passed -- auto-detected
@@ -303,7 +304,6 @@ wa:
     qa_sweep: true
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none
@@ -335,6 +335,7 @@ va:
   scraper_module: va   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:va/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://lis.virginia.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: true        # pagination overlap (upstream #5697); scraper-side dedup also
                                    # added (65363ef)
     timeout_s: 21600                # SCRAPE_TIMEOUT_S default, 6h (no VA-specific entry)
@@ -362,7 +363,6 @@ va:
     qa_sweep: true    # OPEN-51: VA was left off as "blocked"; unblocked since 2026-07-18 (OPEN-15/OPEN-33)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none
@@ -396,6 +396,7 @@ mi:
   scraper_module: mi   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:mi/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://legislature.mi.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: true         # pagination overlap (upstream #5697)
     timeout_s: 36000                 # SCRAPE_TIMEOUT_S["mi"], 10h -- MI also gets a periodic
                                       # forced full walk (OPEN-162), a full walk is ~6.5h against
@@ -425,7 +426,6 @@ mi:
     qa_sweep: true
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: cookie_provider            # MI_COOKIE_PROVIDER, legislature.mi.gov Barracuda-style
@@ -459,6 +459,7 @@ ut:
   scraper_module: ut   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:ut/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://le.utah.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600                  # SCRAPE_TIMEOUT_S default, 6h (no UT-specific entry)
     session_arg: null                  # ALWAYS null for secondaries (OPEN-24 resolution)
@@ -470,7 +471,7 @@ ut:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: 3         # OPEN-555: tries at le.utah.gov's session list (scrapers/ut/__init__.py, OPEN-106)
     session_list_backoff_s: 2        # OPEN-555: seconds times the attempt number between tries
   archive:
@@ -485,7 +486,6 @@ ut:
     qa_sweep: true
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none
@@ -517,6 +517,7 @@ az:
   scraper_module: az   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:az/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://apps.azleg.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600                  # SCRAPE_TIMEOUT_S default, 6h (no AZ-specific entry)
     session_arg: null                  # ALWAYS null for secondaries (OPEN-24 resolution)
@@ -543,7 +544,6 @@ az:
     qa_sweep: true
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none
@@ -555,8 +555,7 @@ az:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: reflow_paragraphs      # paragraph *reflow*, the opposite technique from
-                                         # boilerplate stripping (_reflow_paragraphs)
+    diff_cleaner: clean_az_text          # OPEN-1094: "[ ]" / "<< >>" change markers and the two header lines dropped, then paragraph reflow (_clean_az_text, ddp_states/az.py); needs the openstates-core change that adds it
   chambers:                    # OPEN-556: the legislature's own chamber names (display only)
     unicameral: false
     upper: Senate
@@ -580,6 +579,7 @@ ma:
   scraper_module: ma   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:ma/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://malegislature.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: true             # run-scrape.sh ALLOW_DUPLICATES_STATES has had ma since OPEN-55 (a completed
                                         # 9,496-bill MA scrape lost its whole import without it); this manifest said false
     timeout_s: 57600                   # SCRAPE_TIMEOUT_S["ma"], 16h -- same ceiling as FL
@@ -616,7 +616,6 @@ ma:
     qa_sweep: true
     replica_routing: false    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates; BROKER-16 has not flipped MA (the dev broker's list has no MA)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none
@@ -658,6 +657,7 @@ nc:
   scraper_module: nc   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:nc/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://www.ncleg.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600                  # SCRAPE_TIMEOUT_S default, 6h -- no NC-specific entry
                                        # exists yet (not scheduled), same default az/ma use
@@ -671,7 +671,7 @@ nc:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -689,7 +689,6 @@ nc:
     qa_sweep: true    # OPEN-331: the pilot's QA was run by hand with quality_check.py; the default sweep now includes NC
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none                       # probe gate B recorded no WAF/cookie-provider shape
@@ -729,6 +728,7 @@ al:
   scraper_module: al   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:al/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://alison.legislature.state.al.us]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600                     # SCRAPE_TIMEOUT_S default, 6h (no AL entry)
     session_arg: null
@@ -754,7 +754,6 @@ al:
     qa_sweep: true    # OPEN-523: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22: search and knowledge base on at go-live, smoke test and QA sweep "Both on, like other states"; Ramon 2026-11-24: Alabama's soak skipped)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-523); legbot_replica stays false, LegBot has its own go
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction text from the replica (OPEN-523; wave number not decided; held draft)
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none
@@ -788,6 +787,7 @@ pa:
   scraper_module: pa   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:pa/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://www.palegis.us]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no pa-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -815,7 +815,6 @@ pa:
     qa_sweep: true    # OPEN-447: on like every live state (Ramon 2026-11-22)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-478, Ramon 2026-11-07)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-478, Ramon 2026-11-07)
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the Fargate dry scrape ran clean
@@ -848,6 +847,7 @@ ne:
   scraper_module: ne   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:ne/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://nebraskalegislature.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ne-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -858,7 +858,7 @@ ne:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -873,7 +873,6 @@ ne:
     qa_sweep: true    # OPEN-479: on at go-live like every live state (Ramon 2026-11-23 via PM: "Write them now"; merge only after its re-link is verified)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-479, Ramon 2026-11-07: switch on PA, NE and LA together)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-479, Ramon 2026-11-07: switch on PA, NE and LA together)
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the Fargate dry scrape ran clean
@@ -906,6 +905,7 @@ la:
   scraper_module: la   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:la/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://www.legis.la.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no la-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -916,7 +916,7 @@ la:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -931,7 +931,6 @@ la:
     qa_sweep: true    # OPEN-480: on at go-live like every live state (Ramon 2026-11-23 via PM: "Write them now"; merge only after its re-link is verified)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-480, Ramon 2026-11-07: switch on PA, NE and LA together)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-480, Ramon 2026-11-07: switch on PA, NE and LA together)
-    legbot_send_abstract: false
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the Fargate dry scrape ran clean
@@ -991,6 +990,7 @@ ga:
   scraper_module: ga   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:ga/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://www.legis.ga.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ga-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1016,7 +1016,6 @@ ga:
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the dry scrape ran clean (10 bills, 30 vote events)
@@ -1050,6 +1049,7 @@ nv:
   scraper_module: nv   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:nv/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://www.leg.state.nv.us]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no nv-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1075,7 +1075,6 @@ nv:
     qa_sweep: false
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-588); legbot_replica stays false, LegBot has its own go
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the dry scrape ran clean (10 bills, 13 vote events)
@@ -1087,7 +1086,7 @@ nv:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_nv_text  # OPEN-970: title page, Legislative Counsel's Digest, EXPLANATION and enacting lines, page footers, blank lines and indentation dropped (_clean_nv_text, ddp_states/nv.py); needs the openstates-core change that adds it
   # actions are stored oldest first: the scraper adds the bill page's history rows top to bottom (scrapers/nv/bills.py add_actions), oldest first; 2026-11-16 Mac-half import: 0 of 54 next-action pairs went back in time (OPEN-588); validate_bill_stages re-checks once bills are scraped (BROKER-368)
   chambers:                    # OPEN-556: the legislature's own chamber names (display only)
     unicameral: false
@@ -1109,6 +1108,7 @@ or:
   scraper_module: or   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:or/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://olis.oregonlegislature.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no or-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1134,7 +1134,6 @@ or:
     qa_sweep: true    # OPEN-589: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-897, Ramon 2026-11-25: LegBot and replica routing go on in waves, wave 1 = Oregon and Wyoming; OPEN-589)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-897, Ramon 2026-11-25: wave 1 = Oregon and Wyoming; OPEN-589)
-    legbot_send_abstract: true    # ddp-sync (jurisdiction_enrollment.manifest_value): the stored legislature summary of this state's bills is sent to LegBot (OPEN-929, Ramon 2026-11-27 via PM: send the legislature summary to LegBot; Oregon first)
     broker_bill_event_signal: false
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the dry scrape ran clean (10 bills)
@@ -1168,6 +1167,7 @@ nm:
   scraper_module: nm   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:nm/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
+    probe_urls: [https://www.nmlegis.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no nm-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1178,7 +1178,7 @@ nm:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before). Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1193,7 +1193,6 @@ nm:
     qa_sweep: true    # OPEN-618: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-618; soak waived by Ramon 2026-11-20)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-618)
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # probe gate B 2026-10-31 (revision 44): no WAF resilience profile found; the dry scrape ran clean (10 bills in 8.8 s)
@@ -1205,7 +1204,7 @@ nm:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_nm_text  # OPEN-1106: header block, page and tracking lines and the running bill tag dropped, text reflowed to one sentence per line (_clean_nm_text, ddp_states/nm.py); needs the openstates-core change that adds it
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); nmlegis.gov: Senate, House of Representatives
     unicameral: false
     upper: Senate
@@ -1226,6 +1225,7 @@ wy:
   scraper_module: wy      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:wy/government"
   scrape:
+    probe_urls: [https://wyoleg.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no wy-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1236,7 +1236,7 @@ wy:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1251,7 +1251,6 @@ wy:
     qa_sweep: true    # OPEN-662: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-897, Ramon 2026-11-25: LegBot and replica routing go on in waves, wave 1 = Oregon and Wyoming; OPEN-662)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-897, Ramon 2026-11-25: wave 1 = Oregon and Wyoming; OPEN-662)
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the Fargate dry scrape ran clean (10 bills in 11.3 s)
@@ -1284,6 +1283,7 @@ nd:
   scraper_module: nd      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nd/government"
   scrape:
+    probe_urls: [https://ndlegis.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no nd-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1309,7 +1309,6 @@ nd:
     qa_sweep: true    # OPEN-663: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-910, Ramon 2026-11-25/26: LegBot and replica routing go on in waves; wave 2 = Rhode Island, Missouri, North Dakota; OPEN-663)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-910, Ramon 2026-11-25/26: wave 2 = Rhode Island, Missouri, North Dakota; OPEN-663)
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1342,6 +1341,7 @@ id:
   scraper_module: id      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:id/government"
   scrape:
+    probe_urls: [https://legislature.idaho.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no id-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1352,7 +1352,7 @@ id:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1367,7 +1367,6 @@ id:
     qa_sweep: true    # OPEN-664: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-664); legbot_replica stays false, LegBot has its own go
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1401,6 +1400,7 @@ ri:
   scraper_module: ri      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ri/government"
   scrape:
+    probe_urls: [https://status.rilegislature.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ri-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1411,7 +1411,7 @@ ri:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1426,7 +1426,6 @@ ri:
     qa_sweep: true    # OPEN-665: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-910, Ramon 2026-11-25/26: LegBot and replica routing go on in waves; wave 2 = Rhode Island, Missouri, North Dakota; OPEN-665)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-910, Ramon 2026-11-25/26: wave 2 = Rhode Island, Missouri, North Dakota; OPEN-665)
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1478,6 +1477,7 @@ ok:
   scraper_module: ok      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ok/government"
   scrape:
+    probe_urls: [https://webapps.oklegislature.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ok-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1503,7 +1503,6 @@ ok:
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1547,6 +1546,7 @@ ky:
   scraper_module: ky      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ky/government"
   scrape:
+    probe_urls: [https://apps.legislature.ky.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ky-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1572,7 +1572,6 @@ ky:
     qa_sweep: true    # OPEN-667: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: KY, HI, RI and ND go live in the next manifest rollout)
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-667); legbot_replica stays false, LegBot has its own go
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1605,6 +1604,7 @@ hi:
   scraper_module: hi      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:hi/government"
   scrape:
+    probe_urls: [https://www.capitol.hawaii.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no hi-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1630,7 +1630,6 @@ hi:
     qa_sweep: true    # OPEN-668: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1663,6 +1662,7 @@ ms:
   scraper_module: ms      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ms/government"
   scrape:
+    probe_urls: [https://billstatus.ls.state.ms.us]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ms-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1673,7 +1673,7 @@ ms:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1688,7 +1688,6 @@ ms:
     qa_sweep: true    # OPEN-669: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-146 decision 2026-11-25: go-live PRs follow when each second pass passes, relayed by the PM)
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1700,7 +1699,7 @@ ms:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_ms_text  # OPEN-949: stage, bill-number and "* * *" lines and blank lines dropped (_clean_ms_text, ddp_states/ms.py)
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); OPEN-669 2b, 2026-11-21: legislature.ms.gov ("Senate") and its 2026 bill list billstatus.ls.state.ms.us ("members of the Mississippi House of Representatives and Senate")
     unicameral: false
     upper: Senate
@@ -1728,6 +1727,7 @@ mt:
   scraper_module: mt      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:mt/government"
   scrape:
+    probe_urls: [https://api.legmt.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no mt-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1753,7 +1753,6 @@ mt:
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1786,6 +1785,7 @@ mo:
   scraper_module: mo      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:mo/government"
   scrape:
+    probe_urls: [https://www.senate.mo.gov, https://www.house.mo.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no mo-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1796,7 +1796,7 @@ mo:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = the local load. Stage 1, OPEN-633 (az was the canary)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1811,7 +1811,6 @@ mo:
     qa_sweep: true    # OPEN-671: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Missouri goes live after its version-comparison cleanup is committed (prod agent commit 508bef1, 2026-11-25))
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-910, Ramon 2026-11-25/26: LegBot and replica routing go on in waves; wave 2 = Rhode Island, Missouri, North Dakota; OPEN-671)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-910, Ramon 2026-11-25/26: wave 2 = Rhode Island, Missouri, North Dakota; OPEN-671)
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1858,6 +1857,7 @@ me:
   scraper_module: me      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:me/government"
   scrape:
+    probe_urls: [https://legislature.maine.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no me-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1883,7 +1883,6 @@ me:
     qa_sweep: true    # OPEN-672: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-672 decision 2026-11-26: Maine waits for the archive fix (OPEN-871), then goes live; the second-pass archive then showed all 5,131 versions archived)
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1916,6 +1915,7 @@ ia:
   scraper_module: ia      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ia/government"
   scrape:
+    probe_urls: [https://www.legis.iowa.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ia-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -1941,7 +1941,6 @@ ia:
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1976,6 +1975,7 @@ md:
   scraper_module: md      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:md/government"
   scrape:
+    probe_urls: [http://mgaleg.maryland.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no md-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
@@ -2001,7 +2001,6 @@ md:
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
-    legbot_send_abstract: false
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW

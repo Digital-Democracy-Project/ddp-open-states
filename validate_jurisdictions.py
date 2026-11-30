@@ -79,6 +79,8 @@ TOP_LEVEL_FIELDS = {
     "onboarding": dict,
 }
 
+PROBE_URL_RE = re.compile(r"^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+
 SCRAPE_FIELDS = {
     "allow_duplicates": bool,
     "timeout_s": int,
@@ -98,6 +100,12 @@ SCRAPE_FIELDS = {
     "session_list_backoff_s": (int, type(None)),
 }
 
+# OPEN-887: optional, so no state has to carry it. The sites a collection task tests a connection to at its start
+# (cloud_collector.log_connection_probe): each "https://host" (or "http://host"), a plain connect, no request.
+SCRAPE_OPTIONAL_FIELDS = {
+    "probe_urls": list,
+}
+
 ARCHIVE_FIELDS = {
     "enabled": bool,    # the state's scrape is followed by its archive (ddp-sync's one pipeline per state, SYNC-152/153)
     "timeout_s": int,
@@ -113,6 +121,8 @@ REMOVED_FIELDS = {
     "voatz": "removed by BROKER-494: this file is OpenStates data; a state's Voatz test precinct and its private poll "
              "creator id (BROKER-482) live in its Voatz entry in AWS Secrets Manager, read by the broker; never add a "
              "voatz block back",
+    "enrollment.legbot_send_abstract": "removed by OPEN-1053: the summary-to-LegBot route was dropped (Ramon 2026-11-30); "
+                                       "ddp-sync's sender goes with SYNC-215, so no per-state flag is kept",
     "actions": "removed by OPEN-544: every state's bill actions are stored oldest first (fixed in the scrapers: LA, NE, "
                "NC, US), so actions.newest_first was false everywhere and nothing reads it; a state found storing them "
                "newest first is fixed in its scraper, not labelled here",
@@ -139,13 +149,6 @@ ENROLLMENT_FIELDS = {
     "replica_routing": bool,  # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads from the replica
     "legbot_replica": bool,   # LegBot reads text from the replica (ddp-sync reads it here; its env list is deleted, SYNC-157)
     "broker_bill_event_signal": bool,  # SYNC-157: ddp-sync asks the broker to check bill events after a scrape (SYNC-128)
-}
-
-# OPEN-929: optional, absent means false (fail closed). "Send this state's stored legislature summary to LegBot": data
-# here, read by ddp-sync through jurisdiction_enrollment.manifest_value, with no state name in ddp-sync. Optional so a
-# manifest copy older than the key, or a state entry that omits it, never sends a summary by accident.
-ENROLLMENT_OPTIONAL_FIELDS = {
-    "legbot_send_abstract": bool,
 }
 
 WAF_FIELDS = {
@@ -318,7 +321,11 @@ def validate(data):
                 f"{code}.status: {entry['status']!r} is not one of {sorted(STATUS_VALUES)}"
             )
         if isinstance(entry.get("scrape"), dict):
-            _check_block(entry["scrape"], SCRAPE_FIELDS, f"{code}.scrape", errors)
+            _check_block(entry["scrape"], SCRAPE_FIELDS, f"{code}.scrape", errors, optional=SCRAPE_OPTIONAL_FIELDS)
+            for url in entry["scrape"].get("probe_urls") or []:
+                if not (isinstance(url, str) and PROBE_URL_RE.match(url)):
+                    errors.append(f"{code}.scrape.probe_urls: each entry must look like https://host (or http://host), "
+                                  f"no path, got {url!r}")
             timeout = entry["scrape"].get("timeout_s")
             if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout <= 0:
                 errors.append(f"{code}.scrape.timeout_s: must be positive, got {timeout}")
@@ -350,7 +357,7 @@ def validate(data):
                 errors.append(f"{code}.archive.timeout_s: must be positive, got {timeout}")
 
         if isinstance(entry.get("enrollment"), dict):
-            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors, ENROLLMENT_OPTIONAL_FIELDS)
+            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors)
 
         status = entry.get("status")
         if isinstance(status, str) and status in STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE:
