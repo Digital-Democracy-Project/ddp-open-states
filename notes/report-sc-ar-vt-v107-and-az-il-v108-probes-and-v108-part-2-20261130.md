@@ -1,4 +1,4 @@
-# report: SC, AR, VT v107 probes (`653117eb7` A) and AZ, IL v108 probes (`4e09b749c` 1, 2), and what I can say for v108 Part 2 (`689ab0b8d`), 11-30 ~21:20 UTC
+# report: SC, AR, VT v107 probes (`653117eb7` A) and AZ, IL v108 probes (`4e09b749c` 1, 2), and what I can say for v108 Part 2 (`689ab0b8d`), 11-30 ~20:50 UTC (the time I first wrote, 21:20, was wrong)
 
 Read-only: only `report.md`, `result.json`, the saved samples and (for item 1) the saved responses, under each prefix. **Task-definition revision:** not readable here (no ECS); all five uploaded after their launch (v107 probes 19:14, v108 probes 19:30 UTC). **Not yet answered:** Delaware v108 (`dev-probe-de-20261130-v108` had **0 files** at 20:47 UTC: not uploaded); NE, IA and DE reads; the Part 0 baselines.
 
