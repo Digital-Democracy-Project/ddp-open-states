@@ -56,7 +56,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--save-bill-pages FILE]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -83,6 +83,11 @@ is refused before anything runs). The same code path (same client, headers, same
 URL whose query contains 'key=' refused, and the pages go to _probe/<st>/bill-pages/. One state per run; not with --save-pages.
 (--save-bill-pages-text TEXT is the same list as the text itself: what probe-on-fargate sends to the task, which has no file.)
 
+--record-responses N (OPEN-1107, --fargate only, default 0 = nothing changes, at most 40) saves the raw body of the first N responses
+with status 200 and a non-empty body that the dry scrape's own requests got, GET and POST both (for a form-driven site such as
+Rhode Island's, where no URL addresses a bill), to _probe/<st>/responses/ in the order they arrived. No extra request is made.
+Recorded: method, host, path, status, bytes. Never recorded: request headers, form data, query values. Over 5 MB: skipped, counted.
+
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
 """
@@ -104,7 +109,7 @@ import tarfile
 import tempfile
 import time
 import traceback
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 from validate_jurisdictions import load_and_validate, scraper_module_for
 # OPEN-445: shared with quality_check.py's Stage 3 gates -- the one implementation of each rule,
@@ -896,8 +901,66 @@ def page_report_lines(summary, headers, label="pages"):
     return lines
 
 
+# OPEN-1107: --record-responses N saves the raw bodies of the first N responses the dry scrape's own requests got (GET and POST), for a
+# site no URL list can address (Rhode Island's form-driven status page is reached by POSTs). scrapelib's FileCache holds GETs only.
+MAX_RECORD_RESPONSES = 40
+RESPONSES_DIRNAME = "responses"  # under _probe/<st>/; names start "response_", so sample_manifest() never lists them
+_SECRET_QUERY_RE = re.compile(r"(?i)\b(key|token|apikey|api_key)=[^&;/#]*")
+
+
+def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUMENT_BYTES):
+    """Wrap `scraper.request` (scrapelib's one method every get/post goes through) so that the first `limit` answers with status
+    200 and a non-empty body are saved into `responses_dir`, in the order they arrive. It records the method, host and path only:
+    never the query string (so no key=/token= value), request headers or request form data; a key=/token=/apikey=/api_key= value
+    left in the path is blanked. The wrapper returns the very object the scraper's own request returned and makes no request of
+    its own; a failure to save is counted, never raised into the scraper. A body over `max_bytes` is skipped and counted.
+    Returns the summary the report and result.json record; undo with stop_recording_responses(scraper)."""
+    summary = {"limit": limit, "seen": 0, "saved": [], "skipped_oversize": 0, "save_errors": 0}
+    real_request = scraper.request
+
+    def recording_request(method, url, *args, **kwargs):
+        resp = real_request(method, url, *args, **kwargs)
+        summary["seen"] += 1
+        try:
+            body = getattr(resp, "content", b"") or b""
+            if len(summary["saved"]) < limit and getattr(resp, "status_code", None) == 200 and body:
+                if len(body) > max_bytes:
+                    summary["skipped_oversize"] += 1
+                else:
+                    parts = urlsplit(url.decode() if isinstance(url, bytes) else str(url))
+                    path = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + "=", parts.path)
+                    slug = re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")[:100] or "index"
+                    os.makedirs(responses_dir, exist_ok=True)
+                    name = f"response_{len(summary['saved']) + 1:03d}_{str(method).upper()}_{slug}.body"  # the order number keeps names unique
+                    with open(os.path.join(responses_dir, name), "wb") as f:
+                        f.write(body)
+                    summary["saved"].append({"file": name, "method": str(method).upper(), "host": (parts.hostname or "").lower(),
+                                             "path": path, "status": 200, "bytes": len(body)})
+        except Exception:  # noqa: BLE001 -- the probe's recording must never change what the scraper sees
+            summary["save_errors"] += 1
+        return resp
+
+    scraper.request = recording_request
+    return summary
+
+
+def stop_recording_responses(scraper):
+    """Back to the scraper's own request method (the later --save-pages/--save-documents GETs are not recorded)."""
+    scraper.__dict__.pop("request", None)
+
+
+def response_report_lines(summary):
+    lines = [f"responses: {len(summary['saved'])} of up to {summary['limit']} saved from {summary['seen']} request(s) the scraper made, "
+             f"{summary['skipped_oversize']} skipped as over {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB, {summary['save_errors']} not saved (error); "
+             "no request headers, form data or query values are recorded"]
+    for e in summary["saved"]:
+        lines.append(f"responses: {e['method']} {e['host']}{e['path']}: status {e['status']}, size {e['bytes']} bytes, saved as {e['file']}")
+    return lines
+
+
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
-               save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False):
+               save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
+               record_responses=0, response_summary=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -930,6 +993,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
 
     scraper.scrape = capped_scrape
 
+    if record_responses:  # OPEN-1107: only when asked for; the scraper's own requests are made as usual
+        recorded = record_scraper_responses(scraper, record_responses, os.path.join(datadir, RESPONSES_DIRNAME))
+
     kwargs = {"session": session} if session else {}
     start = time.monotonic()
     error_text = ""
@@ -942,6 +1008,8 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         error_traceback = log_traceback("gate D dry scrape", exc)
     elapsed = time.monotonic() - start
     logging.getLogger().removeHandler(handler)
+    if record_responses:
+        stop_recording_responses(scraper)
 
     captured_log = log_capture.getvalue()
     blocked = looks_like_unreachable_site(error_text) or looks_like_unreachable_site(captured_log)
@@ -960,6 +1028,11 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         details.append(f"avg per-bill latency: {per_bill_latency:.2f}s")
     if captured_log.strip():
         details.append(f"warnings/errors logged during scrape: {captured_log.strip()[:2000]}")
+
+    if record_responses:
+        if response_summary is not None:
+            response_summary.update(recorded)
+        details.extend(response_report_lines(recorded))
 
     if save_documents and not error_text and bill_files:
         # No retry on these GETs: the first failure must end the run, not be papered over by the client.
@@ -1655,6 +1728,9 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
     if getattr(args, "bill_page_urls", None):  # OPEN-1096: likewise
         payload["save_bill_pages"] = len(args.bill_page_urls)  # a count: the URLs themselves are in bill_pages (a key= one withheld)
         payload["bill_pages"] = ctx.get("pages") or None
+    if getattr(args, "record_responses", 0):  # OPEN-1107: likewise
+        payload["record_responses"] = args.record_responses
+        payload["responses"] = ctx.get("responses") or None
     if getattr(args, "save_documents", 0):  # OPEN-1011: only recorded when asked for, so the default result.json is unchanged
         payload["save_documents"] = args.save_documents
         payload["documents"] = ctx.get("documents") or None
@@ -1717,6 +1793,12 @@ def main(argv=None):
              "per line, blank and '#' lines ignored), 2 s apart, a URL with 'key=' in its query refused, saved to "
              "_probe/<st>/bill-pages/ (OPEN-1096). Not with --save-pages. Default: none",
     )
+    parser.add_argument(
+        "--record-responses", type=int, default=0, metavar="N",
+        help="with --fargate: save the raw body of the first N (at most 40) status-200 non-empty responses the dry scrape's own "
+             "requests got, GET and POST, to _probe/<st>/responses/; method, host and path only (no query values, request "
+             "headers or form data), over 5 MB skipped and counted (OPEN-1107). Default 0: nothing changes",
+    )
     parser.add_argument("--save-bill-pages-text", default=None, metavar="TEXT", help=argparse.SUPPRESS)  # the list itself: what probe-on-fargate sends the task
     args = parser.parse_args(argv)
     args.bill_page_urls = None
@@ -1742,6 +1824,11 @@ def main(argv=None):
             parser.error("--save-pages only works with --fargate (the pages come from the cloud address)")
         if len(args.save_pages) > MAX_SAVE_PAGES:
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was requested")
+    if args.record_responses:
+        if not args.fargate:
+            parser.error("--record-responses only works with --fargate")
+        if not 0 < args.record_responses <= MAX_RECORD_RESPONSES:
+            parser.error(f"--record-responses takes 1 to {MAX_RECORD_RESPONSES} (got {args.record_responses}); nothing was requested")
     if args.fargate and args.from_dir:
         parser.error("--fargate and --from-dir cannot be combined")
     if args.save_documents < 0:
@@ -1884,6 +1971,9 @@ def main(argv=None):
     if payload is None:
         ctx["documents"] = {}
         doc_kwargs = {"save_documents": args.save_documents, "doc_summary": ctx["documents"]} if args.save_documents else {}
+        if args.record_responses:  # OPEN-1107
+            ctx["responses"] = {}
+            doc_kwargs.update(record_responses=args.record_responses, response_summary=ctx["responses"])
         if args.save_pages:
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.save_pages, page_summary=ctx["pages"])

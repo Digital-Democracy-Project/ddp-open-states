@@ -860,6 +860,18 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `--save-pages`. **Needs an image built after this change** (older image: exit 2). Mac command (Ramon runs it):
   `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate <st> --sample-bills 10 --max-objects 400
   --save-bill-pages <list file> --prefix dev-probe-<st>-billpages-<date> --out probe-<st>-billpages-<date> )`.
+* **The bodies the scraper itself was given, GET and POST (`--record-responses N`, OPEN-1107).** For a form-driven site where
+  no URL addresses a bill (Rhode Island's status.rilegislature.gov: the scraper reaches each bill with a POST):
+  `probe-on-fargate <st> --record-responses N` (N 1 to 40; default 0 = nothing changes; N above 40 is refused before launch).
+  The dry scrape runs as usual; **no extra request is made**. The first N answers with status 200 and a non-empty body, in the
+  order they arrived, are saved to `_probe/<st>/responses/response_<nnn>_<GET|POST>_<path>.body` in `sample.tar.gz`; a body over 5 MB is
+  skipped and counted. Recorded: method, host, path, status, size. **Never recorded:** request headers (the key header of key
+  states), request form data, query values (the path alone; a `key=`/`token=`/`apikey=`/`api_key=` value in a path is blanked).
+  `report.md` has one `responses:` line per saved response plus a count line; `result.json` has `record_responses` and `responses`.
+  The body is what the site sent: check a saved page for a session token before sharing it. Only the dry scrape's requests are
+  recorded (not `--save-pages` / `--save-documents` fetches). **Needs an image built after this change** (older image: exit 2).
+  Mac command (Ramon runs it): `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate ri
+  --sample-bills 3 --max-objects 100 --record-responses 10 --prefix dev-probe-ri-responses-<date> --out probe-ri-responses-<date> )`.
 * **Finish on the Mac** (people loaded first, onboarding order rule 1):
 
 ```bash
