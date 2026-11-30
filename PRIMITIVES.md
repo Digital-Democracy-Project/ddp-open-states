@@ -2331,7 +2331,7 @@ none, which changes nothing; at most 8, a ninth is refused in argument parsing b
 from gate D with the same scraper object as the dry scrape (`scraper.get`, `retry_attempts` 0) and the `HEADERS` dict the
 state's own scraper module defines (`scraper_page_headers()`: Colorado's `scrapers/co/bills.py` passes it per call, so the
 session alone does not carry it; the probe writes no header of its own). Each URL is asked for once, at least 10 s apart
-(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`; another host,
+(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`) or, **only when no bill was sampled** (OPEN-1089: Connecticut's dry scrape fails in the constructor), the one host of the scraper's own declared site (`declared_site_hosts()`: the jurisdiction's `url`, http/https only; never a host taken from the URLs asked for; `allowed_page_hosts()` joins the two and labels each "sampled bill" or "declared site" in the report line and the refusal text; with a sampled bill the declared site adds nothing; **do not** add a per-state host list or an "any host" switch; another host,
 another scheme or a repeat is refused before any request, with a report line; redirects are never followed, so a 3xx
 answer is a stop); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
 which the OPEN-1011 document saver now also uses: **do not copy that fetch loop, those stop rules or the file-name logic**.

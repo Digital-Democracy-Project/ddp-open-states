@@ -2384,3 +2384,95 @@ def test_save_bill_pages_file_and_text_give_the_same_list(tmp_path):
             except RuntimeError:
                 pass
     assert len(seen) == 2  # both got past argument parsing (a 3-URL list, comments and blanks ignored)
+
+
+# ── OPEN-1089: with no bill sampled, the scraper's own declared site is also an allowed host (and nothing else) ──
+
+
+class _DeclaredSiteJuris:
+    def __init__(self, bills_cls, url):
+        self.scrapers = {"bills": bills_cls}
+        self.url = url
+
+
+def _no_bill_scraper(src, tmp_path):
+    """A scraper whose dry scrape writes no bill (Connecticut's constructor fails: OPEN-1041), so the sampled-source list is empty."""
+    class Scraper:
+        retry_attempts = 3
+
+        def __init__(self, juris, datadir, strict_validation=False):
+            pass
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def do_scrape(self, **kw):
+            list(self.scrape(**kw))
+
+        def get(self, url, **kw):
+            return src.get(url, **kw)
+
+    Scraper.__module__ = "fake_ct_bills"
+    return Scraper
+
+
+_CT_PAGE = "https://www.cga.ct.gov/asp/menu/legdownload.asp"
+_AZ_PAGE = "https://www.azleg.gov/rules/"
+
+
+def _gate_d_pages(tmp_path, monkeypatch, urls, juris_url, bills=False, **kw):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    monkeypatch.setattr(vj, "save_pages", (lambda real: lambda *a, **k: real(*a, **{**k, "sleep": lambda s: None}))(vj.save_pages))
+    src = _PageSource() if bills else _PageSource(need=None)
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS) if bills else _no_bill_scraper(src, tmp_path)
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(cls, juris_url), "st", None, 5, str(tmp_path / "data"), save_pages_urls=urls, page_summary=summ, **kw)
+    return summ, src
+
+
+def test_no_bill_sampled_allows_the_declared_site_host_connecticut_and_arizona(tmp_path, monkeypatch):
+    for page, site in ((_CT_PAGE, "http://www.cga.ct.gov"), (_AZ_PAGE, "https://www.azleg.gov/")):
+        summ, src = _gate_d_pages(tmp_path / site.split("/")[2], monkeypatch, [page], site)
+        assert src.gets == [page] and len(summ["saved"]) == 1
+        assert list(summ["allowed_hosts"].values()) == ["declared site"]  # the report names where the host came from
+        assert f"{site.split('/')[2]} (declared site)" in vj.page_report_lines(summ, None)[0]
+
+
+def test_no_bill_sampled_still_refuses_a_third_party_or_other_state_host_and_a_look_alike(tmp_path, monkeypatch):
+    urls = ["https://evil.example/x", "https://www.azleg.gov/rules/", "https://www.cga.ct.gov.evil.example/x", "ftp://www.cga.ct.gov/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, "http://www.cga.ct.gov")
+    assert src.gets == [] and all(e["outcome"].startswith("refused before any request") for e in summ["pages"])
+    assert "www.cga.ct.gov (declared site)" in summ["pages"][0]["outcome"]  # a refusal says which hosts are allowed
+
+
+def test_no_bill_and_no_declared_site_allows_nothing(tmp_path, monkeypatch):
+    for url in (None, "", "not a url", "ftp://ftp.cga.ct.gov/pub"):
+        summ, src = _gate_d_pages(tmp_path, monkeypatch, [_CT_PAGE], url)
+        assert src.gets == [] and summ["allowed_hosts"] == {}, url
+
+
+def test_a_sampled_bill_keeps_the_old_rule_and_the_declared_site_adds_nothing(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_CO_PAGES[0], _CT_PAGE], "http://www.cga.ct.gov", bills=True)
+    assert src.gets == [_CO_PAGES[0]]  # only the sampled bill's host; the declared host is not added when a bill was sampled
+    assert summ["allowed_hosts"] == {"leg.colorado.gov": "sampled bill"}
+
+
+def test_declared_site_does_not_loosen_caps_stop_or_key_rules(tmp_path, monkeypatch):
+    # stop at first refusal: the second page is never asked for
+    src = _PageSource(answers={_CT_PAGE: (b"", 503)}, need=None)
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(_no_bill_scraper(src, tmp_path), "http://www.cga.ct.gov"), "st", None, 5, str(tmp_path / "d"),
+                  save_pages_urls=[_CT_PAGE, "https://www.cga.ct.gov/other"], page_summary=summ)
+    assert src.gets == [_CT_PAGE] and summ["stopped"]
+    # no key= in the bill-pages mode, even on the declared host
+    summ, src = _gate_d_pages(tmp_path / "k", monkeypatch, [_CT_PAGE + "?key=1", _CT_PAGE], "http://www.cga.ct.gov", bill_pages=True)
+    assert src.gets == [_CT_PAGE] and summ["pages"][0]["url"] == "(URL withheld)"
+    # the 8-page cap is still argument parsing
+    assert vj.MAX_SAVE_PAGES == 8 and vj.MIN_PAGE_GAP_SECONDS == 10
+
+
+def test_declared_site_hosts_reads_only_the_jurisdictions_own_url():
+    class J:
+        url = "HTTP://WWW.CGA.CT.GOV/path"
+    assert vj.declared_site_hosts(J()) == {"www.cga.ct.gov"} and vj.declared_site_hosts(object()) == set()

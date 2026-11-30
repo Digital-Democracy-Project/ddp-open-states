@@ -72,7 +72,8 @@ empty answer; a document over 5 MB is skipped and counted. The report (gate D) a
 --save-pages URL [URL ...] (OPEN-1021, --fargate only, default none = nothing changes, at most 8) fetches those pages of the
 state's own bill site, once each, with the same scraper object and client as the dry scrape (its retries off, and the
 HEADERS its module defines, e.g. Colorado's browser-like User-Agent and Accept), at least 10 s apart, into
-_probe/<st>/pages/. Only the host of the sampled bills' own source URLs; any other host or a ninth URL is refused
+_probe/<st>/pages/. Only the host of the sampled bills' own source URLs (and, ONLY when no bill was sampled, the host of the
+scraper's own declared site, its jurisdiction url: OPEN-1089; the report names each host's source); any other host or a ninth URL is refused
 before any request. The first refusal, challenge, timeout, rate limit, 406 or empty answer ends it. One report line per URL.
 
 --save-bill-pages FILE (OPEN-1096, --fargate only, default none = nothing changes) is --save-pages for a list of up to 60
@@ -764,6 +765,23 @@ def bill_source_hosts(bill_files):
     return hosts
 
 
+def declared_site_hosts(juris):
+    """OPEN-1089: the host of the scraper's OWN declared site (the jurisdiction's `url`, which the scraper module sets
+    itself), as a set of one host or none. Only an http(s) address counts. Nothing is taken from the URLs asked for."""
+    parsed = urlparse(str(getattr(juris, "url", None) or ""))
+    return {parsed.hostname.lower()} if parsed.scheme in ("http", "https") and parsed.hostname else set()
+
+
+def allowed_page_hosts(bill_files, juris):
+    """The hosts --save-pages / --save-bill-pages may ask, each with where it came from: the sampled bills' sources
+    ("sampled bill"), and ONLY when no bill was sampled, the scraper's own declared site ("declared site"), so a state
+    whose dry scrape wrote no bill (Connecticut) can still save its own pages. With a sampled bill the rule is unchanged."""
+    hosts = {h: "sampled bill" for h in bill_files and bill_source_hosts(bill_files)}
+    if not bill_files:
+        hosts.update({h: "declared site" for h in declared_site_hosts(juris)})
+    return hosts
+
+
 def page_file_name(url):
     parsed = urlparse(url)
     slug = re.sub(r"[^A-Za-z0-9]+", "-", f"{parsed.path}?{parsed.query}" if parsed.query else parsed.path).strip("-")
@@ -787,7 +805,10 @@ def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic
     'key=' is refused before any request too (the name only: the URL is not echoed, it may hold a secret). The first refusal, challenge, timeout, rate limit,
     406 or empty 200 ends the run: no retry, no further request. A page over `max_bytes` is skipped and counted.
     Returns what the report and result.json record: one entry per URL."""
-    summary = {"requested": len(urls), "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None, "pages": []}
+    # `hosts` is a set, or (OPEN-1089) a {host: source} dict so the report can say where each allowed host came from.
+    sources = dict(hosts) if isinstance(hosts, dict) else {h: "sampled bill" for h in hosts}
+    summary = {"requested": len(urls), "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None, "pages": [],
+               "allowed_hosts": sources}
     # A redirect would be a second request, possibly to another host, so it is never followed: a 3xx answer is a non-200 stop.
     kw = {"allow_redirects": False, **({"headers": headers} if headers else {})}
     last = None
@@ -804,7 +825,7 @@ def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic
             continue
         host = (urlparse(url).hostname or "").lower()
         if urlparse(url).scheme not in ("http", "https") or host not in hosts:
-            entry["outcome"] = f"refused before any request: host '{host}' is not the state's bill source ({', '.join(sorted(hosts)) or 'none known'})"
+            entry["outcome"] = f"refused before any request: host '{host}' is not an allowed host ({allowed_hosts_text(sources)})"
             continue
         if url in seen:
             entry["outcome"] = "refused before any request: the same URL was already asked for"
@@ -835,10 +856,15 @@ def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic
     return summary
 
 
+def allowed_hosts_text(sources):
+    return ", ".join(f"{h} ({sources[h]})" for h in sorted(sources)) or "none known"
+
+
 def page_report_lines(summary, headers, label="pages"):
     lines = [f"{label}: {summary['gets']} GET(s) made for {summary['requested']} URL(s) asked for, {len(summary['saved'])} saved, "
              f"{summary['skipped_oversize']} skipped as over {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB; "
-             f"headers from the scraper's own module: {', '.join(sorted(headers)) if headers else 'none (the client defaults)'}"]
+             f"headers from the scraper's own module: {', '.join(sorted(headers)) if headers else 'none (the client defaults)'}; "
+             f"allowed hosts: {allowed_hosts_text(summary.get('allowed_hosts', {}))}"]
     for e in summary["pages"]:
         status = e["status"] if e["status"] is not None else "-"
         size = f"{e['bytes']} bytes" if e["bytes"] is not None else "-"
@@ -928,7 +954,7 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         # OPEN-1096: the bill-pages list runs through the same save_pages(), with its own gap, folder and key= rule.
         mode = ({"min_gap": BILL_PAGE_GAP_SECONDS, "forbid_key": True}, BILL_PAGES_DIRNAME, "bill-pages") if bill_pages \
             else ({}, PAGES_DIRNAME, "pages")
-        pages = save_pages(scraper.get, save_pages_urls, bill_source_hosts(bill_files),
+        pages = save_pages(scraper.get, save_pages_urls, allowed_page_hosts(bill_files, juris),
                            os.path.join(datadir, mode[1]), headers=headers, **mode[0])
         if page_summary is not None:
             page_summary.update(pages)
