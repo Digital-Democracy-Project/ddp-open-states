@@ -848,6 +848,22 @@ step matters — a newer pip breaks one of the pinned deps' build.
   cutover: `ddp-sync` launches the family name, so the next launched task uses it. Deliberately
   outside the discipline checklist's resumability/logging/Slack-alert items: it is an operator-run,
   foreground, run-once script whose output *is* the log, and a failure is seen by the person running it.
+
+- **The California trial image (OPEN-1017)** — `Dockerfile.california`, `docker-entrypoint-california.sh`,
+  `california_trial_taskdef.py` and `deploy-california-trial.sh`, with `test_california_trial.py`. California's scraper does not fetch
+  pages: it loads the Legislature's PUBINFO dump (about 1.1 GB zipped; the Legislature's own table and load scripts are
+  MySQL-only) into a `capublic` database and reads that with SQLAlchemy (`openstates-scrapers/scrapers/ca/download.py`, `bills.py`).
+  The trial image is the **live `ddp-scrapers` image plus MariaDB**, so the database exists only while the task runs (upstream
+  Open States does the same in its own California image). **The shared `Dockerfile`, the shared image and
+  `deploy-scrapers-image.sh` are not changed, and no other state gets a database server**; a test fails if the shared Dockerfile
+  mentions MariaDB. The entrypoint starts MariaDB as the unprivileged `scraper` user on 127.0.0.1, checks the downloads server answers
+  (one HEAD request), runs upstream's loader, then runs the normal entrypoint (`RUNNER_SCRIPT` and its arguments), and prints one
+  `TRIAL ...` line per measurement (step seconds, disk, peak memory, the downloads server's status). `deploy-california-trial.sh` is
+  run by a person, only after Ramon's go: it builds on the test Docker VM, pushes the tag `ca-trial-N` and registers the **new**
+  throwaway family `ddp-scrapers-ca-trial` (a copy of `ddp-scrapers` with its own size and temporary disk, and **never** the database
+  login, OPEN-639); it launches nothing. **Not built here, on purpose:** a third production task family, ddp-sync choosing a task
+  definition per state, a manifest entry for California, or a Postgres port of the loader; those wait for the trial's numbers.
+  `RUNBOOK.md` → "California on Fargate: the timed trial (OPEN-1017)".
   **It builds on the Mac's TEST Docker VM, never the main one (OPEN-860, AGENTS-250):** step 0a takes `DOCKER_HOST` from
   ddp-agents' `deployment/scripts/colima-test.sh` (the one place that knows where the VM is), stops with a clear message if
   DDP-HOT is not mounted or the VM is not running (nothing is built, pushed or cloned; it never falls back to the main VM that
