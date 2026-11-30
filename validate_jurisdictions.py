@@ -121,6 +121,8 @@ REMOVED_FIELDS = {
     "voatz": "removed by BROKER-494: this file is OpenStates data; a state's Voatz test precinct and its private poll "
              "creator id (BROKER-482) live in its Voatz entry in AWS Secrets Manager, read by the broker; never add a "
              "voatz block back",
+    "enrollment.legbot_send_abstract": "removed by OPEN-1053: the summary-to-LegBot route was dropped (Ramon 2026-11-30); "
+                                       "ddp-sync's sender goes with SYNC-215, so no per-state flag is kept",
     "actions": "removed by OPEN-544: every state's bill actions are stored oldest first (fixed in the scrapers: LA, NE, "
                "NC, US), so actions.newest_first was false everywhere and nothing reads it; a state found storing them "
                "newest first is fixed in its scraper, not labelled here",
@@ -147,13 +149,6 @@ ENROLLMENT_FIELDS = {
     "replica_routing": bool,  # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads from the replica
     "legbot_replica": bool,   # LegBot reads text from the replica (ddp-sync reads it here; its env list is deleted, SYNC-157)
     "broker_bill_event_signal": bool,  # SYNC-157: ddp-sync asks the broker to check bill events after a scrape (SYNC-128)
-}
-
-# OPEN-929: optional, absent means false (fail closed). "Send this state's stored legislature summary to LegBot": data
-# here, read by ddp-sync through jurisdiction_enrollment.manifest_value, with no state name in ddp-sync. Optional so a
-# manifest copy older than the key, or a state entry that omits it, never sends a summary by accident.
-ENROLLMENT_OPTIONAL_FIELDS = {
-    "legbot_send_abstract": bool,
 }
 
 WAF_FIELDS = {
@@ -362,7 +357,7 @@ def validate(data):
                 errors.append(f"{code}.archive.timeout_s: must be positive, got {timeout}")
 
         if isinstance(entry.get("enrollment"), dict):
-            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors, ENROLLMENT_OPTIONAL_FIELDS)
+            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors)
 
         status = entry.get("status")
         if isinstance(status, str) and status in STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE:
