@@ -199,7 +199,7 @@ def test_the_database_keeps_its_grant_tables_because_the_loaders_sql_runs_a_gran
     _, calls = _run(sandbox, "ca")
     assert "--skip-grant-tables" not in next(c for c in calls if c.startswith("mariadbd"))
     assert "--skip-grant-tables" not in _text("docker-entrypoint-california.sh").split("set -euo pipefail", 1)[1]
-    assert "GRANT ALL ON capublic" in _text("check-california-image.sh")   # the build-time check (shared, OPEN-1131) runs that statement
+    assert "GRANT ALL ON capublic" in _text("check-california-in-container.sh")   # the build-time check (shared, OPEN-1131) runs that statement
 
 
 def test_the_downloads_check_uses_wget_and_reports_its_status(sandbox):
@@ -238,7 +238,7 @@ def test_a_database_that_never_answers_fails_at_db_start(sandbox):
 
 # ---- the human-run script ---------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", ["deploy-california-trial.sh", "docker-entrypoint-california.sh", "check-california-image.sh"])
+@pytest.mark.parametrize("name", ["deploy-california-trial.sh", "docker-entrypoint-california.sh", "check-california-image.sh", "check-california-in-container.sh"])
 def test_shell_files_parse(name):
     assert subprocess.run(["bash", "-n", os.path.join(HERE, name)]).returncode == 0
 
@@ -262,11 +262,71 @@ def test_deploy_script_checks_the_task_definition_and_the_database_before_anythi
 
 
 def test_the_shared_image_check_runs_the_database_as_the_scraper_user_with_no_network():
-    code = "\n".join(l for l in _text("check-california-image.sh").splitlines() if not l.lstrip().startswith("#"))
-    smoke = code.index("mariadb-install-db")
-    assert 'test "$(id -un)" = scraper' in code[smoke - 300:smoke]        # it fails unless the database really runs as the scraper user
-    assert "--network none" in code[smoke - 200:smoke]                  # the check needs no network and downloads nothing
-    assert "set -euo pipefail" in code and 'IMG="$1"' in code            # it stops at the first failed check, and names the image it is given
+    outer = "\n".join(l for l in _text("check-california-image.sh").splitlines() if not l.lstrip().startswith("#"))
+    inner = "\n".join(l for l in _text("check-california-in-container.sh").splitlines() if not l.lstrip().startswith("#"))
+    assert 'test "$(id -un)" = scraper' in inner and "mariadb-install-db" in inner   # it fails unless the database really runs as the scraper user
+    assert "--network none" in outer[outer.index("check-california-in-container.sh") - 200:]   # the check needs no network and downloads nothing
+    assert "set -euo pipefail" in outer and 'IMG="$1"' in outer         # it stops at the first failed check, and names the image it is given
+    assert "GRANT ALL" not in outer                                      # the SQL lives in the in-container file only: no nested shell quoting
+
+
+# ---- OPEN-1131 (v109): the in-image GRANT check lost its quotes on the way, MariaDB answered 1064 ---------------------------
+# The first version sent the SQL inside a single-quoted shell string, and the quotes around '%' ended that string. Stand-in
+# docker commands cannot see that, so these tests run the REAL path: real bash, the real script text, a recording MySQLdb.
+
+EXPECTED_SQL = ["SELECT 1", "GRANT ALL ON capublic.* TO capublic@'%' IDENTIFIED BY 'capublic'"]
+
+
+def _fake_toolchain(tmp_path):
+    """bin/ with do-nothing `id` (says scraper), mariadb-install-db, mariadbd, mariadb-admin, and a MySQLdb that records every
+    statement it is asked to execute, exactly as received, into sql.log (one JSON string per line)."""
+    bindir, pydir, log = tmp_path / "bin", tmp_path / "py", tmp_path / "sql.log"
+    bindir.mkdir()
+    pydir.mkdir()
+    (bindir / "id").write_text("#!/bin/sh\necho scraper\n")
+    for name in ("mariadb-install-db", "mariadbd", "mariadb-admin"):
+        (bindir / name).write_text("#!/bin/sh\nexit 0\n")
+    for f in bindir.iterdir():
+        f.chmod(0o755)
+    (pydir / "MySQLdb.py").write_text(
+        "import json, os\n"
+        "class _Cur:\n"
+        "    def execute(self, sql):\n"
+        "        open(os.environ['SQL_LOG'], 'a').write(json.dumps(sql) + '\\n')\n"
+        "class _Conn:\n"
+        "    def cursor(self):\n"
+        "        return _Cur()\n"
+        "def connect(**kw):\n"
+        "    return _Conn()\n")
+    env = {"PATH": f"{bindir}:{os.environ['PATH']}", "PYTHONPATH": str(pydir), "SQL_LOG": str(log), "HOME": str(tmp_path)}
+    return env, log
+
+
+def test_the_in_container_check_sends_the_grant_to_the_database_with_its_quotes_intact(tmp_path):
+    env, log = _fake_toolchain(tmp_path)
+    # exactly how docker hands it over: the file's text as the single argument after -c (no shell string around it)
+    p = subprocess.run(["bash", "-c", _text("check-california-in-container.sh")], env=env, capture_output=True, text=True, timeout=60)
+
+    assert p.returncode == 0, p.stderr
+    assert [json.loads(l) for l in log.read_text().splitlines()] == EXPECTED_SQL     # the quotes around % and the password survive
+    assert "MariaDB as" in p.stdout and "MySQLdb over TCP: OK" in p.stdout
+
+
+def test_the_outer_script_hands_the_in_container_file_to_docker_as_one_unmodified_argument(tmp_path):
+    bindir, log = tmp_path / "bin", tmp_path / "argv.log"
+    bindir.mkdir()
+    (bindir / "docker").write_text(f'#!/usr/bin/env python3\nimport json, sys\nopen({str(log)!r}, "a").write(json.dumps(sys.argv[1:]) + "\\n")\n')
+    (bindir / "docker").chmod(0o755)
+    env = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
+    p = subprocess.run(["bash", os.path.join(HERE, "check-california-image.sh"), "stub/image:1"], env=env, capture_output=True, text=True, timeout=60,
+                       cwd=tmp_path)   # run from another folder: the in-container file is found next to the script, not in the cwd
+
+    assert p.returncode == 0, p.stderr
+    calls = [json.loads(l) for l in log.read_text().splitlines()]
+    (db_call,) = [c for c in calls if "--network" in c]
+    assert db_call[:7] == ["run", "--rm", "--network", "none", "--entrypoint", "bash", "stub/image:1"] and db_call[7] == "-c"
+    assert db_call[8] == _text("check-california-in-container.sh").rstrip("\n") and len(db_call) == 9   # the file's text (command substitution drops the last newline) as ONE argument
+    assert "GRANT ALL ON capublic.* TO capublic@'%' IDENTIFIED BY 'capublic'" in db_call[8]
 
 
 def _build_only_guard():
@@ -294,7 +354,7 @@ def _run_deploy_script(tmp_path, **env):
     taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "containerDefinitions": [{"name": "scraper", "image": "stub/base:1", "environment": []}]})
     stubs = {
         "docker": "exit 0",
-        "git": f'[ "$1" = clone ] || exit 0; for last; do :; done; mkdir -p "$last"; cp {HERE}/Dockerfile.california {HERE}/california_trial_taskdef.py {HERE}/check-california-image.sh "$last"/',
+        "git": f'[ "$1" = clone ] || exit 0; for last; do :; done; mkdir -p "$last"; cp {HERE}/Dockerfile.california {HERE}/california_trial_taskdef.py {HERE}/check-california-image.sh {HERE}/check-california-in-container.sh "$last"/',
         "aws": f"case \"$*\" in *describe-task-definition*) echo '{taskdef}';; esac",
     }
     for name, body in stubs.items():
