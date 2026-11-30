@@ -131,7 +131,8 @@ STUBS = {
     "mariadbd": "exit 0",
     "mariadb-admin": "exit 0",
     "sleep": "exit 0",
-    "python3": 'if [ "${1:-}" = "-m" ]; then exit "${STUB_DOWNLOAD_RC:-0}"; fi; echo 200',   # HEAD check, or the loader
+    "python3": 'if [ "${1:-}" = "-m" ]; then exit "${STUB_DOWNLOAD_RC:-0}"; fi; echo 200',   # the loader
+    "wget": 'printf "%b" "${STUB_WGET_OUT:-  HTTP/1.1 200 OK\\n}" >&2',                                 # the HEAD check (wget --spider -S)
     "du": 'echo "5\t$3"',
     "df": 'printf "Filesystem 1M-blocks Used Available\\nx 1 1 99\\n"',
 }
@@ -190,6 +191,25 @@ def test_the_database_listens_on_localhost_only_and_nothing_is_exposed(sandbox):
     _, calls = _run(sandbox, "ca")
     start = next(c for c in calls if c.startswith("mariadbd"))
     assert "--bind-address=127.0.0.1" in start and "--local-infile=1" in start and "--max_allowed_packet=512M" in start
+
+
+def test_the_database_keeps_its_grant_tables_because_the_loaders_sql_runs_a_grant(sandbox):
+    # the first trial died with MariaDB error 1290: capublic.sql's GRANT is refused under --skip-grant-tables
+    _, calls = _run(sandbox, "ca")
+    assert "--skip-grant-tables" not in next(c for c in calls if c.startswith("mariadbd"))
+    assert "--skip-grant-tables" not in _text("docker-entrypoint-california.sh").split("set -euo pipefail", 1)[1]
+    assert "GRANT ALL ON capublic" in _text("deploy-california-trial.sh")   # the build-time check now runs that statement
+
+
+def test_the_downloads_check_uses_wget_and_reports_its_status(sandbox):
+    # Python's default client name is refused by the site's Cloudflare rule (403, error 1010): a urllib probe gave a false 403
+    p, calls = _run(sandbox, "ca", STUB_WGET_OUT="  HTTP/1.1 403 Forbidden\\n")
+    assert any(c.startswith("wget --spider") for c in calls)
+    assert "TRIAL downloads_status=403" in p.stdout
+    # a redirect chain reports the final answer, not the first (wget follows redirects)
+    p, _ = _run(sandbox, "ca", STUB_WGET_OUT="  HTTP/1.1 302 Found\\n  HTTP/1.1 403 Forbidden\\n")
+    assert "TRIAL downloads_status=403" in p.stdout and "downloads_status=302" not in p.stdout
+    assert "import urllib" not in _text("docker-entrypoint-california.sh")
 
 
 def test_a_failed_download_stops_before_the_scrape_and_reports_the_step(sandbox):
