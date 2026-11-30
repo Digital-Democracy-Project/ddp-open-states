@@ -1205,7 +1205,7 @@ nm:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_nm_text  # OPEN-1106: header block, page and tracking lines and the running bill tag dropped, text reflowed to one sentence per line (_clean_nm_text, ddp_states/nm.py); needs the openstates-core change that adds it
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); nmlegis.gov: Senate, House of Representatives
     unicameral: false
     upper: Senate
