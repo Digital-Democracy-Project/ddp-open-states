@@ -45,6 +45,14 @@ def test_every_file_in_the_folder_is_an_intermediate_ca_certificate(path):
     check_intermediate(path)
 
 
+def test_the_ohio_file_is_the_named_sectigo_r36_intermediate():
+    """OPEN-1110: pin the one certificate Ohio needs, so a wrong file (Illinois' R40, a leaf) cannot take its place."""
+    path = os.path.join(FOLDER, "legislature.ohio.gov-sectigo-ov-r36.pem")
+    cert = x509.load_pem_x509_certificate(open(path, "rb").read())
+    assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "Sectigo Public Server Authentication CA OV R36"
+    assert cert.fingerprint(hashes.SHA256()).hex() == "6542d176bed50f193c0ce297ae44ecd8a0a86bec2ede682769344059b4e78530"
+
+
 # ── the rule itself, on certificates made here ────────────────────────────────────────────────────────────────────────
 
 
