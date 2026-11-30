@@ -2328,6 +2328,22 @@ Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and cou
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
 (one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
 
+**Saving a list of bills' status pages (OPEN-1096).** `verify-jurisdiction <st> --fargate --save-bill-pages FILE` (default none,
+which changes nothing) is the OPEN-1021 page saver for up to 60 URLs: FILE is UTF-8, one absolute URL per line, blank and `#`
+lines ignored (`bill_page_urls()`; a 61st URL is refused in argument parsing before anything runs). It is **the same
+`save_pages()` call** from gate D (same scraper client, `HEADERS`, same-host rule, redirect rule, stop rules, `checked_get()`),
+with three parameters set: `min_gap` 2 s (`BILL_PAGE_GAP_SECONDS`; `--save-pages` keeps 10 s), `forbid_key=True` (a URL whose
+query contains `key=` is refused before any request, and its URL is not echoed) and the folder `_probe/<st>/bill-pages/`
+(`BILL_PAGES_DIRNAME`; report lines are labelled `bill-pages:`; `result.json` has `save_bill_pages` and `bill_pages`). One state
+per run; not with `--save-pages`. **How the list reaches the task (decided, measured):** `probe-on-fargate <st>
+--save-bill-pages FILE` reads the file on the Mac and sends its text as ONE command argument (`--save-bill-pages-text TEXT`,
+the same parser as the file), because the Fargate task has no file of ours and the scraper login cannot write the memory
+bucket. ECS RunTask allows 8192 characters for the whole `overrides` (command + environment); the task's own overrides are 318
+characters without a list, so 60 URLs fit when they average about 125 characters or less (measured by `json.dumps`: 60 x 100
+characters = 6423, 60 x 120 = 7623, 60 x 140 = 8823). `probe-on-fargate` measures the real structure and refuses before any
+launch when it is over `MAX_OVERRIDES_CHARS` (minus 200 spare); the answer is to drop `#` lines or split the list in two runs.
+**Do not** write a second page fetcher, a second pacing loop or a bucket upload for the list. Needs a new scrapers image.
+
 **A raised gate or dry scrape leaves its traceback (OPEN-1044).** When gate D's dry scrape raises, or any gate crashes
 (`guarded()`), `log_traceback(label, exc)` in `verify-jurisdiction` prints the full traceback to stderr (the Fargate task
 log) under `TRACEBACK (<label>):` and returns a block that goes into that gate's report.md details as a labelled, fenced

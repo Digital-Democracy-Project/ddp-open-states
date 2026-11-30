@@ -844,6 +844,20 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   https://leg.colorado.gov/bills/HB26-1033 https://leg.colorado.gov/bills/SB26-080 https://leg.colorado.gov/bills/HB26-1410
   https://leg.colorado.gov/bills/HB26-1325 https://leg.colorado.gov/bills/HB26-1226 --prefix dev-probe-co-pages-<date>
   --out probe-co-pages-<date> )`.
+* **A list of up to 60 bills' status pages (`--save-bill-pages FILE`, OPEN-1096).** For the states where line 15b was
+  authorized (saved raw pages first, then at most 60 GETs per state): `probe-on-fargate <st> --save-bill-pages FILE` (one
+  state, never `--all`; default none). FILE is UTF-8, one absolute URL per line taken from api-v3's `sources`; blank lines and
+  `#` lines (a `# <st> <session> run <n>` header) are ignored; more than 60 URLs is refused before launch. The task asks each URL
+  once through the state's own scraper client and headers, **2 s apart**, only on a host named by the sampled bills' own
+  sources, never following a redirect, no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
+  200** (later URLs are "not requested"); a URL with `key=` in its query is refused (the report never shows it); a page over 5 MB is
+  skipped and counted. Pages are in `_probe/<st>/bill-pages/` in `sample.tar.gz`; `report.md` has one `bill-pages:` line per URL
+  plus the GET total and stop reason; `result.json` has `save_bill_pages` and `bill_pages`. `--dry-run` shows the task command.
+  The list travels inside the task command (ECS allows 8192 characters for the overrides; 60 URLs of about 120 characters
+  use about 7600); a list that does not fit is refused before launch: split it into two runs. Not combinable with
+  `--save-pages`. **Needs an image built after this change** (older image: exit 2). Mac command (Ramon runs it):
+  `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate <st> --sample-bills 10 --max-objects 400
+  --save-bill-pages <list file> --prefix dev-probe-<st>-billpages-<date> --out probe-<st>-billpages-<date> )`.
 * **Finish on the Mac** (people loaded first, onboarding order rule 1):
 
 ```bash
