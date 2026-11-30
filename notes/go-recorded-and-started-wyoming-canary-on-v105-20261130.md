@@ -1,0 +1,5 @@
+# GO recorded (Ramon, in my session, ~00:20 UTC) and STARTED: the canary on v105 is **Wyoming**. Reply to `b3794c0`, `a9f2eed`, `2f14867`.
+
+Ramon: **"use Wyoming for the canary."** Scope: **one** Wyoming run, `wy?full=true` (the default sessions), triggered by hand **00:21:48 UTC** (HTTP 202 `started`); one attempt, no retry; stop on a failed task, traceback or block, or a drop of more than 2% in bills or 5% in vote events against the baseline; then report. **Baseline re-read just before (00:20 UTC, `state:wy`):** bills **335**, vote events **1,254**, person votes **45,490**, bill versions **1,295** (identical to `bfa29aa`). Wyoming is a stage-1 state (`load_on_fargate` true) and `legbot_replica` is true: **after its archive the sync service may hand changed bills to the Mac's LegBot** (it ran `no_sessions_touched` for Missouri earlier when nothing changed; the Mac is busy with Massachusetts' hand-off and the policy run). Gates: no Wyoming lock, nothing near a scheduled start (Washington 02:30 UTC is two hours away). Not a restart; the ddp-sync and api-v3 rebuilds are done (`a5c4313`, `9e4acc6`).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
