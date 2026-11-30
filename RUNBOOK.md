@@ -837,8 +837,9 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs, and, always (also when no bill was sampled, as in Connecticut), the exact host of the
   state's declared site, the `url` in the openstates metadata that the jurisdiction reads (`juris.url`, not the scraper module; OPEN-1089; the report line names where each allowed host came from;
   needs an image built after that change). Another host or a
-  ninth URL is refused before any request); at least 10 s between requests; redirects are not followed (a 3xx ends
-  the run); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
+  ninth URL is refused before any request); at least 10 s between requests; **a redirect is followed only to one of those hosts (OPEN-1121, Ramon 2026-11-30:
+  exact host match, http or https, no `key=`, at most 2 hops, each hop a GET with the same pause that counts against the 8-GET cap; any other
+  redirect ends the run)**; the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
   (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
   list, so `--from-dir` accepts them. `--dry-run` shows the task command with the (shell-quoted) URLs. **Needs an image
   built after this change** (older image: exit 2). Colorado, after that image (a Mac command only Ramon runs):
@@ -851,7 +852,7 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   state, never `--all`; default none). FILE is UTF-8, one absolute URL per line taken from api-v3's `sources`; blank lines and
   `#` lines (a `# <st> <session> run <n>` header) are ignored; more than 60 URLs is refused before launch. The task asks each URL
   once through the state's own scraper client and headers, **2 s apart**, only on a host named by the sampled bills' own
-  sources, never following a redirect, no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
+  sources, following a redirect only to that same host (at most 2 hops, each a GET and a 2 s pause counted against the 60-GET cap, OPEN-1121), no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
   200** (later URLs are "not requested"); a URL with `key=` in its query is refused (the report never shows it); a page over 5 MB is
   skipped and counted. Pages are in `_probe/<st>/bill-pages/` in `sample.tar.gz`; `report.md` has one `bill-pages:` line per URL
   plus the GET total and stop reason; `result.json` has `save_bill_pages` and `bill_pages`. `--dry-run` shows the task command.
