@@ -87,6 +87,9 @@ URL whose query contains 'key=' refused, and the pages go to _probe/<st>/bill-pa
 with status 200 and a non-empty body that the dry scrape's own requests got, GET and POST both (for a form-driven site such as
 Rhode Island's, where no URL addresses a bill), to _probe/<st>/responses/ in the order they arrived. No extra request is made.
 Recorded: method, host, path, status, bytes. Never recorded: request headers, form data, query values. Over 5 MB: skipped, counted.
+OPEN-1127: with N set, a request of the scraper's own that RAISES an HTTP error (403, 429, 5xx) is also saved, as error_<nnn>_<METHOD>_<path>.http
+(its own cap of 5, apart from N): the status, only the headers Content-Type, Content-Length, Server, Retry-After, Location and Date, and the
+first 64 KB of the body (Location is cut to scheme, host and path). The same exception is re-raised unchanged. A timeout or connection error (no response) saves nothing.
 
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
@@ -906,6 +909,10 @@ def page_report_lines(summary, headers, label="pages"):
 MAX_RECORD_RESPONSES = 40
 RESPONSES_DIRNAME = "responses"  # under _probe/<st>/; names start "response_", so sample_manifest() never lists them
 _SECRET_QUERY_RE = re.compile(r"(?i)\b(key|token|apikey|api_key)=[^&;/#]*")
+# OPEN-1127: a raised HTTPError (403, 429, 5xx) is saved too, so a refusal can be read: status, these headers only, the first 64 KB.
+MAX_RECORD_ERRORS = 5  # its own small cap, apart from the N success responses
+MAX_ERROR_BODY_BYTES = 64 * 1024
+ERROR_HEADER_ALLOW_LIST = ("Content-Type", "Content-Length", "Server", "Retry-After", "Location", "Date")  # never Set-Cookie, Cookie, Authorization, key/token
 
 
 def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUMENT_BYTES):
@@ -915,11 +922,52 @@ def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUME
     left in the path is blanked. The wrapper returns the very object the scraper's own request returned and makes no request of
     its own; a failure to save is counted, never raised into the scraper. A body over `max_bytes` is skipped and counted.
     Returns the summary the report and result.json record; undo with stop_recording_responses(scraper)."""
-    summary = {"limit": limit, "seen": 0, "saved": [], "skipped_oversize": 0, "save_errors": 0}
+    summary = {"limit": limit, "seen": 0, "saved": [], "skipped_oversize": 0, "save_errors": 0,
+               "error_limit": MAX_RECORD_ERRORS, "errors": [], "errors_over_cap": 0}
     real_request = scraper.request
 
+    def safe_name_parts(method, url):
+        parts = urlsplit(url.decode() if isinstance(url, bytes) else str(url))
+        path = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + "=", parts.path)
+        return parts, path, re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")[:100] or "index"
+
+    def save_error(method, url, exc):
+        """The refusal behind a raised HTTPError: status, allow-listed headers, first 64 KB. No response (a timeout) saves nothing."""
+        resp = getattr(exc, "response", None)
+        status = getattr(resp, "status_code", None)
+        if not isinstance(status, int):
+            return
+        if len(summary["errors"]) >= MAX_RECORD_ERRORS:
+            summary["errors_over_cap"] += 1
+            return
+        parts, path, slug = safe_name_parts(method, url)
+        raw_headers = getattr(resp, "headers", None) or {}
+        lines = [f"HTTP {status}"]
+        for name in ERROR_HEADER_ALLOW_LIST:
+            value = raw_headers.get(name)
+            if value is not None:
+                if name == "Location":  # itself a URL: keep scheme, host and path only (no userinfo, query or fragment)
+                    loc = urlsplit(str(value))
+                    value = f"{loc.scheme + '://' if loc.scheme else ''}{(loc.hostname or '')}{_SECRET_QUERY_RE.sub(lambda m: m.group(1) + '=', loc.path)}"
+                lines.append(f"{name}: {value}")
+        body = (getattr(resp, "content", b"") or b"")[:MAX_ERROR_BODY_BYTES]
+        os.makedirs(responses_dir, exist_ok=True)
+        name = f"error_{len(summary['errors']) + 1:03d}_{str(method).upper()}_{slug}.http"
+        with open(os.path.join(responses_dir, name), "wb") as f:
+            f.write("\n".join(lines).encode("utf-8", "replace") + b"\n\n" + body)
+        summary["errors"].append({"file": name, "method": str(method).upper(), "host": (parts.hostname or "").lower(),
+                                  "path": path, "status": status, "bytes": len(body)})
+
     def recording_request(method, url, *args, **kwargs):
-        resp = real_request(method, url, *args, **kwargs)
+        try:
+            resp = real_request(method, url, *args, **kwargs)
+        except Exception as exc:
+            summary["seen"] += 1
+            try:
+                save_error(method, url, exc)
+            except Exception:  # noqa: BLE001 -- the probe's recording must never change what the scraper sees
+                summary["save_errors"] += 1
+            raise  # the same exception object, unchanged
         summary["seen"] += 1
         try:
             body = getattr(resp, "content", b"") or b""
@@ -927,9 +975,7 @@ def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUME
                 if len(body) > max_bytes:
                     summary["skipped_oversize"] += 1
                 else:
-                    parts = urlsplit(url.decode() if isinstance(url, bytes) else str(url))
-                    path = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + "=", parts.path)
-                    slug = re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")[:100] or "index"
+                    parts, path, slug = safe_name_parts(method, url)
                     os.makedirs(responses_dir, exist_ok=True)
                     name = f"response_{len(summary['saved']) + 1:03d}_{str(method).upper()}_{slug}.body"  # the order number keeps names unique
                     with open(os.path.join(responses_dir, name), "wb") as f:
@@ -955,6 +1001,10 @@ def response_report_lines(summary):
              "no request headers, form data or query values are recorded"]
     for e in summary["saved"]:
         lines.append(f"responses: {e['method']} {e['host']}{e['path']}: status {e['status']}, size {e['bytes']} bytes, saved as {e['file']}")
+    lines.append(f"responses: {len(summary['errors'])} of up to {summary['error_limit']} refusals (raised HTTP errors) saved, "
+                 f"{summary['errors_over_cap']} more not saved (cap reached); allow-listed headers and the first {MAX_ERROR_BODY_BYTES // 1024} KB of the body only")
+    for e in summary["errors"]:
+        lines.append(f"responses: {e['method']} {e['host']}{e['path']}: refused, status {e['status']}, size {e['bytes']} bytes, saved as {e['file']}")
     return lines
 
 
@@ -1797,7 +1847,8 @@ def main(argv=None):
         "--record-responses", type=int, default=0, metavar="N",
         help="with --fargate: save the raw body of the first N (at most 40) status-200 non-empty responses the dry scrape's own "
              "requests got, GET and POST, to _probe/<st>/responses/; method, host and path only (no query values, request "
-             "headers or form data), over 5 MB skipped and counted (OPEN-1107). Default 0: nothing changes",
+             "headers or form data), over 5 MB skipped and counted (OPEN-1107). Also saves up to 5 raised HTTP errors (403, 429, 5xx: status, "
+             "allow-listed headers, first 64 KB) as error_<nnn>_*.http, a cap apart from N (OPEN-1127). Default 0: nothing changes",
     )
     parser.add_argument("--save-bill-pages-text", default=None, metavar="TEXT", help=argparse.SUPPRESS)  # the list itself: what probe-on-fargate sends the task
     args = parser.parse_args(argv)

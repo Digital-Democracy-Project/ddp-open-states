@@ -2773,3 +2773,141 @@ def test_gate_d_stops_recording_before_the_page_saver_runs(tmp_path, monkeypatch
                   save_pages_urls=[f"{_RI}/page"], page_summary=pages)
     assert pages["gets"] == 1 and len(pages["saved"]) == 1  # the page saver did fetch
     assert os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses") == ["response_001_POST_search.body"] and summ["seen"] == 1
+
+
+# ── OPEN-1127: a raised HTTPError (the refusal) is saved too, so Illinois' 403 can be read ──
+
+class _RefusedResp(_Resp):
+    def __init__(self, body=b"Forbidden", status=403, headers=None):
+        super().__init__(body, status)
+        self.headers = headers or {}
+
+
+class _HTTPErr(Exception):
+    """Like scrapelib.HTTPError: carries .response."""
+
+    def __init__(self, response):
+        super().__init__(f"{response.status_code} while retrieving x")
+        self.response = response
+
+
+_NASTY_HEADERS = {"Content-Type": "text/html", "Server": "AkamaiGHost", "Set-Cookie": "SESSIONCOOKIE=1", "Cookie": "COOKIEVAL",
+                  "Authorization": "Bearer AUTHSECRET", "X-Api-Key": "APIKEYSECRET", "X-Auth-Token": "TOKENSECRET", "Date": "Mon, 30 Nov 2026"}
+
+
+def _refusing(answers):
+    """A scraper whose request raises _HTTPErr for the (method, url) pairs in `answers` (an exception or a _RefusedResp)."""
+    class Refusing(_RecScraper):
+        def request(self, method, url, **kw):
+            self.calls.append((method, url))
+            a = answers.get(url)
+            if isinstance(a, BaseException):
+                raise a
+            if a is not None:
+                raise _HTTPErr(a)
+            return _Resp(b"fine", 200)
+    return Refusing()
+
+
+def test_a_raised_http_error_is_saved_with_status_allow_listed_headers_and_body_and_reraised_unchanged(tmp_path):
+    resp = _RefusedResp(b"<html>Access Denied ref 123</html>", 403, dict(_NASTY_HEADERS, **{"Content-Length": "34"}))
+    err = _HTTPErr(resp)
+    sc = _refusing({f"{_RI}/GetGeneralAssemblies": err})
+    summary, out = _record(tmp_path, sc, 3)
+    try:
+        sc.get(f"{_RI}/GetGeneralAssemblies")
+        raise AssertionError("must re-raise")
+    except _HTTPErr as caught:
+        assert caught is err and caught.response is resp and str(caught) == "403 while retrieving x"
+    assert os.listdir(out) == ["error_001_GET_GetGeneralAssemblies.http"]
+    text = (out / "error_001_GET_GetGeneralAssemblies.http").read_bytes()
+    assert text == (b"HTTP 403\nContent-Type: text/html\nContent-Length: 34\nServer: AkamaiGHost\nDate: Mon, 30 Nov 2026\n\n"
+                    b"<html>Access Denied ref 123</html>")
+    assert summary["errors"] == [{"file": "error_001_GET_GetGeneralAssemblies.http", "method": "GET", "host": "status.rilegislature.gov",
+                                  "path": "/GetGeneralAssemblies", "status": 403, "bytes": 34}] and summary["seen"] == 1 and summary["saved"] == []
+
+
+def test_refusal_headers_cookies_and_secrets_never_reach_a_file_a_file_name_or_the_report(tmp_path):
+    import json
+
+    resp = _RefusedResp(b"denied", 403, dict(_NASTY_HEADERS, Location="https://USERINFO:PW@status.rilegislature.gov/login/PATHTOK?sig=SIGVAL&code=CODEVAL&state=ST#FRAGSECRET"))
+    sc = _refusing({f"{_RI}/a;key=PATHSECRET/b?apikey=QSECRET": _HTTPErr(resp)})
+    summary, out = _record(tmp_path, sc, 3)
+    with __import__("pytest").raises(_HTTPErr):
+        sc.post(f"{_RI}/a;key=PATHSECRET/b?apikey=QSECRET", data={"pw": "FORMSECRET"}, headers={"Authorization": "REQAUTH"})
+    everything = (json.dumps(summary) + "".join(os.listdir(out)) + "".join(vj.response_report_lines(summary))
+                  + "".join((out / n).read_text() for n in os.listdir(out)))
+    for secret in ("SESSIONCOOKIE", "COOKIEVAL", "AUTHSECRET", "APIKEYSECRET", "TOKENSECRET", "LOCTOKEN", "PATHSECRET", "QSECRET", "FORMSECRET",
+                   "REQAUTH", "USERINFO", "SIGVAL", "CODEVAL", "FRAGSECRET", "Set-Cookie", "Authorization", "X-Api-Key", "X-Auth-Token"):
+        assert secret not in everything, secret
+    assert "Location: https://status.rilegislature.gov/login/PATHTOK\n" in everything and "AkamaiGHost" in everything  # the allow-list still passes the rest
+
+
+def test_a_timeout_or_connection_error_saves_nothing_and_still_raises(tmp_path):
+    for exc in (TimeoutError("read timed out"), ConnectionError("reset"), _HTTPErr(type("NoResp", (), {"status_code": None})())):
+        sc = _refusing({f"{_RI}/x": exc})
+        summary, out = _record(tmp_path / type(exc).__name__, sc, 3)
+        with __import__("pytest").raises(type(exc)):
+            sc.get(f"{_RI}/x")
+        assert summary["errors"] == [] and summary["saved"] == [] and not out.exists() and summary["seen"] == 1
+
+
+def test_refusal_body_is_cut_at_64_kb_and_the_error_cap_is_separate_from_the_success_cap(tmp_path):
+    big = _RefusedResp(b"x" * (64 * 1024 + 500), 429)
+    sc = _refusing({f"{_RI}/e{n}": big for n in range(8)})
+    summary, out = _record(tmp_path, sc, 1)
+    for n in range(8):
+        with __import__("pytest").raises(_HTTPErr):
+            sc.get(f"{_RI}/e{n}")
+    sc.get(f"{_RI}/ok1")
+    sc.get(f"{_RI}/ok2")
+    names = sorted(os.listdir(out))
+    assert names == [f"error_{n:03d}_GET_e{n - 1}.http" for n in range(1, 6)] + ["response_001_GET_ok1.body"]  # 5 errors, 1 success: separate caps
+    assert vj.MAX_RECORD_ERRORS == 5 and summary["errors_over_cap"] == 3 and len(summary["errors"]) == 5
+    assert summary["errors"][0]["bytes"] == 64 * 1024 and len((out / names[0]).read_bytes()) == len(b"HTTP 429\n\n") + 64 * 1024
+    assert "5 of up to 5 refusals" in vj.response_report_lines(summary)[-6] and "3 more not saved" in vj.response_report_lines(summary)[-6]
+    assert any("refused, status 429, size 65536 bytes, saved as error_001_GET_e0.http" in l for l in vj.response_report_lines(summary))
+
+
+def test_a_returned_200_and_a_returned_non_200_are_unchanged_by_the_error_capture(tmp_path):
+    sc = _RecScraper({("GET", f"{_RI}/404"): (b"gone", 404)})
+    summary, out = _record(tmp_path, sc, 2)
+    assert sc.get(f"{_RI}/404").status_code == 404 and sc.get(f"{_RI}/ok").status_code == 200
+    assert os.listdir(out) == ["response_001_GET_ok.body"] and summary["errors"] == [] and summary["seen"] == 2
+
+
+def test_a_failure_to_save_a_refusal_is_counted_and_the_original_error_still_reaches_the_scraper(tmp_path):
+    err = _HTTPErr(_RefusedResp())
+    sc = _refusing({f"{_RI}/x": err})
+    blocker = tmp_path / "responses"
+    blocker.write_text("a file where the folder should be")
+    summary = vj.record_scraper_responses(sc, 5, str(blocker))
+    with __import__("pytest").raises(_HTTPErr) as caught:
+        sc.get(f"{_RI}/x")
+    assert caught.value is err and summary["save_errors"] == 1 and summary["errors"] == []
+
+
+def test_gate_d_a_refused_request_is_saved_reported_and_gate_a_style_error_text_is_the_same(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+
+    class Scraper(_RecScraper):
+        def __init__(self, juris, datadir, strict_validation=False):
+            super().__init__()
+            self.datadir = datadir
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def request(self, method, url, **kw):
+            raise _HTTPErr(_RefusedResp(b"nope", 403, {"Server": "x"}))
+
+        def do_scrape(self, **kw):
+            self.get(f"{_RI}/GetGeneralAssemblies")
+
+    plain, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(tmp_path / "a"))
+    summ = {}
+    rec, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(tmp_path / "b"), record_responses=2, response_summary=summ)
+    assert plain.status == rec.status == "fail" and plain.summary == rec.summary  # the error line is identical to today
+    assert os.listdir(tmp_path / "b" / "_probe" / "il" / "responses") == ["error_001_GET_GetGeneralAssemblies.http"]
+    assert any("refused, status 403" in d for d in rec.details) and len(summ["errors"]) == 1
+    assert not (tmp_path / "a" / "_probe" / "il" / "responses").exists()

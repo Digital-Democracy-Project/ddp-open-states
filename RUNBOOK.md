@@ -867,6 +867,12 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   order they arrived, are saved to `_probe/<st>/responses/response_<nnn>_<GET|POST>_<path>.body` in `sample.tar.gz`; a body over 5 MB is
   skipped and counted. Recorded: method, host, path, status, size. **Never recorded:** request headers (the key header of key
   states), request form data, query values (the path alone; a `key=`/`token=`/`apikey=`/`api_key=` value in a path is blanked).
+  **A refusal is saved too (OPEN-1127).** When the scraper's own request *raises* an HTTP error (a 403, 429 or 5xx), the answer is
+  saved as `error_<nnn>_<METHOD>_<path>.http` in the same folder: the status line, only the headers `Content-Type`, `Content-Length`,
+  `Server`, `Retry-After`, `Location` (cut to scheme, host and path: no userinfo, query or fragment) and `Date`, a blank line, and the first 64 KB of the body. Its
+  own cap is 5 (apart from N); more are counted, not saved. The scraper sees the same exception as before. A timeout or connection
+  error has no answer and saves nothing. `Set-Cookie`, `Cookie`, `Authorization` and anything named key or token are never saved.
+  The body is saved as the site sent it, unredacted (a server can echo what it was sent): read it before sharing. **Needs an image built after OPEN-1127.**
   `report.md` has one `responses:` line per saved response plus a count line; `result.json` has `record_responses` and `responses`.
   The body is what the site sent: check a saved page for a session token before sharing it. Only the dry scrape's requests are
   recorded (not `--save-pages` / `--save-documents` fetches). **Needs an image built after this change** (older image: exit 2).
