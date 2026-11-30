@@ -6,6 +6,8 @@
 #   BUILD_ONLY=1 bash deploy-california-trial.sh # build + check on the test VM; push and register nothing
 #
 # It does not touch the shared image, the `ddp-scrapers` or `ddp-scrapers-db` task definitions, or deploy-scrapers-image.sh.
+# (OPEN-1131: since then every shared release also builds and registers the California release image, `ddp-scrapers-ca`; this
+# script stays the way to make a one-off trial image. Both use the same build-time checks, check-california-image.sh.)
 # It builds on the live ddp-scrapers image (whatever the family's latest revision runs), adds MariaDB (Dockerfile.california),
 # pushes under its own tag `ca-trial-N` (ECR tags are immutable; the `vN` tags of the shared image are never reused) and
 # registers a NEW family `ddp-scrapers-ca-trial`. Nothing is launched: the run is a separate step (RUNBOOK.md, "California on
@@ -66,20 +68,8 @@ python3 "$WORK/california_trial_taskdef.py" /tmp/ca-trial-current.json /tmp/ca-t
 say "3. Build (on the live image; no --no-cache needed, the base already carries the forks)"
 DOCKER_BUILDKIT=1 docker build --platform linux/arm64 --build-arg BASE_IMAGE="$BASE" -t "$IMG" -f Dockerfile.california . 2>&1 | tee "/tmp/ca-trial-$TAG.log" | tail -8
 
-say "4. Verify inside the image BEFORE pushing (no network, no download)"
-docker run --rm --entrypoint python3 "$IMG" -c "import MySQLdb, sqlalchemy; print('MySQLdb', MySQLdb.version_info, 'SQLAlchemy', sqlalchemy.__version__)"
-docker run --rm --entrypoint mariadbd "$IMG" --version
-docker run --rm --entrypoint bash "$IMG" -c "which wget unzip && test -x /app/docker-entrypoint-california.sh && echo entrypoint OK"
-docker run --rm -e PYTHONPATH=/opt/openstates-scrapers:/opt/openstates-scrapers/scrapers --entrypoint python3 "$IMG" -c \
-  "import scrapers.ca.download, scrapers.ca.bills; print('California loader and scraper import OK')"
-echo "-- the packaged MariaDB starts as the unprivileged scraper user, with its grant tables ON, MySQLdb reaches it over TCP and a GRANT (the Legislature's loader runs one) succeeds (no network, no download)"
-docker run --rm --network none --entrypoint bash "$IMG" -c 'set -e; test "$(id -un)" = scraper; D=/tmp/dbcheck; mkdir -p "$D"
-  mariadb-install-db --datadir="$D" --auth-root-authentication-method=normal --skip-test-db >/dev/null 2>&1
-  mariadbd --datadir="$D" --socket="$D/s.sock" --pid-file="$D/m.pid" --bind-address=127.0.0.1 --local-infile=1 >/tmp/dbcheck.log 2>&1 &
-  for _ in $(seq 1 30); do mariadb-admin --host=127.0.0.1 --user=root ping --silent >/dev/null 2>&1 && break; sleep 1; done
-  python3 -c "import MySQLdb; c = MySQLdb.connect(host=\"127.0.0.1\", user=\"root\", passwd=\"\", local_infile=1); c.cursor().execute(\"SELECT 1\"); c.cursor().execute(\"GRANT ALL ON capublic.* TO capublic@'%' IDENTIFIED BY 'capublic'\"); print(\"MariaDB as \" + __import__(\"getpass\").getuser() + \" and MySQLdb over TCP: OK\")"'
-echo "-- the base image's own entrypoint is still there for the scrape step"
-docker run --rm --entrypoint bash "$IMG" -c "test -x /app/docker-entrypoint.sh && echo base entrypoint OK"
+say "4. Verify inside the image BEFORE pushing (no network, no download): check-california-image.sh, shared with the release script (OPEN-1131)"
+bash "$WORK/check-california-image.sh" "$IMG"
 [ "${BUILD_ONLY:-}" = "1" ] && { echo "BUILD_ONLY: built and checked $IMG; nothing pushed or registered."; exit 0; }
 
 say "5. Push $IMG"

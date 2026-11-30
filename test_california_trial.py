@@ -199,7 +199,7 @@ def test_the_database_keeps_its_grant_tables_because_the_loaders_sql_runs_a_gran
     _, calls = _run(sandbox, "ca")
     assert "--skip-grant-tables" not in next(c for c in calls if c.startswith("mariadbd"))
     assert "--skip-grant-tables" not in _text("docker-entrypoint-california.sh").split("set -euo pipefail", 1)[1]
-    assert "GRANT ALL ON capublic" in _text("deploy-california-trial.sh")   # the build-time check now runs that statement
+    assert "GRANT ALL ON capublic" in _text("check-california-image.sh")   # the build-time check (shared, OPEN-1131) runs that statement
 
 
 def test_the_downloads_check_uses_wget_and_reports_its_status(sandbox):
@@ -238,7 +238,7 @@ def test_a_database_that_never_answers_fails_at_db_start(sandbox):
 
 # ---- the human-run script ---------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", ["deploy-california-trial.sh", "docker-entrypoint-california.sh"])
+@pytest.mark.parametrize("name", ["deploy-california-trial.sh", "docker-entrypoint-california.sh", "check-california-image.sh"])
 def test_shell_files_parse(name):
     assert subprocess.run(["bash", "-n", os.path.join(HERE, name)]).returncode == 0
 
@@ -257,10 +257,16 @@ def test_deploy_script_checks_the_task_definition_and_the_database_before_anythi
     code = "\n".join(l for l in _text("deploy-california-trial.sh").splitlines() if not l.lstrip().startswith("#"))
     build, push, register = code.index("docker build --platform"), code.index("docker push"), code.index("register-task-definition")
     helper = code.index("california_trial_taskdef.py")
-    smoke = code.index("mariadb-install-db")
+    smoke = code.index("check-california-image.sh")                     # OPEN-1131: the in-image checks are one script, shared with the release
     assert helper < build < smoke < push < register                    # refuse a bad definition and a broken database BEFORE the push
-    assert 'test "$(id -un)" = scraper' in code[smoke - 300:smoke]        # and it fails unless the database really runs as the scraper user
+
+
+def test_the_shared_image_check_runs_the_database_as_the_scraper_user_with_no_network():
+    code = "\n".join(l for l in _text("check-california-image.sh").splitlines() if not l.lstrip().startswith("#"))
+    smoke = code.index("mariadb-install-db")
+    assert 'test "$(id -un)" = scraper' in code[smoke - 300:smoke]        # it fails unless the database really runs as the scraper user
     assert "--network none" in code[smoke - 200:smoke]                  # the check needs no network and downloads nothing
+    assert "set -euo pipefail" in code and 'IMG="$1"' in code            # it stops at the first failed check, and names the image it is given
 
 
 def _build_only_guard():
@@ -271,7 +277,7 @@ def _build_only_guard():
 
 def test_build_only_stops_the_script_after_the_checks_and_before_the_push_and_the_register():
     code = "\n".join(l for l in _text("deploy-california-trial.sh").splitlines() if not l.lstrip().startswith("#"))
-    guard, smoke = code.index(_build_only_guard()), code.index("mariadb-install-db")
+    guard, smoke = code.index(_build_only_guard()), code.index("check-california-image.sh")
     push, register = code.index("docker push"), code.index("register-task-definition")
     assert smoke < guard < push < register                              # after the in-image checks, before anything leaves the machine
     assert "exit 0" in _build_only_guard()                              # and it really leaves the script
@@ -288,7 +294,7 @@ def _run_deploy_script(tmp_path, **env):
     taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "containerDefinitions": [{"name": "scraper", "image": "stub/base:1", "environment": []}]})
     stubs = {
         "docker": "exit 0",
-        "git": f'[ "$1" = clone ] || exit 0; for last; do :; done; mkdir -p "$last"; cp {HERE}/Dockerfile.california {HERE}/california_trial_taskdef.py "$last"/',
+        "git": f'[ "$1" = clone ] || exit 0; for last; do :; done; mkdir -p "$last"; cp {HERE}/Dockerfile.california {HERE}/california_trial_taskdef.py {HERE}/check-california-image.sh "$last"/',
         "aws": f"case \"$*\" in *describe-task-definition*) echo '{taskdef}';; esac",
     }
     for name, body in stubs.items():

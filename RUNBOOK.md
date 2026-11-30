@@ -954,6 +954,14 @@ about 1.1 GB (all current-session data except the code tables, refreshed once a 
 session and weekly out of session, so a daily California run would download about 1.1 GB. Upstream Open States runs California in
 4 GB and 0.5 vCPU on its own infrastructure; that is a hint, not our measurement.
 
+**Since OPEN-1131 California is part of every release.** `deploy-scrapers-image.sh` (the one release command, "Deploying a Fargate image
+change") also builds `Dockerfile.california` on the shared image it just built, runs `check-california-image.sh` on it, pushes it as
+`ddp-scrapers:ca-<tag>` and registers the family `ddp-scrapers-ca` (a copy of the new `ddp-scrapers` revision with the California
+size, 2 vCPU / 8 GiB / 50 GiB temporary disk; never the database login). If California's checks fail, nothing from that run is pushed
+or registered. The family is registered with the others but launched by nobody until ddp-sync is told to use it for California
+(SYNC-217). `deploy-california-trial.sh` below remains the way to make a one-off trial image (family `ddp-scrapers-ca-trial`); it shares the
+same checks. Rollback lines for all three families are printed at the end of the release. The release is gated, not transactional: every check (the shared image's and California's) completes before the first push, and the registrations come last, California's first; after a failed push nothing is registered, and after a failed registration the printed rollback lines undo the earlier ones. Re-running is safe: the next run takes the next free tag.
+
 **Not yet done (needs Ramon's go on OPEN-1017):** every step below that pushes, registers or launches. `BUILD_ONLY=1` builds and
 checks the image on the test Docker VM and pushes and registers nothing.
 
