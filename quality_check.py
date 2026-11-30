@@ -734,9 +734,11 @@ def _normalize_bill_identifier(identifier):
     both sides compare on the same format. Anything that doesn't match a simple
     PREFIX-space-digits shape is returned unchanged rather than risk mangling an
     identifier format we don't recognize."""
-    match = re.match(r"^([A-Z]+)\s*0*(\d+)$", identifier)
+    # A trailing letter suffix (NE "LB1001A", "LR317CA": appropriation bills and constitutional
+    # amendments, which govbot writes with no space) is kept, OPEN-1126.
+    match = re.match(r"^([A-Z]+)\s*0*(\d+)([A-Z]*)$", identifier)
     if match:
-        return f"{match.group(1)} {match.group(2)}"
+        return f"{match.group(1)} {match.group(2)}{match.group(3)}"
     return identifier
 
 
