@@ -2355,6 +2355,19 @@ characters = 6423, 60 x 120 = 7623, 60 x 140 = 8823). `probe-on-fargate` measure
 launch when it is over `MAX_OVERRIDES_CHARS` (minus 200 spare); the answer is to drop `#` lines or split the list in two runs.
 **Do not** write a second page fetcher, a second pacing loop or a bucket upload for the list. Needs a new scrapers image.
 
+**Recording the scraper's own responses (OPEN-1107).** `verify-jurisdiction <st> --fargate --record-responses N` (default 0, which
+changes nothing; 1 to 40, refused in argument parsing otherwise; `probe-on-fargate <st> --record-responses N` passes it through as
+one small integer, 22 characters of the 8192-character ECS overrides limit) calls `record_scraper_responses(scraper, N, dir)` from
+gate D. It wraps the scraper object's `request` (scrapelib's one method every `get`/`post` goes through) for the dry scrape only
+(`stop_recording_responses()` removes it before `--save-pages`/`--save-documents` run), and saves the first N status-200 non-empty
+bodies to `_probe/<st>/responses/response_<nnn>_<METHOD>_<path>.body` (over 5 MB: skipped and counted, among the responses that would have been saved, so none after the cap is reached). Why a wrapper: core's
+`FileCache` (`CACHE_DIR`) stores GET responses only, so a POST-driven site (Rhode Island) is not in the cache and no URL list
+(`--save-pages`, `--save-bill-pages`) can address its bills. The wrapper makes no request, returns the scraper's own response
+object and never raises into the scraper (a failed save is counted). Recorded: method, host, path, status, bytes; **never** request
+headers, form data or query values. Report lines `responses:`; `result.json` has `record_responses` and `responses`; not in
+`sample_manifest()`. **Do not** add a second request wrapper, copy these bodies out of the file cache, or record headers/form data.
+Needs a new scrapers image.
+
 **A raised gate or dry scrape leaves its traceback (OPEN-1044).** When gate D's dry scrape raises, or any gate crashes
 (`guarded()`), `log_traceback(label, exc)` in `verify-jurisdiction` prints the full traceback to stderr (the Fargate task
 log) under `TRACEBACK (<label>):` and returns a block that goes into that gate's report.md details as a labelled, fenced
