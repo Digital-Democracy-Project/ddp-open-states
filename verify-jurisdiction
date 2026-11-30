@@ -95,6 +95,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import traceback
 from urllib.parse import urlparse
 
 from validate_jurisdictions import load_and_validate, scraper_module_for
@@ -414,6 +415,25 @@ class GateResult:
 # ── Gate implementations (need the real toolchain / DB) ─────────────────────
 
 
+# OPEN-1044: a gate or the dry scrape that raises used to leave only its one-line summary, so no log held
+# the file and line it failed at. The full traceback goes to the task log (stderr) and a capped, labelled
+# block goes into report.md; the gate's summary line is unchanged. A traceback holds file paths, source
+# lines and the exception text only; nothing reads os.environ here.
+TRACEBACK_REPORT_LINES = 40
+
+
+def log_traceback(label, exc):
+    """Print `exc`'s full traceback to stderr under `label` (the task log) and return the report block:
+    a multi-line string headed by what it is, the LAST TRACEBACK_REPORT_LINES lines (the raise site is at
+    the end)."""
+    lines = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)).rstrip("\n").split("\n")
+    print(f"TRACEBACK ({label}):\n" + "\n".join(lines), file=sys.stderr, flush=True)
+    shown = lines[-TRACEBACK_REPORT_LINES:]
+    head = f"traceback ({label}), last {len(shown)} of {len(lines)} lines:" if len(lines) > len(shown) \
+        else f"traceback ({label}):"
+    return head + "\n" + "\n".join(shown)
+
+
 def guarded(gate, blocking, fn, *args, **kwargs):
     """Run one gate; if it raises, report that gate as failed with the error instead of letting
     the exception end the whole probe with no report (OPEN-470: Vermont's generator in gate A,
@@ -422,7 +442,8 @@ def guarded(gate, blocking, fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
     except Exception as exc:  # noqa: BLE001 -- any gate crash must still produce a report
-        return GateResult(gate, blocking, "fail", f"gate {gate} crashed: {type(exc).__name__}: {exc}")
+        return GateResult(gate, blocking, "fail", f"gate {gate} crashed: {type(exc).__name__}: {exc}",
+                          details=[log_traceback(f"gate {gate}", exc)])
 
 
 def run_gate_a(juris, module_name):
@@ -840,11 +861,13 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     kwargs = {"session": session} if session else {}
     start = time.monotonic()
     error_text = ""
+    error_traceback = None
     report = None
     try:
         report = scraper.do_scrape(**kwargs)
     except Exception as exc:
         error_text = f"{type(exc).__name__}: {exc}"
+        error_traceback = log_traceback("gate D dry scrape", exc)
     elapsed = time.monotonic() - start
     logging.getLogger().removeHandler(handler)
 
@@ -883,6 +906,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         if page_summary is not None:
             page_summary.update(pages)
         details.extend(page_report_lines(pages, headers))
+
+    if error_traceback:
+        details.append(error_traceback)
 
     if error_text:
         status = "fail"
@@ -1381,7 +1407,13 @@ def render_report(st, name, classification, gate_results, wall_clock_s, run_at, 
         lines.append("")
         lines.append(f"**{g.symbol()}** ({'blocking' if g.blocking else 'advisory'}) — {g.summary}")
         for d in g.details:
-            lines.append(f"- {d}")
+            if d.startswith("traceback (") and "\n" in d:  # OPEN-1044: label, then the traceback as a fenced block
+                label, _, block = d.partition("\n")
+                longest = max((len(r) for r in re.findall(r"`+", block)), default=0)
+                fence = "`" * max(3, longest + 1)  # longer than any backtick run inside, so the text cannot end the block
+                lines += [f"- {label}", "", fence, *block.split("\n"), fence, ""]
+            else:
+                lines.append(f"- {d}")
         lines.append("")
 
     blocking_failures = [g.gate for g in gate_results if g.blocking and g.status == "fail"]

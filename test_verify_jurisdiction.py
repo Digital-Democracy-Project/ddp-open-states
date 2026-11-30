@@ -2146,3 +2146,75 @@ def test_save_pages_reads_the_clock_once_per_gap_and_never_sleeps_a_negative_tim
     vj.save_pages(src.get, _CO_PAGES, {"leg.colorado.gov"}, str(tmp_path / "p"), headers=_SCRAPER_HEADERS,
                   clock=lambda: next(ticks, 2000.0), sleep=slept.append)
     assert slept == [0.5] and len(src.gets) == 3
+
+
+# ── OPEN-1044: a raising gate or dry scrape leaves its full traceback in the task log and report.md ──
+
+
+def _raising_scraper(depth=0):
+    class Bills:
+        def __init__(self, juris, datadir, strict_validation=False):
+            self.datadir = datadir
+
+        def scrape(self, **kw):
+            return iter(())
+
+        def do_scrape(self, **kw):
+            def parse_bill_row():
+                return {}["bill"]  # the raise site the traceback must name
+            parse_bill_row()
+
+    return Bills
+
+
+def _render(results):
+    return vj.render_report("zz", "Zed", "red", results, 1.0, datetime.datetime(2026, 12, 1))
+
+
+def test_dry_scrape_raise_puts_the_traceback_in_the_log_and_report_and_keeps_the_gate_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    monkeypatch.setenv("OPEN1044_SECRET_SENTINEL", "hunter2-env-value")
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(_raising_scraper()), "zz", None, 5, str(tmp_path / "d"))
+    assert result.status == "fail"
+    assert result.summary == "dry scrape raised: KeyError: 'bill'"  # today's gate line, unchanged
+    err = capsys.readouterr().err
+    assert "TRACEBACK (gate D dry scrape)" in err and "in parse_bill_row" in err and 'return {}["bill"]' in err
+    report = _render([result])
+    assert "- traceback (gate D dry scrape):\n\n```\nTraceback (most recent call last):" in report  # labelled, fenced
+    assert "in parse_bill_row" in report
+    assert "| D | yes | " in report and "dry scrape raised: KeyError: 'bill'" in report
+    assert "hunter2-env-value" not in err + report and "OPEN1044_SECRET_SENTINEL" not in err + report
+
+
+def test_a_crashing_gate_logs_its_traceback_and_keeps_its_gate_line(capsys):
+    def gate_a():
+        raise ValueError("boom")
+
+    result = vj.guarded("A", True, gate_a)
+    assert result.summary == "gate A crashed: ValueError: boom"
+    assert "TRACEBACK (gate A)" in capsys.readouterr().err
+    assert "in gate_a" in _render([result])
+
+
+def test_the_report_block_is_capped_to_the_last_lines_but_the_log_is_whole(capsys):
+    try:
+        raise RuntimeError("\n".join(f"detail {n}" for n in range(100)) + "\nbottom")
+    except RuntimeError as exc:
+        block = vj.log_traceback("gate Z", exc)
+    err = capsys.readouterr().err
+    body = block.split("\n")
+    assert len(body) == vj.TRACEBACK_REPORT_LINES + 1 and "last 40 of" in body[0]
+    assert body[-1] == "bottom"  # the end is kept, the start is cut
+    assert "detail 0" not in block and "detail 0" in err  # the log holds everything
+
+
+def test_a_traceback_that_contains_a_code_fence_stays_inside_one_block():
+    try:
+        raise ValueError("bad ```html``` page ````")
+    except ValueError as exc:
+        block = vj.log_traceback("gate Z", exc)
+    gate = vj.GateResult("Z", True, "fail", "gate Z crashed", details=[block])
+    lines = _render([gate]).split("\n")
+    fences = [i for i, r in enumerate(lines) if set(r) == {"`"} and len(r) >= 3]
+    assert [len(lines[i]) for i in fences] == [5, 5]  # one opening and one closing fence, longer than the 4-run inside
+    assert any("bad ```html``` page ````" in r for r in lines[fences[0]:fences[1]])
