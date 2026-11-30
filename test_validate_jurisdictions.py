@@ -371,7 +371,7 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["wa"]["quality"]["diff_cleaner"] == "clean_wa_text"
     assert data["va"]["quality"]["diff_cleaner"] == "clean_virginia_text"
     assert data["mi"]["quality"]["diff_cleaner"] == "clean_michigan_text"
-    assert data["az"]["quality"]["diff_cleaner"] == "reflow_paragraphs"
+    assert data["az"]["quality"]["diff_cleaner"] == "clean_az_text"  # OPEN-1094
     assert data["al"]["quality"]["diff_cleaner"] == "clean_al_text"  # was "none"; the code already cleaned AL
     assert data["nc"]["quality"]["diff_cleaner"] == "clean_nc_text"  # was "none"; the code already cleaned NC
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA
@@ -820,33 +820,23 @@ def test_quality_accepted_unmatched_voters_is_optional_and_a_list_of_names():
 
 
 # ---------------------------------------------------------------------------------------------------
-# OPEN-929: enrollment.legbot_send_abstract, the per-state yes/no for sending the stored legislature summary to
-# LegBot. Optional bool, absent = false (fail closed); Oregon is the only true.
+# OPEN-1053: enrollment.legbot_send_abstract (OPEN-929) is gone; the validator rejects it and says why.
 # ---------------------------------------------------------------------------------------------------
 
 
-def test_legbot_send_abstract_is_optional():
-    entry = _valid_entry()
-    entry["enrollment"].pop("legbot_send_abstract", None)
-    assert validate({"ts": entry}) == []
-
-
-def test_legbot_send_abstract_must_be_a_boolean():
-    for bad in ("yes", 1, None):
+def test_legbot_send_abstract_is_rejected_and_the_error_says_why():
+    for value in (True, False):
         entry = _valid_entry()
-        entry["enrollment"]["legbot_send_abstract"] = bad
-        assert any("ts.enrollment.legbot_send_abstract: expected bool" in e for e in validate({"ts": entry})), bad
-    entry = _valid_entry()
-    entry["enrollment"]["legbot_send_abstract"] = True
-    assert validate({"ts": entry}) == []
+        entry["enrollment"]["legbot_send_abstract"] = value
+        errors = validate({"ts": entry})
+        assert len(errors) == 1 and errors[0].startswith("ts.enrollment.legbot_send_abstract: unknown field")
+        assert "removed by OPEN-1053" in errors[0]
 
 
-def test_the_real_manifest_sends_the_summary_for_oregon_only():
+def test_the_real_manifest_has_no_legbot_send_abstract():
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
-    # every state block carries the key explicitly, as a real boolean (not a missing key read as false)
-    assert all(isinstance(e["enrollment"].get("legbot_send_abstract"), bool) for e in data.values())
-    assert [c for c, e in data.items() if e["enrollment"]["legbot_send_abstract"]] == ["or"]
+    assert not [c for c, e in data.items() if "legbot_send_abstract" in e["enrollment"]]
 
 
 # OPEN-887: scrape.probe_urls is optional, a list of "https://host" / "http://host" with no path

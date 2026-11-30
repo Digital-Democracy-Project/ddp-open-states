@@ -520,6 +520,17 @@ it stays blank. A match that already gives one person is never re-decided, so a 
 between people who both match the name. This covers Nebraska "Meyer" (Glen and Fred) and Louisiana "Henry" (Chance and
 Dana). New imports link these votes on their own; stored blank rows still need this script or a re-import.
 
+**Voter names that differ only by a hyphen, an accent, case or an extra middle word (OPEN-998, openstates-core #208, not
+live until a new image; stored blank rows need a re-import).** After the exact lookup above finds nobody, core's
+`resolve_person()` (votes and bill sponsors) tries `_resolve_name_fallback`: (1) the printed name folded (case, accents,
+hyphens and dashes read as spaces) against the fold of a person's name, other name or family name ("Faust Goudeau" fits
+Oletha Faust-Goudeau); (2) only if (1) finds no one, a printed name of three or more words whose first word is a given
+name and last word the family name ("Beryl Brown Piccolantonio" fits Beryl Piccolantonio). Exactly one seated person is a
+match; two or more stay unmatched. It never runs for a name the exact lookup matches, so no existing match changes
+(measured on the Mac replica: 0 of about 9,000 vote names and 0 sponsor names changed). **A new spelling case still goes
+to the source first** (a people `other_names` entry): the rules do not split a glued other name ("BrownleePaige" does not
+match the printed "Brownlee Paige"). Do not add a second name matcher or a per-member literal in a scraper.
+
 Still at the repo root:
 
 - **Stale rows the scraper no longer writes** (a different family: this one deletes whole vote events, not
@@ -837,6 +848,22 @@ step matters — a newer pip breaks one of the pinned deps' build.
   cutover: `ddp-sync` launches the family name, so the next launched task uses it. Deliberately
   outside the discipline checklist's resumability/logging/Slack-alert items: it is an operator-run,
   foreground, run-once script whose output *is* the log, and a failure is seen by the person running it.
+
+- **The California trial image (OPEN-1017)** — `Dockerfile.california`, `docker-entrypoint-california.sh`,
+  `california_trial_taskdef.py` and `deploy-california-trial.sh`, with `test_california_trial.py`. California's scraper does not fetch
+  pages: it loads the Legislature's PUBINFO dump (about 1.1 GB zipped; the Legislature's own table and load scripts are
+  MySQL-only) into a `capublic` database and reads that with SQLAlchemy (`openstates-scrapers/scrapers/ca/download.py`, `bills.py`).
+  The trial image is the **live `ddp-scrapers` image plus MariaDB**, so the database exists only while the task runs (upstream
+  Open States does the same in its own California image). **The shared `Dockerfile`, the shared image and
+  `deploy-scrapers-image.sh` are not changed, and no other state gets a database server**; a test fails if the shared Dockerfile
+  mentions MariaDB. The entrypoint starts MariaDB as the unprivileged `scraper` user on 127.0.0.1, checks the downloads server answers
+  (one HEAD request), runs upstream's loader, then runs the normal entrypoint (`RUNNER_SCRIPT` and its arguments), and prints one
+  `TRIAL ...` line per measurement (step seconds, disk, peak memory, the downloads server's status). `deploy-california-trial.sh` is
+  run by a person, only after Ramon's go: it builds on the test Docker VM, pushes the tag `ca-trial-N` and registers the **new**
+  throwaway family `ddp-scrapers-ca-trial` (a copy of `ddp-scrapers` with its own size and temporary disk, and **never** the database
+  login, OPEN-639); it launches nothing. **Not built here, on purpose:** a third production task family, ddp-sync choosing a task
+  definition per state, a manifest entry for California, or a Postgres port of the loader; those wait for the trial's numbers.
+  `RUNBOOK.md` → "California on Fargate: the timed trial (OPEN-1017)".
   **It builds on the Mac's TEST Docker VM, never the main one (OPEN-860, AGENTS-250):** step 0a takes `DOCKER_HOST` from
   ddp-agents' `deployment/scripts/colima-test.sh` (the one place that knows where the VM is), stops with a clear message if
   DDP-HOT is not mounted or the VM is not running (nothing is built, pushed or cloned; it never falls back to the main VM that
@@ -917,6 +944,16 @@ had to do by hand — **don't write a new one-off diffing/corpus-scan script for
   `main()`'s bill loop, `run_coverage_check()`, and `run_tier2_only_check()` for the call shape.
   Pass a shared `blast_radius_cache={}` dict across a whole run so a repeating signature (266
   bills in OPEN-26's case) only queries once.
+
+**govbot's votes (OPEN-1093).** `_load_govbot_vote_events(bill_dir)` reads a bill folder's
+`vote_event_logs.jsonl` (one line per vote event, the event under its `vote_event` key) and falls back to the
+old `logs/*.vote_event.*.json` files only when the .jsonl is absent. Until OPEN-1093 it read only the old
+folder, which govbot no longer writes, so **every `--coverage` run before it (UT, AZ, FL, WA, NC, AL, PA, NE)
+never compared votes**: its "local has MORE votes than live" warnings meant "govbot's votes were not read".
+`run_govbot_coverage_check()` now also records a **FAIL** "vote comparison did not run (govbot)" when govbot
+shows no vote on ANY bill where our copy has votes (its result dict carries `bills_with_votes_ours` and
+`bills_with_votes_both`). Do not add a second govbot vote reader; if govbot's layout moves again, change this one.
+After this lands, re-run `--coverage` for those states to get a real vote comparison (not run by the ticket).
 
 `GOVBOT_SESSION_GROUPS` (OPEN-847) is the one table for "govbot keeps as one session folder what
 we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -> 2026+2026s1).
@@ -1274,6 +1311,7 @@ functions, layered on top of the ordering work above rather than changing it.
   * **North Dakota Enrollment changelogs (OPEN-909, core #188, merged `77e3e398`, not in any image yet; manifest `quality.diff_cleaner: clean_nd_text`):** `ddp_states/nd.py` `clean_text` changes only the text fed to the changelog comparison (stored text and the reader are untouched). It drops every running page header (H. B., S. B., H.C.R., S.C.R., H.M.R., H. R. shapes) and the certification pages after the last page of the bill, including a vetoed bill's objections and failed override vote. The certification block is cut only where a page header is followed by nothing but headers, signature rules and measured certification line shapes; otherwise the text is left as it is, because some bodies print their own signature rules (SB 2269, HB 1424). Measured on all 648 ND Enrollments: 64 removed line shapes, all boilerplate; none of the 2,042 other ND documents change; header, signature and filing lines in the changelogs 12,810 to 11. Release: a scrapers image, then `recompute-diff-order nd` (dry run first; expect about 648 Enrollment changelogs to change, no others). Not fixed: the cover block and line re-wrapping still show in the changelog. **Do not** add a second ND cleaner; change `clean_text`.
   * **Idaho (OPEN-895, core #176, merged `647bb399`, NOT in the v96 image, which was built at core `4af91c90`; it ships with the next scrapers image):** `ddp_states/id.py` wraps Idaho's PDF extractor (`extract_line_numbered_pdf`) with `read_without_struck_text`. Idaho strikes at 0.50 of the line height, so the band needed no change. Measured on all 924 archived Idaho 2026 PDFs (868 versions): 438 change (427 versions), none gains a character; strict "(c) (b)" pairs 67 versions to 0. H 561's struck "(h) Official flags of Idaho colleges..." item is gone. The strike-reader states become la, ne, wa, nc, ga, nv, nd, me (OPEN-871) and id (the core test pins the set). Release: a scrapers image, then `os-text-extract refresh-extraction id` (dry run first; expect 438 changed, 486 unchanged, 0 errors), then `recompute-diff-order id` (dry run first).
   * **Wyoming (OPEN-927, core #185, merged `e3371ea7`, not in any image yet):** `ddp_states/wy.py` wraps Wyoming's existing PDF extractor (`extract_sometimes_numbered_pdf`) with `read_without_struck_text`. Wyoming strikes at 0.50 of the line height (underlines at 0.95), so the band needed no change. Measured on all 1,295 archived Wyoming 2026 PDFs: 230 change (Introduced 149, Enrolled 47, Amendment 33, one chaptered law), none gains a character. HB 144's struck "three (3)" beside the new "ten (10)" mills is gone. The strike-reader states become la, ne, wa, nc, ga, nv, nd, me, id and wy (the core test pins the set). Release: a scrapers image, then `os-text-extract refresh-extraction wy` (dry run first; expect 230 changed, 1,065 unchanged, 0 errors), then `recompute-diff-order wy` (dry run first).
+  * **Colorado (OPEN-1043, openstates-core PR #212, NOT merged; held for the next scrapers image):** PR #212 adds Colorado to the strike-reader states (la, ne, wa, nc, ga, nv, nd, id, wy, me, sd and co) by wrapping its PDF extractor with `read_without_struck_text`. It takes effect only after PR #212 merges and a scrapers image is built from it. Real-PDF measurement on 20 or more Colorado documents is still pending, so Colorado is not yet fully verified.
   * **Do not** add a second strike reader or a text-level "struck words" cleaner for these states: add a state by wrapping its extractor with `read_without_struck_text`.
   * **Oklahoma (OPEN-914, core #187, merged `6c520c59`, not in any image yet):** `ddp_states/ok.py` gives Oklahoma its own PDF reader, `extract_ok_pdf`, wired in `readers()`. It keeps upstream's numbered-or-plain switch (same formula), then keeps every unnumbered line between the first and the last margin-numbered line of a page, because Oklahoma's numbered pages carry unnumbered body lines that the margin-numbered reader dropped. It still drops bare margin numbers and running page headers and footers (a footer line is dropped only where it sits at the top or bottom of a page and repeats on three or more pages, or ends "Page N"). The rule is about a class of lines: no member or bill names. Measured on the 251 papers of the OPEN-911 sweep: papers losing 5% or more of their body lines 97 to 0; across all 17,574 Oklahoma PDFs of the active sessions 12,863 change, none loses an old line (the old text is an ordered subsequence of the new), text about 2.3% longer; the only reader-table entry that differs from clean main is `ok application/pdf`. Release: a scrapers image, then `os-text-extract refresh-extraction ok` (dry run first; expect about 12,863 changed, 0 shorter, 0 errors), then `recompute-diff-order ok` (dry run first). **Do not** add a second Oklahoma reader or a text-level cleaner for these lines; change `extract_ok_pdf`. Tests: `openstates/fulltext/tests/test_ok.py` (real SB 439 and HB 3588 pages).
   * **US Congress (OPEN-917, core #189, merged `3ebaf5e0`, not in any image yet):** `ddp_states/us.py` gives the US PDF entry its own reader, `extract_us_pdf` (it replaces upstream's `extract_sometimes_numbered_pdf` for `us`; the numbered-or-plain switch is unchanged). In numbered papers it keeps section headings ("Sec. 2. Definitions."), contents entries, "TITLE I" lines and the Whereas paragraphs of resolutions: the body starts after the title block that follows "A BILL", "RESOLUTION", "JOINT RESOLUTION" or "AN ACT" (stopping at a "Whereas"; with no heading it starts at the first numbered line). It still drops bare page numbers and the government printer's page furniture (the VerDate line, the "user on DSK" mark and the "•HR 9667 IH" page foot); the cover and the signature block after the last numbered line stay out as before. A class of lines: no member or bill names. Measured on the archive copy (46,634 US PDFs): the old reader's lines are an in-order subset of the new text in 10,202 of 10,202 papers checked (all 7,202 resolutions plus 3,000 random others); 3,687 of 7,202 resolutions change, **their stored text grows about 2.6x (6.39M to 16.85M characters), so LegBot reads more per resolution**; 0 Whereas lines missing; the only reader-table entry that differs from clean main is `us application/pdf`. Release: a scrapers image at a core that includes #189, then `os-text-extract refresh-extraction us` (dry run first; about 3,687 resolutions plus a fraction of bills; Ramon decides by size), then `recompute-diff-order us` (dry run first). **Do not** add a second US PDF reader; change `extract_us_pdf`. Tests: `openstates/fulltext/tests/test_us_pdf.py` (real S.Res. 54 and S. 241 pages).
@@ -2113,15 +2151,11 @@ scope line was deliberate, not an oversight.
   with ddp-sync's old lists while ddp-sync main still has them and skips each once deleted. **Release order: this file
   first (on both hosts' checkouts), then ddp-sync**: a ddp-sync whose manifest lacks the fields treats every state as not
   enrolled (MI loses its ScrapeBot fallback, MA its retry and 24 h wait) and its daily drift check alerts "unverifiable".
-- **`enrollment.legbot_send_abstract` (OPEN-929, Ramon 2026-11-27 via PM).** The per-state yes/no for sending the stored
-  legislature summary of a bill to LegBot. An optional bool: **absent means false** (fail closed), `new-jurisdiction` writes it
-  false, `advance-jurisdiction` never touches it (a human decision, like `legbot_replica`). `or` is the only true. **Who reads
-  it:** ddp-sync, through its shared manifest reader (`jurisdiction_enrollment.manifest_value`, looked up by the artifact's
-  jurisdiction; ddp-sync holds no state name for it, SYNC-200 is its reader change); api-v3's `GET /ddp/enrollment` serves the
-  whole `enrollment` block as it is, so it carries the key with no change. **A state joins only after a sample of its
-  summaries is read and Ramon says yes**, by a manifest PR. Do not add a code list of states for this anywhere. The drift
-  check has no ddp-sync list to compare it with (the matrix shows it); proving ddp-sync's reader sees the same value needs
-  SYNC-200's reader to expose the key. Release: manifest rollout on both hosts (read by mtime, no restart).
+- **No `enrollment.legbot_send_abstract` (OPEN-929, removed by OPEN-1053).** It was a per-state yes/no for sending a bill's
+  stored legislature summary to LegBot (Oregon was the only true). Ramon dropped the summary-to-LegBot route on 2026-11-30 and
+  ddp-sync's sender is removed (SYNC-215), so nothing reads it: the validator rejects it as a removed field
+  (`REMOVED_FIELDS`), `new-jurisdiction` does not write it and the drift `--matrix` has no column for it. Do not add a
+  per-state flag that makes ddp-sync branch by state. The scrapers' abstract cleanup (OPEN-928) is separate and stays.
 - **No `actions` block (OPEN-544; was `actions.newest_first`, BROKER-368); no `voatz` block (BROKER-482, BROKER-494).**
   `actions.newest_first` said a state's stored bill actions were newest first. Every state now stores them oldest
   first, fixed in its scraper (la and ne OPEN-534/535, nc OPEN-543, us OPEN-542), so the label was false everywhere
@@ -2281,6 +2315,55 @@ finishes that run on the Mac: gates A, B and D are read from `result.json` (refu
 matches the hashes in it), the others run against the downloaded sample (`run_gate_i_from_dir()` and the live gate share `compare_vote_keys()`). The cap lives in the probe
 (`--sample-bills`): **do not add a `limit` parameter to `cloud_collector.py` for probes**, and do not write a second
 uploader or a second vote-key verdict. See RUNBOOK.md "Running the onboarding probe on Fargate".
+
+**Saving real documents in the sample (OPEN-1011).** `verify-jurisdiction <st> --fargate --save-documents N` (default 0,
+which changes nothing: same command, report and `result.json`) calls `save_bill_documents()` from gate D, with the dry
+scrape's own scraper object (`scraper.get`: its client, pacing and user agent, `retry_attempts` set to 0), to keep up to
+N HTML, DOCX and PDF documents from the sampled bills' version links in `_probe/<st>/docs/` (`doc_<bill>__v<n>__<kind>.<ext>`,
+so they travel in `sample.tar.gz`). At most N x 3 GETs; the first refusal, challenge, timeout or empty 200 ends the run
+(`document_problem()`); over 5 MB is skipped and counted. `probe-on-fargate` passes the flag through (`task_command()`).
+`sample_manifest()` deliberately does not list the documents (so `--from-dir` accepts them) and gate C reads links only.
+**Do not** write a second document fetcher for probes, retry a refused document, or add a body-reading step to gate C.
+Reaching Fargate needs a new scrapers image (`verify-jurisdiction` is in the Dockerfile `COPY` line already).
+
+**Saving specific pages in the sample (OPEN-1021).** `verify-jurisdiction <st> --fargate --save-pages URL [URL ...]` (default
+none, which changes nothing; at most 8, a ninth is refused in argument parsing before anything runs) calls `save_pages()`
+from gate D with the same scraper object as the dry scrape (`scraper.get`, `retry_attempts` 0) and the `HEADERS` dict the
+state's own scraper module defines (`scraper_page_headers()`: Colorado's `scrapers/co/bills.py` passes it per call, so the
+session alone does not carry it; the probe writes no header of its own). Each URL is asked for once, at least 10 s apart
+(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`; another host,
+another scheme or a repeat is refused before any request, with a report line; redirects are never followed, so a 3xx
+answer is a stop); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
+which the OPEN-1011 document saver now also uses: **do not copy that fetch loop, those stop rules or the file-name logic**.
+Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and counted), one report line and one
+`result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
+(one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
+
+**Saving a list of bills' status pages (OPEN-1096).** `verify-jurisdiction <st> --fargate --save-bill-pages FILE` (default none,
+which changes nothing) is the OPEN-1021 page saver for up to 60 URLs: FILE is UTF-8, one absolute URL per line, blank and `#`
+lines ignored (`bill_page_urls()`; a 61st URL is refused in argument parsing before anything runs). It is **the same
+`save_pages()` call** from gate D (same scraper client, `HEADERS`, same-host rule, redirect rule, stop rules, `checked_get()`),
+with three parameters set: `min_gap` 2 s (`BILL_PAGE_GAP_SECONDS`; `--save-pages` keeps 10 s), `forbid_key=True` (a URL whose
+query contains `key=` is refused before any request, and its URL is not echoed) and the folder `_probe/<st>/bill-pages/`
+(`BILL_PAGES_DIRNAME`; report lines are labelled `bill-pages:`; `result.json` has `save_bill_pages` and `bill_pages`). One state
+per run; not with `--save-pages`. **How the list reaches the task (decided, measured):** `probe-on-fargate <st>
+--save-bill-pages FILE` reads the file on the Mac and sends its text as ONE command argument (`--save-bill-pages-text TEXT`,
+the same parser as the file), because the Fargate task has no file of ours and the scraper login cannot write the memory
+bucket. ECS RunTask allows 8192 characters for the whole `overrides` (command + environment); the task's own overrides are 318
+characters without a list, so 60 URLs fit when they average about 125 characters or less (measured by `json.dumps`: 60 x 100
+characters = 6423, 60 x 120 = 7623, 60 x 140 = 8823). `probe-on-fargate` measures the real structure and refuses before any
+launch when it is over `MAX_OVERRIDES_CHARS` (minus 200 spare); the answer is to drop `#` lines or split the list in two runs.
+**Do not** write a second page fetcher, a second pacing loop or a bucket upload for the list. Needs a new scrapers image.
+
+**A raised gate or dry scrape leaves its traceback (OPEN-1044).** When gate D's dry scrape raises, or any gate crashes
+(`guarded()`), `log_traceback(label, exc)` in `verify-jurisdiction` prints the full traceback to stderr (the Fargate task
+log) under `TRACEBACK (<label>):` and returns a block that goes into that gate's report.md details as a labelled, fenced
+block capped to the LAST `TRACEBACK_REPORT_LINES` (40) lines (the raise site is at the end). The gate's own one-line
+summary (`dry scrape raised: ...`, `gate X crashed: ...`) is unchanged. Nothing reads `os.environ`; a traceback holds
+paths, source lines and the exception text only. `render_report()` fences a detail that starts `traceback (`, so reuse that for another
+long block: **do not add a second traceback printer or a per-gate try/except that prints the error some other way.** Only
+a gate that raises is covered: a gate that catches its own error (gate A's `get_session_list() raised`, gate B's import
+failure) still shows only its line. Runs from the image, so it takes effect in the next scrapers image.
 
 **The sample limit counts bills (OPEN-459).** `--sample-bills N` stops the dry scrape after N *bills*, each with its
 vote events; `--max-objects M` (default 300) is a separate cap on everything the scraper returns. The cap bounds what
