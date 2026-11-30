@@ -279,13 +279,15 @@ def _run_deploy_script(tmp_path, **env):
 def test_build_only_runs_the_checks_but_never_pushes_or_registers(tmp_path):
     p, calls = _run_deploy_script(tmp_path, BUILD_ONLY="1")
     assert p.returncode == 0, p.stderr
-    assert any(c.startswith("docker build") for c in calls) and any("mariadbd" in c for c in calls)     # built and checked
+    build = next(i for i, c in enumerate(calls) if c.startswith("docker build"))
+    check = next(i for i, c in enumerate(calls) if c.startswith("docker run") and "--entrypoint mariadbd" in c)     # the in-image check
+    assert build < check                                                                                           # built, then checked
     assert not any(c.startswith("docker push") for c in calls)
     assert not any("register-task-definition" in c for c in calls)
     assert "nothing pushed or registered" in p.stdout
 
 
-@pytest.mark.parametrize("env", [{}, {"BUILD_ONLY": ""}, {"BUILD_ONLY": "0"}])
+@pytest.mark.parametrize("env", [{}, {"BUILD_ONLY": ""}, {"BUILD_ONLY": "0"}, {"BUILD_ONLY": "true"}])
 def test_without_build_only_the_script_pushes_then_registers(tmp_path, env):
     p, calls = _run_deploy_script(tmp_path, **env)
     assert p.returncode == 0, p.stderr
