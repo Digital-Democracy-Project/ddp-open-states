@@ -647,13 +647,14 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
     names = {c: (e["chambers"]["upper"], e["chambers"]["lower"]) for c, e in data.items()}
-    assert [c for c, e in data.items() if e["chambers"]["unicameral"]] == ["ne"]
+    assert [c for c, e in data.items() if e["chambers"]["unicameral"]] == ["ne", "dc"]
     assert names["ne"] == ("Legislature", None)
+    assert names["dc"] == ("Council of the District of Columbia", None)   # OPEN-1176: the Council of the District of Columbia is one house
     assert names["va"] == ("Senate", "House of Delegates")
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
     assert names["nv"] == ("Senate", "Assembly")
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "dc"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
@@ -792,6 +793,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: e["scraper_module"] for c, e in data.items() if e["scraper_module"] != c} == {"us": "usa"}
     for code, entry in data.items():
         expected = ("ocd-jurisdiction/country:us/government" if code == "us"
+                    else "ocd-jurisdiction/country:us/district:dc/government" if code == "dc"   # OPEN-1176: DC is a district
                     else f"ocd-jurisdiction/country:us/state:{code}/government")
         assert entry["ocd_id"] == expected, code
 
