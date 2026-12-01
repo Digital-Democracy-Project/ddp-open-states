@@ -53,6 +53,15 @@ def test_the_ohio_file_is_the_named_sectigo_r36_intermediate():
     assert cert.fingerprint(hashes.SHA256()).hex() == "6542d176bed50f193c0ce297ae44ecd8a0a86bec2ede682769344059b4e78530"
 
 
+def test_the_connecticut_file_is_the_named_godaddy_dv_r1v1_intermediate():
+    """OPEN-1165: pin the one certificate www.cga.ct.gov's current certificate names as its issuer (not a leaf, not another GoDaddy one)."""
+    path = os.path.join(FOLDER, "www.cga.ct.gov-godaddy-tls-dv-r1v1.pem")
+    cert = x509.load_pem_x509_certificate(open(path, "rb").read())
+    assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Intermediate CA DV - R1v1"
+    assert cert.issuer.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Root CA - R1"
+    assert cert.fingerprint(hashes.SHA256()).hex() == "7a43bc7747d0633fbd90ff900c9242417c027dbdca05af72da9a70e3518dbe2e"
+
+
 # ── the rule itself, on certificates made here ────────────────────────────────────────────────────────────────────────
 
 

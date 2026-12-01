@@ -35,3 +35,15 @@ Every `*.pem` file in this directory is appended to the CA bundle that `requests
   its public key. It is signed by `Sectigo Public Server Authentication Root R46`, which is already in the certifi bundle (signature
   verified), CA:TRUE with path length 0, valid 2021-03-22 to 2036-03-21, SHA-256 fingerprint
   `6542d176bed50f193c0ce297ae44ecd8a0a86bec2ede682769344059b4e78530`. (Illinois' R40 is a different intermediate: do not reuse one for the other.)
+* `www.cga.ct.gov-godaddy-tls-dv-r1v1.pem` (OPEN-1165, Connecticut): GoDaddy TLS Intermediate CA DV - R1v1, the intermediate that issued the
+  current `cga.ct.gov` certificate (the public Certificate Transparency log, read 2026-12-01 with Ramon's word, lists it as issuer; older
+  certificates used "Go Daddy Secure Certificate Authority - G2"). Downloaded once from the leaf's own "CA Issuers" address in GoDaddy's public
+  repository (`gd_tls_issuing_dv-r1v1.crt`, converted to PEM); no request to the legislature's site. Subject `C=US, O=GoDaddy.com`, CA:TRUE with
+  path length 0, valid 2025-08-28 to 2040-08-24, SHA-256 fingerprint `7a43bc7747d0633fbd90ff900c9242417c027dbdca05af72da9a70e3518dbe2e`. Checked
+  offline: its subject key id equals the leaf's authority key id, and the leaf's signature verifies with its public key (the leaf used is the
+  Certificate Transparency copy, a precertificate, so this proves the issuer, not a full handshake).
+  **This file alone does not make the check pass.** Its issuer, `GoDaddy TLS Root CA - R1`, is not in the image's certifi bundle (certifi
+  2026.05.20 holds only `Go Daddy Root Certificate Authority - G2`), and requests/urllib3 1.26 in the image does not set
+  `VERIFY_X509_PARTIAL_CHAIN` (Python's own `ssl.create_default_context()` does; urllib3's does not), so OpenSSL needs a root to end the chain.
+  Tested in the v112 image with a made-up root/intermediate/leaf chain: bundle plus intermediate only fails with "unable to get issuer
+  certificate"; adding the root as well passes. The root `GoDaddy TLS Root CA - R1` still has to be added here (open ask, OPEN-1165).
