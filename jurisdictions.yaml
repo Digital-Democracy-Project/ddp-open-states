@@ -2098,3 +2098,61 @@ ak:
   onboarding:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ak/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v111 100-bill probe YELLOW (prod note 52bd3b6, 2026-12-01); go-live ticket OPEN-978; people loaded on production 2026-12-01 (prod note d5e3846)
+
+# hand-written from the 2026-11-30 v106 Fargate probe (dev-probe-co-v106: 30 bills, 368 vote events, gates A B C D E F I pass) and scrapers/co on 2026-12-01 (OPEN-1018, OPEN-1178); the Alaska OPEN-1167 pattern: entry only, nothing enrolled
+co:
+  name: Colorado
+  status: probing
+  scraper_module: co      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:co/government"
+  scrape:
+    probe_urls: [https://leg.colorado.gov]   # OPEN-887: the one host the scraper reads (scrapers/co/bills.py CO_URL_BASE, bill-search, schedule)
+    allow_duplicates: false
+    timeout_s: 57600               # OPEN-1178: 16h, same ceiling as FL and MA, NOT the 6h default. The v106 probe took about 28.5 s a bill (the scraper throttles itself to 30 requests a minute, scrapers/co/bills.py). govbot's co-legislation clone lists 714 bills for 2026A (read 2026-12-01), so about 5.7 h by that rate: too close to 6 h for the default, and the count may be partial. Estimate only until the first scrape
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # OPEN-1178: correctly false. Colorado registers only bills and events (scrapers/co/__init__.py); votes are read inside scrapers/co/bills.py (scrape_votes), 368 vote events on 30 bills in the v106 probe
+    start_filter: false            # OPEN-1178: correctly false. COBillScraper.scrape(chamber, session) has no start= argument (gate B), so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry; a 12 h or longer walk is not retried whole
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it (test_validate_jurisdictions requires true everywhere). Colorado's timing (a walk near 12 h) is decided at the first scrape; add an openstates_scrape.timing entry then if needed
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling. The 12 h wait is no longer a stop (OPEN-477: a run still logging gets one "still running" notice), and test_validate_jurisdictions pins this field to MA only. If the first walk nears 12 h, a 24 h entry like MA's is a follow-up for Ramon (not set here)
+    load_on_fargate: false         # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no co-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1178: none. No block, 403, 429 or challenge in the v106 30-bill probe (gate B WAF profile). The scraper needs its own HEADERS (Chrome UA and Accept) or the site answers 406: anything that reads Colorado must use the scraper's own client
+    fargate_safe: true  # OPEN-1178: true. The probes ran on Fargate and finished (10-31 10 bills; v106 30 bills); no cookie is needed (profile none)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile (the scraper sets its own 30 a minute)
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1178: none. core ddp/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
+  chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1178): Senate and House of Representatives are the names OPEN-1018 records, NOT confirmed from a legislature page by this entry (no live read from the Mac, Ramon 2026-11-30). Colorado is bicameral: one General Assembly
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/co/report.md   # on notes/ops-handoff (Fargate half 2026-10-31); newer: v106 probe YELLOW (report-v106-probe-batch-1, 2026-11-30); go-live ticket OPEN-1018
