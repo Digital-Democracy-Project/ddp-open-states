@@ -2099,7 +2099,7 @@ ak:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ak/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v111 100-bill probe YELLOW (prod note 52bd3b6, 2026-12-01); go-live ticket OPEN-978; people loaded on production 2026-12-01 (prod note d5e3846)
 
-# written by new-jurisdiction on 2026-12-01 (OPEN-461) from the v113 probe's gate B facts (mn-20261201-v113, YELLOW; the bucket result.json was not read, the gate B lines were rebuilt from scrapers/mn on origin/main: votes scraper registered, bills scrape() takes no start=, no credentials); entry only, nothing enrolled, held until Ramon's go (OPEN-1182, OPEN-1028)
+# written by new-jurisdiction on 2026-12-01 (OPEN-461), gate B facts as in the 2026-10-31 probe-all result.json for mn on notes/ops-handoff (votes scraper registered, no start=, no credentials, WAF profile none) and re-checked against scrapers/mn on origin/main; the v113 probe (YELLOW) read for speed. Entry only, nothing enrolled, held until Ramon's go (OPEN-1182, OPEN-1028)
 mn:
   name: Minnesota
   status: probing
@@ -2155,4 +2155,4 @@ mn:
   api_keys: []
   onboarding:
     epic: OPEN-146
-    evidence: notes/mn-20261201-v113/report.md   # prod note 62eac95 on notes/ops-handoff (v113 probe YELLOW, gate D pass, 22.9 s per bill); go-live ticket OPEN-1028; first-load request note e6ac5f6/e2adceb
+    evidence: notes/probe-all-20261031/mn/report.md   # on notes/ops-handoff (Fargate half 2026-10-31); newer: v113 100-bill probe YELLOW, gate D pass, 22.9 s per bill (prod note 62eac95, reply-v113-reads-NJ-MN-CT-...-20261201.md); go-live ticket OPEN-1028; first-load request note e6ac5f6/e2adceb
