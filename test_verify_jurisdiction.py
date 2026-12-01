@@ -19,6 +19,8 @@ import os
 import sys
 from unittest.mock import patch
 
+import pytest
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _LOADER = importlib.machinery.SourceFileLoader("verify_jurisdiction", os.path.join(_HERE, "verify-jurisdiction"))
 _SPEC = importlib.util.spec_from_loader("verify_jurisdiction", _LOADER)
@@ -3448,3 +3450,238 @@ def test_main_gives_gate_a_and_gate_d_the_same_summary_only_when_asked(tmp_path,
 
     run([])
     assert seen["a"] is None and not seen["d"]
+
+
+# ── OPEN-1137: --also-host names ONE extra host (the declared site's host without www., or a subdomain of it) for one run's --save-pages ──
+
+_IL_SITE = "http://www.ilga.gov/"  # the declared site of Illinois in the openstates metadata
+_IL_REPO = "https://ftp.ilga.gov/"
+
+
+def test_also_host_admits_the_same_site_repository_and_the_report_says_so(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_IL_REPO], _IL_SITE, also_host="ftp.ilga.gov")
+    assert src.gets == [_IL_REPO] and len(summ["saved"]) == 1
+    assert summ["allowed_hosts"] == {"www.ilga.gov": "declared site", "ftp.ilga.gov": "also-host (named for this run)"}
+    assert summ["also_host"] == {"host": "ftp.ilga.gov", "refused": None}
+    assert "--also-host ftp.ilga.gov: accepted for this run" in "\n".join(vj.page_report_lines(summ, None))
+
+
+def test_without_the_flag_the_exact_host_rule_is_unchanged(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_IL_REPO], _IL_SITE)
+    assert src.gets == [] and "also_host" not in summ
+    assert summ["pages"][0]["outcome"].startswith("refused before any request")
+    assert list(summ["allowed_hosts"]) == ["www.ilga.gov"]
+
+
+def test_the_apex_of_the_declared_site_may_be_named_too(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, ["https://ilga.gov/x"], _IL_SITE, also_host="ilga.gov")
+    assert src.gets == ["https://ilga.gov/x"]
+
+
+@pytest.mark.parametrize("host", [
+    "notilga.gov", "ilga.gov.evil.example", "evil.example", "www.azleg.gov", "10.0.0.1", "ftp.ilga.gov:21", "https://ftp.ilga.gov",
+    "ftp.ilga.gov/x", "user@ftp.ilga.gov", "", "ftp.ilga.gov.", "ftp ilga.gov", "ilga", "-ftp.ilga.gov", "FTP.EVIL.EXAMPLE",
+])
+def test_a_host_that_is_not_the_declared_sites_is_refused_before_any_request(tmp_path, monkeypatch, host):
+    urls = [_IL_REPO, f"https://{host}/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _IL_SITE, also_host=host or None) if host else _gate_d_pages(tmp_path, monkeypatch, urls, _IL_SITE)
+    assert src.gets == [] and all(e["outcome"].startswith("refused before any request") for e in summ["pages"])
+    if host:
+        assert summ["also_host"]["refused"] and "ftp.ilga.gov" not in summ["allowed_hosts"]
+        assert "refused (" in "\n".join(vj.page_report_lines(summ, None))
+
+
+def test_the_named_host_is_exact_not_a_suffix_and_the_look_alikes_stay_refused(tmp_path, monkeypatch):
+    urls = ["https://x.ftp.ilga.gov/x", "https://ftp.ilga.gov.evil.example/x", "https://evilftp.ilga.gov/x", "ftp://ftp.ilga.gov/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _IL_SITE, also_host="ftp.ilga.gov")
+    assert src.gets == []
+
+
+def test_also_host_is_not_added_for_a_state_with_no_declared_site(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_IL_REPO], None, also_host="ftp.ilga.gov")
+    assert src.gets == [] and summ["allowed_hosts"] == {} and summ["also_host"]["refused"]
+
+
+def test_also_host_does_not_loosen_the_stop_or_the_cap(tmp_path, monkeypatch):
+    src = _PageSource(answers={_IL_REPO: (b"", 503)}, need=None)
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    monkeypatch.setattr(vj, "save_pages", (lambda real: lambda *a, **k: real(*a, **{**k, "sleep": lambda s: None}))(vj.save_pages))
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(_no_bill_scraper(src, tmp_path), _IL_SITE), "st", None, 5, str(tmp_path / "data"),
+                  save_pages_urls=[_IL_REPO, "https://ftp.ilga.gov/Legislation/"], page_summary=summ, also_host="ftp.ilga.gov")
+    assert src.gets == [_IL_REPO] and summ["stopped"]  # the first refusal ends the run: the second page is never asked for
+
+
+def test_also_host_needs_save_pages_and_a_plain_host_name_and_asks_for_nothing_otherwise(capsys):
+    for argv in (["il", "--fargate", "--also-host", "ftp.ilga.gov"],
+                 ["il", "--fargate", "--save-pages", _IL_REPO, "--also-host", "https://ftp.ilga.gov"],
+                 ["il", "--fargate", "--save-pages", _IL_REPO, "--also-host", "10.1.2.3"],
+                 ["il", "--fargate", "--save-pages", _IL_REPO, "--also-host", "ftp.ilga.gov:21"]):
+        with pytest.raises(SystemExit):
+            vj.main(argv)
+    assert "also-host" in capsys.readouterr().err
+
+
+# ── OPEN-1134: the FTP data ports a server names (passive replies), numbers only ──────────────────────────────────────
+
+import json  # noqa: E402
+import pytest  # noqa: E402
+
+SECRET_ADDR = "203.0.113.77"
+R227 = "227 Entering Passive Mode (203,0,113,77,200,15)"          # port 200*256+15 = 51215
+R229 = "229 Entering Extended Passive Mode (|||49200|)"
+
+
+def _ports(summary):
+    return summary["ports"]
+
+
+def test_a_227_reply_is_recorded_as_a_port_and_ftplibs_answer_is_unchanged():
+    import ftplib
+
+    summary = vj.new_ftp_port_summary()
+    expected = ftplib.parse227(R227)
+    with vj.record_ftp_data_ports(summary):
+        got = ftplib.parse227(R227)
+    assert got == expected == (SECRET_ADDR, 51215)         # the very value ftplib's own function returns, host included
+    assert _ports(summary) == {51215: 1}
+
+
+def test_a_229_reply_is_recorded_too_and_returns_what_ftplib_returns():
+    import ftplib
+
+    summary = vj.new_ftp_port_summary()
+    peer = ("2001:db8::1", 21)
+    expected = ftplib.parse229(R229, peer)
+    with vj.record_ftp_data_ports(summary):
+        got = ftplib.parse229(R229, peer)
+    assert got == expected == ("2001:db8::1", 49200)
+    assert _ports(summary) == {49200: 1}
+
+
+def test_the_wrapper_sits_on_ftplibs_own_passive_path_for_both_address_families():
+    import ftplib
+    import socket
+
+    class Sock:
+        def getpeername(self):
+            return ("198.51.100.9", 21)
+
+    summary = vj.new_ftp_port_summary()
+    with vj.record_ftp_data_ports(summary):
+        for af, reply in ((socket.AF_INET, R227), (socket.AF_INET6, R229)):
+            ftp = ftplib.FTP()
+            ftp.af, ftp.sock = af, Sock()
+            ftp.sendcmd = lambda cmd, reply=reply: reply
+            host, port = ftp.makepasv()
+            assert host == "198.51.100.9" and port in (51215, 49200)      # makepasv's own result, untouched
+    assert _ports(summary) == {51215: 1, 49200: 1}
+
+
+def test_an_error_reply_raises_the_same_error_and_records_nothing():
+    import ftplib
+
+    summary = vj.new_ftp_port_summary()
+    with vj.record_ftp_data_ports(summary):
+        with pytest.raises(ftplib.error_reply):
+            ftplib.parse227("500 no passive mode")
+        with pytest.raises(ftplib.error_proto):
+            ftplib.parse227("227 no numbers here")
+        with pytest.raises(ftplib.error_reply):
+            ftplib.parse229("500 nope", ("x", 21))
+    assert _ports(summary) == {}
+
+
+def test_ftplib_is_restored_afterwards_even_when_the_scrape_raises():
+    import ftplib
+
+    real227, real229 = ftplib.parse227, ftplib.parse229
+    with pytest.raises(RuntimeError):
+        with vj.record_ftp_data_ports(vj.new_ftp_port_summary()):
+            assert ftplib.parse227 is not real227
+            raise RuntimeError("scrape failed")
+    assert ftplib.parse227 is real227 and ftplib.parse229 is real229
+
+
+def test_the_address_in_a_reply_never_reaches_the_summary_the_report_or_the_json():
+    import ftplib
+
+    summary = vj.new_ftp_port_summary()
+    with vj.record_ftp_data_ports(summary):
+        ftplib.parse227(R227)
+        ftplib.parse229(R229, (SECRET_ADDR, 21))
+    everything = json.dumps(summary) + json.dumps(vj.ftp_port_stats(summary)) + "\n".join(vj.ftp_port_report_lines(summary))
+    for leak in (SECRET_ADDR, "203,0,113,77", "203.0.113", "113.77"):
+        assert leak not in everything, leak
+
+
+def test_the_numbers_are_connections_distinct_ports_min_max_and_the_sorted_list_up_to_50():
+    summary = {"ports": {50010: 3, 49152: 1, 60000: 2}}
+    stats = vj.ftp_port_stats(summary)
+    assert stats == {"connections": 6, "distinct": 3, "min": 49152, "max": 60000, "ports": [49152, 50010, 60000]}
+    (line,) = vj.ftp_port_report_lines(summary)
+    assert "6 data connection(s), 3 distinct port(s), min 49152, max 60000, ports [49152, 50010, 60000]" in line
+
+
+def test_more_than_50_distinct_ports_give_the_counts_but_no_list():
+    fifty = {p: 1 for p in range(40000, 40050)}
+    assert vj.ftp_port_stats({"ports": fifty})["ports"] == list(range(40000, 40050))     # 50 is listed
+    over = {p: 1 for p in range(40000, 40051)}
+    stats = vj.ftp_port_stats({"ports": over})
+    assert stats["ports"] is None and stats["distinct"] == 51 and (stats["min"], stats["max"]) == (40000, 40050)
+    assert "list not shown" in vj.ftp_port_report_lines({"ports": over})[0]
+
+
+def test_a_state_without_an_ftp_data_connection_gets_no_line_and_no_key(tmp_path, monkeypatch):
+    empty = vj.new_ftp_port_summary()
+    assert vj.ftp_port_stats(empty) is None and vj.ftp_port_report_lines(empty) == []
+    ctx_plain = _emit(tmp_path / "a", monkeypatch)                     # an ordinary run (no ftp_ports in ctx at all)
+    assert "ftp_data_ports" not in ctx_plain
+
+
+def _run_main_with_gate_d(tmp_path, monkeypatch, args, gate_d_body):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-probe-x")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    s3 = _FakeS3()
+    seen = {}
+
+    def fake_d(juris, st, session, sample, scraped_data_dir, datadir=None, max_objects=None, **kw):
+        import ftplib
+
+        seen["wrapped"] = ftplib.parse227 is not _ORIGINAL_PARSE227
+        gate_d_body(ftplib)
+        return vj.GateResult("D", True, "pass", "ok", details=["objects written: 1"]), [], None
+
+    gate_a = vj.GateResult("A", True, "pass", "ok", details=["active: 2026A"])
+    with patch("openstates.cli.update.get_jurisdiction", return_value=(type("J", (), {"name": "X"})(), None)), \
+            patch.object(vj, "run_gate_a", return_value=gate_a), patch.object(vj, "run_gate_b", return_value=_passing("B")), \
+            patch.object(vj, "run_gate_d", side_effect=fake_d), patch.object(vj, "run_gate_i", return_value=_passing("I")), \
+            patch.object(vj, "_s3_client", return_value=s3):
+        assert vj.main(["tx"] + args) == 0
+    result = json.loads(s3.objects[("bucket", "dev-probe-x/probe/tx/run1/result.json")]) if s3.objects else None
+    report = next((v for k, v in s3.objects.items() if k[1].endswith("report.md")), b"")
+    return seen, result, (report.decode() if isinstance(report, bytes) else report)
+
+
+import ftplib as _ftplib_for_tests  # noqa: E402
+
+_ORIGINAL_PARSE227 = _ftplib_for_tests.parse227
+
+
+def test_a_fargate_probe_records_the_ports_in_the_report_and_result_json_only_when_a_data_connection_was_made(tmp_path, monkeypatch):
+    seen, result, report = _run_main_with_gate_d(tmp_path / "a", monkeypatch, ["--fargate"], lambda f: (f.parse227(R227), f.parse227(R227)))
+
+    assert seen["wrapped"] is True
+    assert result["ftp_data_ports"] == {"connections": 2, "distinct": 1, "min": 51215, "max": 51215, "ports": [51215]}
+    assert "ftp data ports (OPEN-1134): 2 data connection(s), 1 distinct port(s), min 51215, max 51215, ports [51215]" in report
+    assert SECRET_ADDR not in report and SECRET_ADDR not in json.dumps(result) and _ftplib_for_tests.parse227 is _ORIGINAL_PARSE227
+
+    seen, result, report = _run_main_with_gate_d(tmp_path / "b", monkeypatch, ["--fargate"], lambda f: None)   # no FTP in this state
+    assert seen["wrapped"] is True and "ftp_data_ports" not in result and "ftp data ports" not in report
+
+
+def test_the_wrapper_is_installed_only_under_fargate_in_the_source():
+    code = "\n".join(l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify-jurisdiction")).read().splitlines() if not l.lstrip().startswith("#"))
+    assert "record_ftp_data_ports(ctx[\"ftp_ports\"]) if args.fargate else contextlib.nullcontext()" in code
