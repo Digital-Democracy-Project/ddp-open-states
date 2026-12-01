@@ -2144,7 +2144,7 @@ sd:
     cooldown_s: null
   quality:
     diff_cleaner: none  # OPEN-994: none. core ddp/main has no clean_text in openstates/ddp_states/sd.py (only readers(): the PDF reader, OPEN-988); text noise is not measured on South Dakota data yet
-  chambers:                    # OPEN-556, source: Senate and House of Representatives. sdlegislature.gov home page read 2026-11-29 (2 GETs) is a script-rendered shell with no chamber text, so the names rest on the legislature's own action text in the probe sample (sdlegislature.gov API: 'House of Representatives Do Pass Amended', 'Senate ...'). NOT confirmed from a rendered legislature page: recheck. Saved code evidence: the scrapers match the API's own text '(Senate|House of Representatives)' (scrapers/sd/bills.py line 171) and the committee FullName 'House of Representatives' (events.py line 92)
+  chambers:                    # OPEN-556/OPEN-994: confirmed by Ramon 2026-12-01 ("Yes: SD and OH House of Representatives, WV House of Delegates"): Senate and House of Representatives
     unicameral: false
     upper: Senate
     lower: House of Representatives
@@ -2202,7 +2202,7 @@ wv:
     cooldown_s: null
   quality:
     diff_cleaner: none  # NEEDS HUMAN REVIEW
-  chambers:                    # OPEN-556, source: Senate and House of Delegates. NOT confirmed from wvlegislature.gov: the single GET on 2026-11-29 timed out (stopped, no retry). The lower-house name House of Delegates rests on the ticket text (OPEN-994) and, as saved evidence, the people repo's member links (people/data/wv/legislature: wvlegislature.gov/House/lawmaker.cfm?member=Delegate%20...), which call House members Delegates; recheck from the legislature's own page
+  chambers:                    # OPEN-556/OPEN-994: confirmed by Ramon 2026-12-01 ("Yes: SD and OH House of Representatives, WV House of Delegates"): Senate and House of Delegates
     unicameral: false
     upper: Senate
     lower: House of Delegates
@@ -2260,7 +2260,7 @@ oh:
     cooldown_s: null
   quality:
     diff_cleaner: none  # OPEN-994: none. core ddp/main has no clean_text in openstates/ddp_states/oh.py (only readers(): the HTML reader); text noise is not measured on Ohio data yet
-  chambers:                    # OPEN-556, source: Senate and House of Representatives. NOT confirmed from legislature.ohio.gov: the single GET on 2026-11-29 answered 403 (stopped, no retry). The names rest on the ticket text (OPEN-994), the probe sample's 'House'/'Senate' committee and action wording, and the scraper's own chamber map {'House of Representatives': 'lower'} (scrapers/oh/bills.py line 31); recheck from the legislature's own page
+  chambers:                    # OPEN-556/OPEN-994: confirmed by Ramon 2026-12-01 ("Yes: SD and OH House of Representatives, WV House of Delegates"): Senate and House of Representatives
     unicameral: false
     upper: Senate
     lower: House of Representatives
