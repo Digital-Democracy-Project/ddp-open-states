@@ -2134,7 +2134,7 @@ sd:
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # OPEN-994: none. No 403, 429, challenge or block text in the 10-bill or 100-bill v110 probes (prod notes d3f5211, b0c116b). Note: the legislature front page https://sdlegislature.gov/ answered a challenge page to the v106 page probe (prod note bb5c9ca); the API paths the scraper reads did not. Revisit if a scrape is refused
+    profile: none  # NEEDS HUMAN REVIEW (OPEN-994): none is scoped to the API paths the scraper reads: no 403, 429, challenge or block text in the 10-bill or 100-bill v110 Fargate probes (prod notes d3f5211, b0c116b). But the legislature front page https://sdlegislature.gov/ answered a challenge page to the v106 page probe (prod note bb5c9ca), so a WAF on the site is not ruled out; Ramon to accept or set a profile. Revisit if a scrape is refused
     fargate_safe: true  # OPEN-994: true. The dry scrapes ran on Fargate and finished (10-31; v110 10 and 100 bills, prod notes d3f5211, b0c116b)
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
     requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
