@@ -12,3 +12,4 @@
 | page_Legislation-104-HB-10400HB5838-htm.html | https://ftp.ilga.gov/Legislation/104/HB/10400HB5838.htm | dev-probe-il-20261201-v110-saves2 | 9608e70ab1d0192fe749ec57ff8709fc616f4c3bcdd583d19c38a7c09eb1ecc0 |
 | page_Committees-104HouseCommitteeMembers-xml.html | https://ftp.ilga.gov/Committees/104HouseCommitteeMembers.xml | dev-probe-il-20261201-v110-saves2 | 68f31c816ee8db18f242cd044eb0806a7d186d16f23301bf4ef140cf8ede5130 |
 | page_Committees-104SenateCommitteeMembers-xml.html | https://ftp.ilga.gov/Committees/104SenateCommitteeMembers.xml | dev-probe-il-20261201-v110-saves3 | 3bb04449d0f083ebfbca411e59ac9da5be6409cf341a99859389bfaa78f05c64 |
+| page_Legislation-104-HB-10400HB0004ham001-htm.html | https://ftp.ilga.gov/Legislation/104/HB/10400HB0004ham001.htm | dev-probe-il-20261201-v110-saves4 | cbab482c28258f1f456d7f5a86ee4178442f9177155095ae717e0853ee55ef8d |

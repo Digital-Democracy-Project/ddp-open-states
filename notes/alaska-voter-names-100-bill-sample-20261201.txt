@@ -1,0 +1,79 @@
+2026-05-16 House Journal Page 2680 Schrage	1
+Allard	199
+Bjorkman	60
+Burke	151
+Bynum	199
+Carrick	199
+Claman	60
+Costello	199
+Coulombe	199
+Cronk	60
+D.Nelson	48
+Dibert	199
+Dunbar	60
+Edgmon	199
+Eischeid	199
+Elam	199
+Fields	199
+Foster	199
+Frier	48
+G.Nelson	48
+Galvin	199
+Giessel	60
+Gray	199
+Gray-Jackson	60
+Hall	199
+Hannan	199
+Himschoot	199
+Hoffman	60
+Holland	199
+Hughes	27
+Jimmie	199
+Johnson	199
+Josephson	199
+Kaufman	60
+Kawasaki	60
+Kiehl	60
+Kopp	199
+McCabe	199
+Mears	199
+Merrick	60
+Mina	199
+Moore	199
+Myers	60
+Nelson	151
+Olson	60
+Prax	199
+Rauscher	184
+Ruffridge	199
+Saddler	199
+Schrage	198
+Schwanke	199
+Shower	27
+St.	1
+St. Clair	47
+Stapp	199
+Stedman	60
+Stevens	60
+Story	199
+Stutes	196
+Stutes 2025-03-10 House Journal Page 0319	1
+Stutes 2025-03-12 House Journal Page 0450	1
+Stutes 2025-04-14 House Journal Page 0745	1
+Tilton	184
+Tobin	60
+Tomaszewski	199
+Underwood	198
+Underwood 2026-05-19 House Journal Page 2948	1
+Vance	190
+Vance 2025-02-17 House Journal Page 0202	1
+Vance 2025-02-24 House Journal Page 0240	1
+Vance 2025-03-10 House Journal Page 0336	1
+Vance 2025-03-10 House Journal Page 0380	1
+Vance 2025-04-11 House Journal Page 0701	1
+Vance 2025-04-11 House Journal Page 0702	1
+Vance 2025-04-25 House Journal Page 0889	1
+Vance 2025-05-20 House Journal Page 1351	1
+Vance 2026-04-14 House Journal Page 2179	1
+Wielechowski	60
+Yundt	60
