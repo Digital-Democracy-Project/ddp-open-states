@@ -53,3 +53,14 @@ Every `*.pem` file in this directory is appended to the CA bundle that `requests
   issuer `C=US, O=GoDaddy.com, CN=GoDaddy TLS Root CA - R1`), CA:TRUE, RSA 4096, valid 2025-08-28 to 2040-08-24, SHA-256
   `25cf3da8e9b97addbf92543c2b82527c8a4e2cff2062a6483040d4b64ace719f`; the intermediate's signature verifies with it. This is the only
   self-signed file allowed here (`ROOTS` in `test_extra_ca.py` names it). It adds trust in this root for the whole image, as the intermediate does.
+* `www.cga.ct.gov-godaddy-secure-ca-g2.pem` (OPEN-1172, Connecticut): Go Daddy Secure Certificate Authority - G2, the intermediate that issued the
+  certificate www.cga.ct.gov actually sends today. The v113 probe still failed with the two R1 files above in place because the server sends only
+  its own certificate (`*.cga.ct.gov`, valid to 2027-01-17), issued by this G2 intermediate, not by R1v1 (read from one TLS handshake, 2026-12-01).
+  Downloaded once from GoDaddy's public repository, `http://certificates.godaddy.com/repository/gdig2.crt` (the leaf's "CA Issuers" address; DER,
+  converted to PEM); nothing from the legislature's site. Subject `CN=Go Daddy Secure Certificate Authority - G2, O=GoDaddy.com, Inc.,
+  L=Scottsdale, ST=Arizona, C=US`, CA:TRUE, valid 2011-05-03 to 2031-05-03, SHA-256 fingerprint
+  `973a41276ffd01e027a2aad49e34c37846d3e976ff6a620b6712e33832041aa6`. Checked offline: its subject key id `40c2bd278ecc348330a233d7fb6cb3f0b42c80ce`
+  equals the leaf's authority key id, the leaf's signature verifies with its public key, and it is signed by `Go Daddy Root Certificate Authority -
+  G2`, which is already in the certifi bundle (signature verified), so this one file closes the chain (no root is added: Go Daddy Root Certificate Authority - G2 is already in certifi). Cross-check: GoDaddy's own repository page (`https://certs.godaddy.com/repository`) lists `gdig2.crt` and `gdig2.crt.pem`; the PEM listing, fetched once, has the same SHA-256 as the DER file (the page publishes no fingerprint). This adds one trusted certificate to the image's bundle. The R1v1 pair stays: the leaf may be
+  reissued from the newer chain before it expires. `test_fixtures/www.cga.ct.gov-leaf-20261201.pem` is the public leaf as served (kept outside
+  this folder so it is never added to the bundle); `test_extra_ca.py` checks the chain leaf -> this file -> certifi root against it.

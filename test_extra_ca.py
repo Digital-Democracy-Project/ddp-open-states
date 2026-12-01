@@ -81,6 +81,29 @@ def test_the_connecticut_root_is_the_named_godaddy_root_r1_and_closes_the_interm
     inter.verify_directly_issued_by(root)
 
 
+def test_the_connecticut_g2_file_is_the_intermediate_the_served_leaf_names_and_closes_the_chain_to_certifi():
+    """OPEN-1172: www.cga.ct.gov sends only its leaf, issued by Go Daddy Secure Certificate Authority - G2. Pin that intermediate, match the
+    leaf's authority key id to its subject key id, and verify leaf -> intermediate -> a root already in certifi, offline (signatures only: the
+    saved leaf expires 2027-01-17 and this test must not start failing then)."""
+    certifi = pytest.importorskip("certifi")
+    inter = x509.load_pem_x509_certificate(open(os.path.join(FOLDER, "www.cga.ct.gov-godaddy-secure-ca-g2.pem"), "rb").read())
+    leaf = x509.load_pem_x509_certificate(open(os.path.join(HERE, "test_fixtures", "www.cga.ct.gov-leaf-20261201.pem"), "rb").read())
+    assert inter.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "Go Daddy Secure Certificate Authority - G2"
+    assert inter.fingerprint(hashes.SHA256()).hex() == "973a41276ffd01e027a2aad49e34c37846d3e976ff6a620b6712e33832041aa6"
+    ski = inter.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value.digest
+    aki = leaf.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier).value.key_identifier
+    assert ski == aki == bytes.fromhex("40c2bd278ecc348330a233d7fb6cb3f0b42c80ce")
+    assert not leaf.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+    leaf.verify_directly_issued_by(inter)
+    roots = [
+        c for c in x509.load_pem_x509_certificates(open(certifi.where(), "rb").read()) if c.subject == inter.issuer
+    ]
+    assert [r.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value for r in roots] == [
+        "Go Daddy Root Certificate Authority - G2"
+    ]
+    inter.verify_directly_issued_by(roots[0])
+
+
 def test_a_self_signed_file_not_named_as_a_root_is_refused(tmp_path):
     with pytest.raises(AssertionError):
         check_intermediate(make(tmp_path, "unnamed-root", ca=True, self_signed=True))
