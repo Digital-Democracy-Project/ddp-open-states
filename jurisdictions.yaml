@@ -2098,3 +2098,61 @@ ak:
   onboarding:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ak/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v111 100-bill probe YELLOW (prod note 52bd3b6, 2026-12-01); go-live ticket OPEN-978; people loaded on production 2026-12-01 (prod note d5e3846)
+
+# written by new-jurisdiction on 2026-12-01 (OPEN-461) from the v113 probe's gate B facts (mn-20261201-v113, YELLOW; the bucket result.json was not read, the gate B lines were rebuilt from scrapers/mn on origin/main: votes scraper registered, bills scrape() takes no start=, no credentials); entry only, nothing enrolled, held until Ramon's go (OPEN-1182, OPEN-1028)
+mn:
+  name: Minnesota
+  status: probing
+  scraper_module: mn      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:mn/government"
+  scrape:
+    probe_urls: [https://www.revisor.mn.gov, https://www.senate.mn]   # OPEN-887: the hosts the scraper reads (scrapers/mn/bills.py, events.py)
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- the local-scrape ceiling; the cloud run is bounded by fargate_max_wait_s and the stall stop
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: true           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start=" is False (MNBillScraper.scrape() has no start=); stays false until OPEN-1181
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: 259200     # SYNC-157: 72 h alert age for the one-run first load (OPEN-1182/OPEN-1028; Ramon 2026-12-01: one run with a raised limit). 10,470 bills x 22.9 s per bill (v113 probe) = 66.6 h worst case. It is an alert age, not a stop (OPEN-477); the 45 min stall stop still applies. Lower it after the first load
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no mn-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:  # OPEN-556: read from the legislature's own bill search page on revisor.mn.gov (saved 2026-12-01: "Minnesota Senate", "Minnesota House of Representatives"); bicameral
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/mn-20261201-v113/report.md   # prod note 62eac95 on notes/ops-handoff (v113 probe YELLOW, gate D pass, 22.9 s per bill); go-live ticket OPEN-1028; first-load request note e6ac5f6/e2adceb
