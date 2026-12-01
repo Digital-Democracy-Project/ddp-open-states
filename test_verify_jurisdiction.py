@@ -1456,6 +1456,35 @@ def test_a_later_group_over_the_cap_is_cut_off_after_the_cap_and_earlier_bills_a
     assert source.pulled <= 11 and tally["stopped_by"] == "object cap"
 
 
+class _CoreLikeBillScraper(_FakeBillScraper):
+    """Like core's do_scrape: a scrape that wrote nothing raises ScrapeError 'no objects returned' (New Jersey, OPEN-1168)."""
+
+    def do_scrape(self, **kwargs):
+        if not list(self.scrape(**kwargs)):
+            raise RuntimeError("ScrapeError stand-in: no objects returned from NJBillScraper scrape")
+        return super().do_scrape(**kwargs)
+
+
+def test_gate_d_shows_its_own_cap_message_not_cores_no_objects_returned(tmp_path):
+    _FakeBillScraper.output = list(_scrape_of((100, "HB1")))
+    juris = type("J", (), {"scrapers": {"bills": _CoreLikeBillScraper}})()
+    result, files, _r = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path), max_objects=10)
+    assert files == [] and result.status == "warn"
+    assert result.summary.startswith("cap reached before the first bill (10 objects held)")
+    assert "no objects returned" not in result.summary and vj.classify_probe([result]) == "yellow"
+
+
+def test_gate_d_a_real_scraper_error_is_still_a_failure_when_the_cap_was_reached(tmp_path):
+    class Boom(_FakeBillScraper):
+        def do_scrape(self, **kwargs):
+            list(self.scrape(**kwargs))
+            raise ValueError("site refused")
+    _FakeBillScraper.output = list(_scrape_of((100, "HB1")))
+    juris = type("J", (), {"scrapers": {"bills": Boom}})()
+    result, _f, _r = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path), max_objects=10)
+    assert result.status == "fail" and "site refused" in result.summary
+
+
 def test_gate_d_warns_plainly_when_the_cap_is_reached_before_the_first_bill(tmp_path):
     result, files, _report = _gate_d(tmp_path, list(_scrape_of((100, "HB1"))), 5, 10)
     assert files == [] and result.status == "warn"
