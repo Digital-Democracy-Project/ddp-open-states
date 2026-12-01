@@ -85,7 +85,7 @@ def test_the_connecticut_g2_file_is_the_intermediate_the_served_leaf_names_and_c
     """OPEN-1172: www.cga.ct.gov sends only its leaf, issued by Go Daddy Secure Certificate Authority - G2. Pin that intermediate, match the
     leaf's authority key id to its subject key id, and verify leaf -> intermediate -> a root already in certifi, offline (signatures only: the
     saved leaf expires 2027-01-17 and this test must not start failing then)."""
-    certifi = pytest.importorskip("certifi")
+    import certifi  # a missing certifi must fail this test, not skip it
     inter = x509.load_pem_x509_certificate(open(os.path.join(FOLDER, "www.cga.ct.gov-godaddy-secure-ca-g2.pem"), "rb").read())
     leaf = x509.load_pem_x509_certificate(open(os.path.join(HERE, "test_fixtures", "www.cga.ct.gov-leaf-20261201.pem"), "rb").read())
     assert inter.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "Go Daddy Secure Certificate Authority - G2"
