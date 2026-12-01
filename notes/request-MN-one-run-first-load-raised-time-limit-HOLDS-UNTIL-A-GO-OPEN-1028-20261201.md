@@ -18,7 +18,7 @@ What the load is: the first collection of every Minnesota bill of the 2025-2026 
 
 ## Prerequisites that must be merged and live BEFORE the run (none exists yet)
 A. Manifest entry for mn on ddp-open-states main (via `new-jurisdiction` / `advance-jurisdiction`), at status `scraping` (not `live`), with: chamber names Senate / House of Representatives (OPEN-556, source page to cite), `scrape.start_filter: false` (see "Incremental" below: the scraper takes no `start=`), `scrape.votes_scraper` true (the mn package registers a `votes` scraper; confirm on the entry), `scrape.fargate_max_wait_s` raised (part 2), `enrollment.cloud_path: true`, `archive.enabled` per runbook. **Checked 2026-12-01: no open pull request for Minnesota in ddp-open-states, ddp-sync, ddp-broker-py or openstates-scrapers, and mn is not in the manifest on origin/main. It must be built through /complete-ticket before the load can run (not filed yet; the Onboard session decides).**
-B. The scrapers image that holds both merged fixes: OPEN-1038 (scrapers PR #402, head 2fb1043, `yield from`) and OPEN-1153 (PR #393, head 9071d26, session types). The v113 probe already ran with #402; #393 needs the next image. Name the image tag and task-definition revision in the go note; the prod agent cannot launch the image itself.
+B. The scrapers image that holds both merged fixes: OPEN-1038 (scrapers PR #402, merge 7eb2f11c) and OPEN-1153 (PR #393, merge e82a7946). **Corrected 2026-12-01 evening: both are ancestors of scrapers `32773864d20f5ee774fe7bfc97fdd1c690af3962` (checked with `git merge-base --is-ancestor`), the commit of image v115 (`ddp-scrapers:117`), so v115 already carries them and no new image is needed for Minnesota.** The go note names the live revision (117 or later).
 C. Minnesota people in production BEFORE the scrape (runbook rule 1; ddp-sync's SYNC-147 check answers 409 for a state with no legislators unless `?skip_people_check=true`, which this note does NOT authorize). The `people` fork main (4415e6d) has 200 files under data/mn/legislature; `os-people lint mn` exit 0 on an export of that commit (the lint warns about one vacancy, lower-21A until 2027-02-03, and "no active roles" lines). The Mac replica holds 0 Minnesota people today. The load goes through the sanctioned people path the prod agent already uses.
 D. 2027-2028 (Ramon: "try to do 2027 if it's available"): see "2027" below. Separate run, not part of this one.
 
@@ -37,7 +37,7 @@ Report the exact lines.
 ## Part 3. Gates before the run
 All must hold, each with the evidence line in the report:
 * The go note exists and quotes Ramon.
-* Prerequisites A, B and C are merged and live (manifest rolled out, image revision named in the go note, Minnesota people counted in production = 200 current legislators or the number the go note names).
+* Prerequisites A and C are merged and live (manifest rolled out; the image revision named in the go note is 117 or later, Minnesota people counted in production = 200 current legislators or the number the go note names).
 * Not within 20 minutes of a nightly start (WA 02:30, US 03:00, PA 04:00 UTC) and not Sunday 02:00 UTC. A 3-day run holds Minnesota's own lock only; it does not hold other states' locks, but it uses a Fargate slot: say if concurrency is limited.
 * No other Minnesota run in flight (a second trigger answers 409).
 * A rollback point is recorded ("now" is the restore point; the prod agent cannot read the RDS latest restorable time).
