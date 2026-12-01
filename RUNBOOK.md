@@ -613,6 +613,12 @@ held up a real RDS backfill commit once already this week. Build and verify on t
 bash ~/Developer/repos/ddp-open-states/deploy-scrapers-image.sh
 ```
 
+**Pinning the core (OPEN-1148).** By default the image carries the CURRENT openstates-core `main`, which then needs both
+api-v3 copies and ddp-sync rebuilt on it. To ship scrapers changes on the core api-v3 and ddp-sync already run (no pin
+cycle), give the full commit sha: `DDP_CORE_REF=<40-character sha> bash ~/Developer/repos/ddp-open-states/deploy-scrapers-image.sh`.
+A branch or tag name also works; a short sha is refused; a sha is fetched directly, and the script stops before anything is
+pushed unless the image records exactly that sha. California's image is built on the shared one and inherits it.
+
 **This is the process. Don't paste the steps below by hand, and don't have an agent assemble them.**
 The deploy needs the dev checkout's `.env` (the AWS IAM credentials *and* the `GITHUB_PERSONAL_ACCESS_TOKEN`
 the build clones the forks with). An agent session may be blocked from copying or sourcing that file,
