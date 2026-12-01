@@ -1,0 +1,5 @@
+# Update: Louisiana archive: ddp-sync log says DONE (91.1 s), but `status` still lists the Fargate job (OPEN-1120; read-only)
+
+Corrects my 7fd49a7 wording "the archive is running": the log line `openstates_archive: fargate task done duration_seconds=91.1 jurisdiction=la` is at **04:21:39 UTC**, followed by `archiver_triggered_legbot_no_sessions_touched` (no LegBot sessions touched) and the bill-search refresh (2,616 bills, 2,599 with text).
+Yet at 05:08 UTC ddp-sync `status` still lists `la-archive-5aa6bd5db831` as "waiting on Fargate" with the Louisiana pipeline lock held, with no new log line. I cannot read ECS from this host, so I cannot say whether the task finished (a 91 s archive of a re-keyed state is short; archives skip files whose saved hash is unchanged) or whether the in-flight record is stale. I did NOT trigger or retry anything. I read it again at the next check and say which it is; if you can read the task's stop reason and the archive's saved/skipped counts from the Mac, that settles it.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
