@@ -1295,6 +1295,40 @@ def test_a_bill_group_that_would_pass_the_object_cap_is_dropped_whole():
 
 
 
+def _scrape_of_generators(*groups):
+    """Minnesota's shape (OPEN-1168): scrape() does `yield self.get_bill_info(...)`, one generator per bill."""
+    for votes, bill in groups:
+        yield _scrape_of((votes, bill))
+
+
+def test_yielded_generators_are_flattened_like_core_does():
+    groups = [(2, "HB1"), (3, "HB2"), (1, "HB3")]
+    flat, flat_tally = _capped(groups, max_bills=10, max_objects=1000)
+    tally = {}
+    kept = list(vj.cap_scrape_output(_scrape_of_generators(*groups), 10, 1000, tally))
+    assert [o.name for o in kept] == [o.name for o in flat] and len(kept) == 9
+    assert (tally["bills"], tally["votes"], tally["objects"]) == (3, 6, 9) == (
+        flat_tally["bills"], flat_tally["votes"], flat_tally["objects"])
+    assert tally["stopped_by"] == "scraper finished"
+
+
+def test_generator_shaped_scraper_still_obeys_the_bill_limit_and_object_cap():
+    tally = {}
+    kept = list(vj.cap_scrape_output(_scrape_of_generators(*[(1, f"HB{i}") for i in range(30)]), 3, 1000, tally))
+    assert [o.name for o in kept if o._type == "bill"] == ["HB0", "HB1", "HB2"] and tally["stopped_by"] == "bill limit"
+    tally = {}
+    kept = list(vj.cap_scrape_output(_scrape_of_generators((2, "HB1"), (50, "HB2")), 10, 10, tally))
+    assert [o.name for o in kept] == ["HB1-v0", "HB1-v1", "HB1"] and tally["stopped_by"] == "object cap"
+
+
+def test_a_plain_yield_scraper_and_empty_objects_behave_as_before():
+    tally = {}
+    source = [None, [], _Obj("bill", "HB1"), _Obj("bill", "HB2")]
+    kept = list(vj.cap_scrape_output(iter(source), 10, 100, tally))
+    assert [o.name for o in kept] == ["HB1", "HB2"] and tally["bills"] == 2
+    assert list(vj.cap_scrape_output(None, 10, 100, {})) == []
+
+
 def test_a_scraper_that_finishes_early_is_reported_as_finished():
     kept, tally = _capped([(1, "HB1"), (1, "HB2")], max_bills=20, max_objects=1000)
     assert len(kept) == 4 and tally["stopped_by"] == "scraper finished" and tally["bills"] == 2
