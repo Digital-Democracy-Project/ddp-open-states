@@ -1,0 +1,8 @@
+# Report: first nightlies on the v110 image: WA, US, PA, and the PA #380 export check (read-only; 12-01)
+
+From the ddp-sync log and the Fargate task log (read-only). Nothing changed by me. Voatz untouched. The revision number is not readable here; tasks started and ran, so the new secrets injection works.
+- **WA 02:30:** triggered 02:30:00, run wa-17c3d3c8b469, collection done 02:35:33, done 02:35:37, **336.5 s**, status ok.
+- **US 03:00:** triggered 03:01:43, run usa-574ea5f64878, collection done 03:03:15, done **97.3 s**. Warning for both chambers of session 119: "no usable filing figures for a successful run: expected marker missing, unreadable, or unparsed" (SYNC-213 check). Unmatched voters: new_names=0.
+- **PA 04:00 (the #380 check):** triggered 04:00:00, run pa-e3646204049a, collection done 04:01:31, loaded 04:01:35 (**collection 94.9 s**), pipeline done **235.4 s** with archive: `archived=True failed=0 sessions=1 status=completed` (was 7 h 12 m; old nights 403 on the export). Task log line: `PA OPEN-574: export of 2026-11-30 19:30:14-05:00 lists 5290 bills, 1 changed since 2026-11-28 09:48:58+00:00 (start=2026-11-30T09:48:58 minus 2 days, 0:00:00)`. No `mode=` text and no traceback or error in the task log window 04:00 to 04:03. SYNC-213 warning again for `pa.imported` (marker missing/unparsed). Unmatched voters 0; knowledge-base run 0 bills (5290 listed, none to check); archive hand-off: `archiver_triggered_legbot_no_sessions_touched`.
+Still collecting since 11-30 and 12-01 00:19: Florida session 2023, Massachusetts, Louisiana la-a544c606caf6 (read at ~04:30 UTC).
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
