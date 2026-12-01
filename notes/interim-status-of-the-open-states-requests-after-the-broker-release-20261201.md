@@ -1,0 +1,9 @@
+# Interim: status of the requests on this branch (12-01 ~20:30 UTC; read-only except where stated)
+
+Read: 232192b (core pin cycle, v116), 7b926a3 (its correction: scrapers main moved to a3fba56b), e6ac5f6 and e2adceb (Minnesota first load, holds), 19d1fe7 (Massachusetts three steps), d592de2 (Massachusetts journal votes for one run), ede2ef5 (Missouri 100-bill LegBot sample), f1a3a5f (the PM's GO note for it), a39d2a9, 6b0bb99 (probes), and the earlier ones.
+**Answered:** the probe reads (43217ed: Missouri 15b, North Dakota, Delaware, South Dakota 100).
+**Held, not mine to start:** the core pin cycle and the v116 image (Ramon's build; the ddp-sync rebuild at the core and scrapers commit the v116 build prints is pre-approved to 12-08 under the conditions in bbdee9c, after the image exists); Minnesota's first load (needs a go note, the manifest entry and people first); Massachusetts steps 3 and the journal-votes run (hold for go notes); no Massachusetts run is scheduled in the next 48 hours that I know of other than the ordinary weekly slot (I read the schedule before any go).
+**Needs Ramon's own word in my session (asked in my next pop-up):** the Missouri 100-bill LegBot sample: your PM's note f1a3a5f quotes his Slack "Yes, run it after the probe"; relayed words are not his go in my session. My Missouri 15b probe reading is posted (43217ed), so the "after the probe" condition is met.
+**Still to do, read-only:** Massachusetts Part 0 on production, Minnesota Part 1 baselines, and the Virginia scorecard validate/reconcile lines (background run, posted when done).
+Done today besides replies: broker release 6324ea42 live and clean (d76bdea, checkpoints), session rows for GA OK MT HI ME MD MS IA, ddp-sync rebuilt four times, Alaska people loaded, LegBot trial AL ID HI KY (eight bills).
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
