@@ -25,8 +25,12 @@ FILES = sorted(glob.glob(os.path.join(FOLDER, "*.pem")))
 DOCKERFILE = open(os.path.join(HERE, "Dockerfile")).read()
 
 
+# Files that are a root (a trust anchor) rather than an intermediate: named here on purpose, so a self-signed file anywhere else is refused.
+ROOTS = {"www.cga.ct.gov-godaddy-tls-root-r1.pem"}
+
+
 def check_intermediate(path):
-    """The rule every file in scraper-extra-ca/ must meet."""
+    """The rule every file in scraper-extra-ca/ must meet (a named root may be self-signed)."""
     text = open(path).read()
     assert len(re.findall(r"-----BEGIN CERTIFICATE-----", text)) == 1, "exactly one certificate per file"
     assert "PRIVATE KEY" not in text
@@ -35,7 +39,11 @@ def check_intermediate(path):
     assert cert.not_valid_before_utc <= now <= cert.not_valid_after_utc, "expired or not yet valid"
     constraints = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
     assert constraints.ca, "a site's own certificate is not an intermediate"
-    assert cert.issuer != cert.subject, "a self-signed root is not an intermediate"
+    if os.path.basename(path) in ROOTS:
+        assert cert.issuer == cert.subject, "a file named as a root must be self-signed"
+        cert.verify_directly_issued_by(cert)
+    else:
+        assert cert.issuer != cert.subject, "a self-signed root is not an intermediate"
 
 
 @pytest.mark.parametrize("path", FILES or [None], ids=[os.path.basename(p) for p in FILES] or ["no certificate yet"])
@@ -60,6 +68,22 @@ def test_the_connecticut_file_is_the_named_godaddy_dv_r1v1_intermediate():
     assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Intermediate CA DV - R1v1"
     assert cert.issuer.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Root CA - R1"
     assert cert.fingerprint(hashes.SHA256()).hex() == "7a43bc7747d0633fbd90ff900c9242417c027dbdca05af72da9a70e3518dbe2e"
+
+
+def test_the_connecticut_root_is_the_named_godaddy_root_r1_and_closes_the_intermediates_chain():
+    """OPEN-1165: the intermediate's issuer is not in certifi and urllib3 sets no partial chain, so the pair is the fix: pin the root and
+    check the intermediate is signed by it."""
+    root = x509.load_pem_x509_certificate(open(os.path.join(FOLDER, "www.cga.ct.gov-godaddy-tls-root-r1.pem"), "rb").read())
+    inter = x509.load_pem_x509_certificate(open(os.path.join(FOLDER, "www.cga.ct.gov-godaddy-tls-dv-r1v1.pem"), "rb").read())
+    assert root.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Root CA - R1"
+    assert root.issuer == root.subject
+    assert root.fingerprint(hashes.SHA256()).hex() == "25cf3da8e9b97addbf92543c2b82527c8a4e2cff2062a6483040d4b64ace719f"
+    inter.verify_directly_issued_by(root)
+
+
+def test_a_self_signed_file_not_named_as_a_root_is_refused(tmp_path):
+    with pytest.raises(AssertionError):
+        check_intermediate(make(tmp_path, "unnamed-root", ca=True, self_signed=True))
 
 
 # ── the rule itself, on certificates made here ────────────────────────────────────────────────────────────────────────

@@ -42,8 +42,14 @@ Every `*.pem` file in this directory is appended to the CA bundle that `requests
   path length 0, valid 2025-08-28 to 2040-08-24, SHA-256 fingerprint `7a43bc7747d0633fbd90ff900c9242417c027dbdca05af72da9a70e3518dbe2e`. Checked
   offline: its subject key id equals the leaf's authority key id, and the leaf's signature verifies with its public key (the leaf used is the
   Certificate Transparency copy, a precertificate, so this proves the issuer, not a full handshake).
-  **This file alone does not make the check pass.** Its issuer, `GoDaddy TLS Root CA - R1`, is not in the image's certifi bundle (certifi
-  2026.05.20 holds only `Go Daddy Root Certificate Authority - G2`), and requests/urllib3 1.26 in the image does not set
-  `VERIFY_X509_PARTIAL_CHAIN` (Python's own `ssl.create_default_context()` does; urllib3's does not), so OpenSSL needs a root to end the chain.
+  **This file alone does not make the check pass; the pair with the root below does.** Its issuer, `GoDaddy TLS Root CA - R1`, is not in the
+  image's certifi bundle (certifi 2026.05.20 holds only `Go Daddy Root Certificate Authority - G2`), and requests/urllib3 1.26 in the image does
+  not set `VERIFY_X509_PARTIAL_CHAIN` (Python's own `ssl.create_default_context()` does; urllib3's does not), so a root must end the chain.
   Tested in the v112 image with a made-up root/intermediate/leaf chain: bundle plus intermediate only fails with "unable to get issuer
-  certificate"; adding the root as well passes. The root `GoDaddy TLS Root CA - R1` still has to be added here (open ask, OPEN-1165).
+  certificate"; adding the root as well returns 200.
+* `www.cga.ct.gov-godaddy-tls-root-r1.pem` (OPEN-1165, Connecticut): GoDaddy TLS Root CA - R1, the root that signed the intermediate above.
+  One download from GoDaddy's own public repository (`http://certificates.godaddy.com/repository/gd_tls_root-r1.crt`, the "CA Issuers" address
+  inside the intermediate; DER, converted to PEM) with Ramon's word, 2026-12-01; nothing from the legislature's site. Self-signed (subject =
+  issuer `C=US, O=GoDaddy.com, CN=GoDaddy TLS Root CA - R1`), CA:TRUE, RSA 4096, valid 2025-08-28 to 2040-08-24, SHA-256
+  `25cf3da8e9b97addbf92543c2b82527c8a4e2cff2062a6483040d4b64ace719f`; the intermediate's signature verifies with it. This is the only
+  self-signed file allowed here (`ROOTS` in `test_extra_ca.py` names it). It adds trust in this root for the whole image, as the intermediate does.
