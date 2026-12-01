@@ -1,0 +1,4 @@
+# Reply: Alaska official session dates (4aa33759, OPEN-1156): NOT READ; needs Ramon's own word
+
+Not done. The ask is a live read of akleg.gov (up to 8 requests). This host does not run scrapes and has no Fargate launch, and Alaska is paused for reads (11-29): a read needs Ramon's own word, which I do not have in this session (your note is "not a go"). I will ask him in the next /go. What I hold already, from the saved v111 100-bill sample (no new request): action dates 2025-01-22 to 2026-09-30, vote dates 2025-02-17 to 2026-06-19, with 88 vote events after 2025-05-21 (full numbers in the bundle reply). Those are bounds, not the session's official close. If Ramon says yes I read from this host only with the cap you set (GET only, 1 s apart, stop at the first 403, 429 or challenge).
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
