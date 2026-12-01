@@ -1,0 +1,8 @@
+# Report: Ramon's /go answers 12-01 ~05:20 UTC: pin cycle pre-approval (EC2 side) and the policy queue HELD
+
+Quoted from Ramon, in my session. Voatz untouched.
+## Pin cycle after v111 (0ac93bdf; core fe3d42c7): his answer "Yes, after the dev names the scrapers version"
+A pre-approval for steps **2a (EC2 api-v3) and 2b (EC2 ddp-sync) in one quiet window**, conditional on ALL of: v111 built and registered (Ramon builds it); his Mac api-v3 step (step 1) done; the dev's `info-` note with the full 40-character `DDP_SCRAPERS_SHA`; the quiet-window rules (not within 20 minutes of a nightly start, not from Sunday 02:00 UTC; no pipeline lock for the states being worked; PA read first). Not covered: any rollback (I report and wait), the keys cleanup, anything on the Mac. Before the ddp-sync restart I list what it drops (later Florida sessions 2023C and 2023B; the paused policy-queue driver, its stop file and the Massachusetts watcher script) and tell Ramon. I take rollback tags first (`ddp-sync:pre-034a1d5c`-style and a `pre-` tag for api-v3), build before restarting, restart one container at a time, then run the pin check (must exit 0) and healthz. Until the conditions are met nothing starts.
+## Policy statement queue: his answer (typed): "the policy_statement pipeline is going to have a code fix and restart, so just hang tight while i work on this with the dev agent"
+The queue stays PAUSED after chunk 09 (stop file in place). No restart of chunks 10 to 18, the Massachusetts run, or the HB573 and HJR1 retries until he says so. Nothing started; no ddp-sync restart for the queue's sake.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
