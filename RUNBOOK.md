@@ -877,6 +877,11 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   403 happens there), so gate A saves its refusal itself with the same rules into the same folder; the cap of 5 is shared with gate D's, gate A's error line is
   unchanged, and gate A's details get a `responses:` line naming the saved file. Only gate A makes the scraper's own request before gate D.
   The body is saved as the site sent it, unredacted (a server can echo what it was sent, such as the task's egress address): read it before sharing. **Needs an image built after OPEN-1130.**
+  **FTP data ports (OPEN-1134).** A `--fargate` probe of a state that reads FTP (Texas) also records which passive-mode data ports the server named, so a
+  firewall rule can be narrowed to what it uses. No option: gate D's report gets one line `ftp data ports (OPEN-1134): N data connection(s), K distinct
+  port(s), min A, max B, ports [...]` (the list only when 50 or fewer distinct) and `result.json` gets `ftp_data_ports`; both only when a data connection was
+  made. Port numbers only: the address in the server's reply is never recorded. Read it with the prod agent's next read of that probe. **Needs an image built
+  after OPEN-1134.** Decision rule for Texas (OPEN-1113): all ports in one band -> narrow the rule to that band plus a margin; spread over the range -> keep 1024-65535.
   `report.md` has one `responses:` line per saved response plus a count line; `result.json` has `record_responses` and `responses`.
   The body is what the site sent: check a saved page for a session token before sharing it. Only the dry scrape's requests are
   recorded (not `--save-pages` / `--save-documents` fetches). **Needs an image built after this change** (older image: exit 2).
