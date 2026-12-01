@@ -2098,3 +2098,61 @@ ak:
   onboarding:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ak/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v111 100-bill probe YELLOW (prod note 52bd3b6, 2026-12-01); go-live ticket OPEN-978; people loaded on production 2026-12-01 (prod note d5e3846)
+
+# hand-written from the Fargate probes (10-31 RED: key missing; v110 and v112 YELLOW: gates A, C, D, I pass; prod notes 5417ca9 and 27afd83) on 2026-12-01 (OPEN-1176). new-jurisdiction could not be used: the only saved result.json is the 10-31 RED one (gate A failed at import, so gate B recorded nothing); values below are checked against the scraper code at scrapers main.
+dc:
+  name: District of Columbia
+  status: probing
+  scraper_module: dc      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/district:dc/government"
+  scrape:
+    probe_urls: [https://lims.dccouncil.gov]   # the host the scraper reads (scrapers/dc/bills.py _API_BASE_URL and __init__.py session list); v112 sample: 11 requests, all to it
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no dc-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # DC registers no separate "votes" scraper (scrapers/dc/__init__.py: scrapers = {events, bills}); votes ARE yielded by the bills scraper (4 vote events on the v110 3-bill sample, 11 on the v112 10-bill sample, named voters 11 of 11). `true` would fail the run ("no such scraper", cloud_collector.scraper_has_votes)
+    start_filter: false            # DCBillScraper.scrape(self, session=None) has no start= argument, so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no dc-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # no refusal, 403, 429 or challenge in the 10-31, v110 or v112 probes (prod notes 5417ca9, 27afd83). Revisit if a scrape is refused
+    fargate_safe: true  # the dry scrapes ran on Fargate and finished (v110: 3 bills; v112: 10 bills in 13.9 s, 11 requests); no cookie needed (profile none)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # core ddp/main has no clean_text for dc. Text noise is not yet measured on DC data
+  chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1176): the Council is one house (unicameral). Its name "Council of the District of Columbia" is taken from the Council's own LIMS API host and the known official name, NOT from a legislature page read here; confirm from dccouncil.gov before the entry leaves probing
+    unicameral: true            # one house: its one name is in upper (BROKER-456 reads OpenStates' `legislature` as upper)
+    upper: Council of the District of Columbia
+    lower: null
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: ["DC_API_KEY"]   # required: the scraper reads os.environ["DC_API_KEY"] in a class body (bills.py) and in get_session_list, so a missing key fails at import with a bare KeyError; the key reaches the Fargate task through the Secrets Manager release (OPEN-880/OPEN-214; v110 probe: key accepted)
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/dc/report.md   # on notes/ops-handoff (10-31 RED, key missing); newer: v110 and v112 probes YELLOW (prod notes 5417ca9, 27afd83, 2026-12-01); go-live ticket OPEN-1070
