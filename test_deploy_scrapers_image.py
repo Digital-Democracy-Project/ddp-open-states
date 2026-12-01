@@ -542,7 +542,7 @@ def test_the_california_family_follows_every_release_by_deriving_from_the_new_ta
     assert proc.returncode == 0
 
 
-def _release_run(tmp_path, fail_check=False, fail_ca_push=False):
+def _release_run(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None):
     """Run the REAL release script end to end with stand-in docker, aws, git and colima commands that only log what they are asked."""
     bindir, home, log = tmp_path / "bin", tmp_path / "home", tmp_path / "calls.log"
     bindir.mkdir()
@@ -564,6 +564,8 @@ def _release_run(tmp_path, fail_check=False, fail_ca_push=False):
         f.write_text(f'#!/usr/bin/env bash\necho "{name} $*" >> "{log}"\n{body}\n')
         f.chmod(0o755)
     e = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "DDP_COLIMA_TEST_SH": str(tmp_path / "colima-test.sh")}
+    if core_ref is not None:
+        e["DDP_CORE_REF"] = core_ref
     p = subprocess.run(["bash", os.path.join(HERE, "deploy-scrapers-image.sh")], env=e, capture_output=True, text=True, timeout=120)
     return p, (log.read_text().splitlines() if log.exists() else [])
 
@@ -620,3 +622,110 @@ def test_the_cli_refuses_a_family_other_than_the_two_california_ones(tmp_path):
                             str(tmp_path / f"{family}.json"), "ca-v99", family], capture_output=True, text=True)
         assert (p.returncode == 0) == ok, family
         assert (tmp_path / f"{family}.json").exists() == ok       # a refused family writes nothing
+
+
+# ── OPEN-1148: DDP_CORE_REF pins the core the image carries ───────────────────────────────────────────────────────────
+STUB_CORE = "1" * 40   # what the stand-in docker reports as /opt/openstates-core/DDP_CORE_COMMIT
+
+
+def _shared_build(calls):
+    return next(c for c in calls if c.startswith("docker build") and "-f Dockerfile ." in c)
+
+
+def test_without_a_core_ref_the_build_gets_main_exactly_as_before(tmp_path):
+    p, calls = _release_run(tmp_path)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    assert "--build-arg OPENSTATES_CORE_REF=main " in _shared_build(calls)
+    assert "(DDP_CORE_REF=main)" in p.stdout
+    # nothing else changed about the build line
+    assert "--no-cache --platform linux/arm64 --secret id=github_token,env=GITHUB_PERSONAL_ACCESS_TOKEN" in _shared_build(calls)
+
+
+@pytest.mark.parametrize("ref", ["release-2026-12", "v1.4.0", "feature/x"])
+def test_a_branch_or_tag_is_passed_through_to_the_build(tmp_path, ref):
+    p, calls = _release_run(tmp_path, core_ref=ref)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    assert f"--build-arg OPENSTATES_CORE_REF={ref} " in _shared_build(calls)
+
+
+def test_a_full_sha_is_passed_to_the_build_and_the_release_goes_ahead_when_the_image_records_it(tmp_path):
+    p, calls = _release_run(tmp_path, core_ref=STUB_CORE)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    assert f"--build-arg OPENSTATES_CORE_REF={STUB_CORE} " in _shared_build(calls)
+    assert any(c.startswith("docker push") for c in calls)
+
+
+def test_an_image_that_carries_another_core_than_the_sha_asked_for_is_never_pushed_or_registered(tmp_path):
+    asked = "034a1d5c235d195d55bf20c5b859da991339daf2"
+    p, calls = _release_run(tmp_path, core_ref=asked)   # the stand-in image reports 1111...
+    assert p.returncode != 0
+    assert f"DDP_CORE_REF is {asked} but the image carries {STUB_CORE}" in p.stderr
+    assert not any(c.startswith("docker push") for c in calls)
+    assert not any("register-task-definition" in c for c in calls) and "run-task" not in "\n".join(calls)
+
+
+@pytest.mark.parametrize("ref", ["034a1d5c", "034a1d5", "a" * 39, "-x", "a b", "x;rm", "$(id)", ".." + "a" * 120])
+def test_a_ref_that_is_not_a_name_or_a_full_sha_stops_before_anything_is_built(tmp_path, ref):
+    p, calls = _release_run(tmp_path, core_ref=ref)
+    assert p.returncode != 0
+    assert "DDP_CORE_REF" in p.stderr and "Nothing was built" in p.stderr
+    assert calls == []          # not one docker, aws or git call
+
+
+def test_the_california_build_takes_no_core_arg_because_it_is_built_on_the_shared_image(tmp_path):
+    p, calls = _release_run(tmp_path, core_ref=STUB_CORE)
+    ca = next(c for c in calls if c.startswith("docker build") and "-f Dockerfile.california" in c)
+    assert "OPENSTATES_CORE_REF" not in ca
+    assert "OPENSTATES_CORE_REF" not in open(os.path.join(HERE, "Dockerfile.california")).read()
+
+
+def _dockerfile_core_step(tmp_path):
+    """The Dockerfile's core/scrapers fetch step as a bash script, its paths moved into tmp_path, run with a stand-in git."""
+    text = open(os.path.join(HERE, "Dockerfile")).read()
+    m = re.search(r"\nRUN --mount=type=secret,id=github_token \\\n(.*?)\n\n", text, re.S)
+    assert m, "the core fetch step was not found"
+    body = m.group(1).replace("\\\n", " ")
+    body = body.replace("/run/secrets/github_token", str(tmp_path / "token")).replace("/opt/", f"{tmp_path}/opt/")
+    return body.replace("rm -rf", "echo removed")
+
+
+def _run_core_step(tmp_path, ref, head=None):
+    (tmp_path / "token").write_text("TKN")
+    (tmp_path / "opt").mkdir(exist_ok=True)
+    bindir = tmp_path / "gbin"
+    bindir.mkdir(exist_ok=True)
+    log = tmp_path / "git.log"
+    # stand-in git: logs every call; `rev-parse HEAD` answers `head`; init/clone make the folder
+    (bindir / "git").write_text(
+        '#!/usr/bin/env bash\necho "git $*" >> "%s"\n'
+        'case "$*" in *"rev-parse HEAD"*) echo "%s";; esac\n'
+        'if [ "$1" = init ]; then mkdir -p "$3"; fi\n'
+        'if [ "$1" = clone ]; then for l; do :; done; mkdir -p "$l"; fi\nexit 0\n' % (log, head or ref))
+    os.chmod(bindir / "git", 0o755)
+    env = {"PATH": f"{bindir}:/usr/bin:/bin", "OPENSTATES_CORE_REF": ref, "OPENSTATES_SCRAPERS_REF": "main"}
+    p = subprocess.run(["bash", "-e", "-c", _dockerfile_core_step(tmp_path)], env=env, capture_output=True, text=True)
+    return p, (log.read_text().splitlines() if log.exists() else [])
+
+
+def test_the_dockerfile_still_clones_a_branch_exactly_as_before(tmp_path):
+    p, calls = _run_core_step(tmp_path, "main")
+    assert p.returncode == 0, p.stderr
+    assert any(c.startswith("git clone --branch main --depth 1 https://x-access-token:TKN@github.com/Digital-Democracy-Project/openstates-core.git") for c in calls)
+    assert not any(" fetch " in c for c in calls)
+
+
+def test_the_dockerfile_fetches_a_full_sha_directly_and_records_it(tmp_path):
+    sha = "034a1d5c235d195d55bf20c5b859da991339daf2"
+    p, calls = _run_core_step(tmp_path, sha)
+    assert p.returncode == 0, p.stderr
+    assert any(c.endswith(f"fetch -q --depth 1 https://x-access-token:TKN@github.com/Digital-Democracy-Project/openstates-core.git {sha}") for c in calls)
+    assert any(c.endswith("checkout -q FETCH_HEAD") for c in calls)
+    assert not any("clone --branch" in c and "openstates-core" in c for c in calls)
+    assert (tmp_path / "opt/openstates-core/DDP_CORE_COMMIT").read_text().strip() == sha
+
+
+def test_the_dockerfile_stops_when_the_checked_out_commit_is_not_the_sha(tmp_path):
+    sha = "034a1d5c235d195d55bf20c5b859da991339daf2"
+    p, _ = _run_core_step(tmp_path, sha, head="f" * 40)
+    assert p.returncode != 0
+    assert not (tmp_path / "opt/openstates-core/DDP_CORE_COMMIT").exists()

@@ -890,7 +890,9 @@ step matters — a newer pip breaks one of the pinned deps' build.
   DDP-HOT is not mounted or the VM is not running (nothing is built, pushed or cloned; it never falls back to the main VM that
   holds CAMS's Postgres and Redis), and empties the test VM's build cache on exit, success or failure. The image lives on the
   test VM, so run `check-core-pin-drift.py --image` with the `DOCKER_HOST` the script prints. `DDP_COLIMA_TEST_SH` overrides
-  the helper's path (the tests use it); an empty value does not turn the check off. **Do not add a second build path or
+  the helper's path (the tests use it); an empty value does not turn the check off. **`DDP_CORE_REF`** (OPEN-1148; branch, tag or
+  full 40-character sha, default `main`) is passed as `--build-arg OPENSTATES_CORE_REF`; the Dockerfile fetches a sha directly, and the
+  script refuses to push an image whose recorded core is not that sha. Do not add a second way to pin the core. **Do not add a second build path or
   call `docker` before step 0a.**
   **Scraper API keys (OPEN-880):** `DB_DROP_PLAIN_ENV` (names removed from `ddp-scrapers-db` only) and
   `COLLECTION_PLAIN_TO_SECRET` + `TASK_<NAME>_SECRET_ARN` (names turned into `secrets` entries on `ddp-scrapers`, copied
