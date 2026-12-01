@@ -615,3 +615,46 @@ def test_record_responses_is_refused_over_forty_or_negative_before_any_launch(ca
                 pof.main(["ri", "--dry-run", "--record-responses", bad])
         assert pof.main(["ri", "--dry-run", "--record-responses", "40"]) == 0
     assert "takes 0 to 40 (got 41)" in capsys.readouterr().err
+
+
+# ── OPEN-1137: --also-host HOST is passed to the task, only with --save-pages and one state ──
+
+
+def test_task_command_carries_also_host_only_when_asked_for():
+    base = ["il", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    pages = ["https://ftp.ilga.gov/"]
+    assert pof.task_command("il", 10, 400, 0, pages) == base + ["--save-pages", *pages]
+    assert pof.task_command("il", 10, 400, 0, pages, None, 0, False, None) == base + ["--save-pages", *pages]
+    assert pof.task_command("il", 10, 400, 0, pages, None, 0, False, "ftp.ilga.gov") == base + ["--save-pages", *pages, "--also-host", "ftp.ilga.gov"]
+    assert pof.task_overrides("il", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_also_host_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["il"], "20261130", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, save_pages=["https://ftp.ilga.gov/"],
+                   also_host="ftp.ilga.gov")
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--also-host", "ftp.ilga.gov"]
+    assert len(json.dumps(ecs.calls[0]["overrides"])) < 500  # far inside ECS's 8,192-character overrides limit
+
+
+def test_also_host_is_refused_before_aws_without_save_pages_or_for_anything_but_a_host_name(tmp_path):
+    import pytest
+
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["il", "--dry-run", "--also-host", "ftp.ilga.gov"],
+                     ["il", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "https://ftp.ilga.gov"],
+                     ["il", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "10.0.0.1"],
+                     ["il", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "ftp.ilga.gov/x"],
+                     ["--all", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "ftp.ilga.gov"]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+
+
+def test_dry_run_shows_also_host_and_the_default_output_is_unchanged(tmp_path, capsys):
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["il", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--save-pages", "https://ftp.ilga.gov/"]) == 0
+        before = capsys.readouterr().out
+        assert pof.main(["il", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--save-pages", "https://ftp.ilga.gov/",
+                         "--also-host", "ftp.ilga.gov"]) == 0
+        after = capsys.readouterr().out
+    assert "also-host" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --also-host ftp.ilga.gov"

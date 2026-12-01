@@ -19,6 +19,8 @@ import os
 import sys
 from unittest.mock import patch
 
+import pytest
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _LOADER = importlib.machinery.SourceFileLoader("verify_jurisdiction", os.path.join(_HERE, "verify-jurisdiction"))
 _SPEC = importlib.util.spec_from_loader("verify_jurisdiction", _LOADER)
@@ -3448,6 +3450,76 @@ def test_main_gives_gate_a_and_gate_d_the_same_summary_only_when_asked(tmp_path,
 
     run([])
     assert seen["a"] is None and not seen["d"]
+
+
+# ── OPEN-1137: --also-host names ONE extra host (the declared site's host without www., or a subdomain of it) for one run's --save-pages ──
+
+_IL_SITE = "http://www.ilga.gov/"  # the declared site of Illinois in the openstates metadata
+_IL_REPO = "https://ftp.ilga.gov/"
+
+
+def test_also_host_admits_the_same_site_repository_and_the_report_says_so(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_IL_REPO], _IL_SITE, also_host="ftp.ilga.gov")
+    assert src.gets == [_IL_REPO] and len(summ["saved"]) == 1
+    assert summ["allowed_hosts"] == {"www.ilga.gov": "declared site", "ftp.ilga.gov": "also-host (named for this run)"}
+    assert summ["also_host"] == {"host": "ftp.ilga.gov", "refused": None}
+    assert "--also-host ftp.ilga.gov: accepted for this run" in "\n".join(vj.page_report_lines(summ, None))
+
+
+def test_without_the_flag_the_exact_host_rule_is_unchanged(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_IL_REPO], _IL_SITE)
+    assert src.gets == [] and "also_host" not in summ
+    assert summ["pages"][0]["outcome"].startswith("refused before any request")
+    assert list(summ["allowed_hosts"]) == ["www.ilga.gov"]
+
+
+def test_the_apex_of_the_declared_site_may_be_named_too(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, ["https://ilga.gov/x"], _IL_SITE, also_host="ilga.gov")
+    assert src.gets == ["https://ilga.gov/x"]
+
+
+@pytest.mark.parametrize("host", [
+    "notilga.gov", "ilga.gov.evil.example", "evil.example", "www.azleg.gov", "10.0.0.1", "ftp.ilga.gov:21", "https://ftp.ilga.gov",
+    "ftp.ilga.gov/x", "user@ftp.ilga.gov", "", "ftp.ilga.gov.", "ftp ilga.gov", "ilga", "-ftp.ilga.gov", "FTP.EVIL.EXAMPLE",
+])
+def test_a_host_that_is_not_the_declared_sites_is_refused_before_any_request(tmp_path, monkeypatch, host):
+    urls = [_IL_REPO, f"https://{host}/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _IL_SITE, also_host=host or None) if host else _gate_d_pages(tmp_path, monkeypatch, urls, _IL_SITE)
+    assert src.gets == [] and all(e["outcome"].startswith("refused before any request") for e in summ["pages"])
+    if host:
+        assert summ["also_host"]["refused"] and "ftp.ilga.gov" not in summ["allowed_hosts"]
+        assert "refused (" in "\n".join(vj.page_report_lines(summ, None))
+
+
+def test_the_named_host_is_exact_not_a_suffix_and_the_look_alikes_stay_refused(tmp_path, monkeypatch):
+    urls = ["https://x.ftp.ilga.gov/x", "https://ftp.ilga.gov.evil.example/x", "https://evilftp.ilga.gov/x", "ftp://ftp.ilga.gov/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _IL_SITE, also_host="ftp.ilga.gov")
+    assert src.gets == []
+
+
+def test_also_host_is_not_added_for_a_state_with_no_declared_site(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_IL_REPO], None, also_host="ftp.ilga.gov")
+    assert src.gets == [] and summ["allowed_hosts"] == {} and summ["also_host"]["refused"]
+
+
+def test_also_host_does_not_loosen_the_stop_or_the_cap(tmp_path, monkeypatch):
+    src = _PageSource(answers={_IL_REPO: (b"", 503)}, need=None)
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    monkeypatch.setattr(vj, "save_pages", (lambda real: lambda *a, **k: real(*a, **{**k, "sleep": lambda s: None}))(vj.save_pages))
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(_no_bill_scraper(src, tmp_path), _IL_SITE), "st", None, 5, str(tmp_path / "data"),
+                  save_pages_urls=[_IL_REPO, "https://ftp.ilga.gov/Legislation/"], page_summary=summ, also_host="ftp.ilga.gov")
+    assert src.gets == [_IL_REPO] and summ["stopped"]  # the first refusal ends the run: the second page is never asked for
+
+
+def test_also_host_needs_save_pages_and_a_plain_host_name_and_asks_for_nothing_otherwise(capsys):
+    for argv in (["il", "--fargate", "--also-host", "ftp.ilga.gov"],
+                 ["il", "--fargate", "--save-pages", _IL_REPO, "--also-host", "https://ftp.ilga.gov"],
+                 ["il", "--fargate", "--save-pages", _IL_REPO, "--also-host", "10.1.2.3"],
+                 ["il", "--fargate", "--save-pages", _IL_REPO, "--also-host", "ftp.ilga.gov:21"]):
+        with pytest.raises(SystemExit):
+            vj.main(argv)
+    assert "also-host" in capsys.readouterr().err
 
 
 # ── OPEN-1134: the FTP data ports a server names (passive replies), numbers only ──────────────────────────────────────
