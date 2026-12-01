@@ -2086,7 +2086,7 @@ ak:
     cooldown_s: null
   quality:
     diff_cleaner: none  # OPEN-1167: none. core ddp/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
-  chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1167): Senate and House of Representatives are NOT confirmed from a legislature page. akleg.gov answered Cloudflare 526 on 2026-11-29 (no retry) and no saved page or probe note names the chambers; the scrapers only say (H)/(S) and "House Journal"/"Senate Journal". Both names are the standard ones and match the scrapers' own House/Senate codes, but the entry stays flagged until akleg.gov (e.g. a member or committee page) is read by a capped read Ramon allows
+  chambers:  # OPEN-1167: confirmed by Ramon 2026-12-01 ("Yes, use those names"): Alaska House of Representatives / Alaska Senate; stored as the plain chamber names, like every other bicameral state
     unicameral: false
     upper: Senate
     lower: House of Representatives
