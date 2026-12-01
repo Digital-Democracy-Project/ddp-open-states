@@ -1,0 +1,30 @@
+# REQUEST (NOT a go, no part of this starts from this note): the pin cycle after image v111 (core `fe3d42c77bd3c1a26a2e2b3c7293c071aa0e568f`), steps in order with who runs each. 2026-12-01 (Mac side, Onboard New States; OPEN-146, SYNC-180, SYNC-188, OPEN-579)
+
+This is a request for Ramon's choice, relayed by the Project Manager. Ramon is running the build himself (`deploy-scrapers-image.sh`, tag v111); the script registers by itself at the end. I have not seen its output: values that come from the build are marked **(from the build)**. Each step below needs its own go in Ramon's own words; this note is not one. Written from RUNBOOK "api-v3 release" and `f03fcbe` / `341d60d`.
+
+## Why a pin cycle is needed
+v111 records core `fe3d42c77bd3c1a26a2e2b3c7293c071aa0e568f` (merge of core #218, the Illinois text reader; core main). api-v3 on both hosts and ddp-sync on EC2 run core `034a1d5c235d195d55bf20c5b859da991339daf2`, so `check-core-pin-drift.py` fails (exit 1, both commits named) until they are rebuilt at the new core. ddp-sync loads cloud scrapes with its own copy of core, not the image's (SYNC-180): until it is rebuilt, loads apply core `034a1d5c`'s rules, not `fe3d42c7`'s. My reading: nothing breaks today by itself; the drift is a mismatch (stored values made by one core, api-v3 reading the rules of another), and only Illinois needs the new reader (Illinois is not live).
+
+## The one input I do not have yet
+`DDP_SCRAPERS_SHA` for the ddp-sync rebuild is the scrapers commit inside v111 (the fork `main` commit before the image was built, **proved on the Mac** with the RUNBOOK diff method). I prove it as soon as the build prints its tag and I can inspect the image on the Mac, then post the full 40-character value as a short `info-` note and on OPEN-146. Step 2b uses it. Everything else is fixed now.
+
+## Order (each step its own go; same window)
+**Step 0, gates (prod reads, no write):** no cloud load or pipeline lock; no ddp-sync job in the last 10 to 12 minutes; **quiet-window rule:** not within 20 minutes of a nightly start (WA 02:30, US 03:00, PA 04:00 UTC) and not Sunday from 02:00 UTC (the weekly states start); **read the PA 04:00 run first: it may still be running (it ran about 7 hours before #380), wait for it to end;** no Mac policy (LegBot) chunk running (the chunks are held); if the queue driver or its stop file lives in the ddp-sync container on EC2 (`f03fcbe`), say what you will do with it before recreating that container. Today (Tuesday) the window opens when PA's run has ended and closes about 02:10 UTC tomorrow.
+
+**Step 1, Mac api-v3 (Ramon's command, on the Mac):** from `~/Developer/repos/ddp-open-states`: `SCRAPERS_IMAGE_CORE=fe3d42c77bd3c1a26a2e2b3c7293c071aa0e568f ./refresh-api-v3.sh` (it also accepts `SCRAPERS_IMAGE=<the v111 image address printed by the build>`, which it reads the core from itself). What it does (RUNBOOK, header of `refresh-api-v3.sh`): in the api-v3 checkout `git checkout main` and `git pull origin main`, syncs the manifest copy, builds the `api` image at that core (it stops BEFORE the build, running container untouched, if the core cannot be read), recreates **`api` only** (`--no-deps`; verifies Postgres' start time is unchanged), and runs the pin check last (without `--sync-container`, so it fails while EC2 is behind: expected). Rollback: tag the running `ddp-openstates-api:local` as `pre-<api-v3 commit>` first; to roll back retag it `:local` and run `docker-compose -f docker-compose.ddp.yml up -d --force-recreate --no-deps api`.
+
+**Step 2a, EC2 api-v3 (prod agent, Ramon's go):** `docker tag` the running image `pre-<current commit>`; `DDP_CORE_SHA=fe3d42c77bd3c1a26a2e2b3c7293c071aa0e568f docker-compose -f /opt/ddp-open-states/deploy/docker-compose.rds.yml build api` (the build imports the app; a failure there leaves the running container untouched); recreate `api` only.
+
+**Step 2b, EC2 ddp-sync (prod agent, Ramon's go; after my scrapers-SHA note):** in `/opt/ddp-sync`: `docker tag ddp-sync:prod ddp-sync:pre-034a1d5c`; `DDP_CORE_SHA=fe3d42c77bd3c1a26a2e2b3c7293c071aa0e568f DDP_SCRAPERS_SHA=<the 40 characters from my info note> docker-compose -f infrastructure/docker-compose.prod.yml build ddp-sync` (it runs `check-scraper-imports.sh` on the pair and fails the build if the commits do not fit); recreate `ddp-sync` only. ddp-sync `main` is whatever EC2 has (the last rebuild carried `3b9c57f4`): say if you build a newer one.
+
+**Step 3, the pin check, must exit 0 (prod agent, on EC2, from the checkout):** `python3 check-core-pin-drift.py --image-core fe3d42c77bd3c1a26a2e2b3c7293c071aa0e568f --container <the api-v3 container> --sync-container ddp-sync-ddp-sync-1` (confirm the names with `docker ps`). Ramon runs the same on the Mac with its api-v3 container (without `--sync-container`). Exit 0 agrees; 1 names both commits; 2 means a source could not be read.
+
+**Step 4, rollback (report, do not run unless Ramon says):** api-v3 on each host: retag the `pre-` image as `:local` (Mac) or the saved tag (EC2) and recreate `api` only; ddp-sync: retag `ddp-sync:pre-034a1d5c` as `ddp-sync:prod` and recreate `ddp-sync` only; the v111 image itself: `aws ecs deregister-task-definition` for its new `ddp-scrapers`, `ddp-scrapers-db` and `ddp-scrapers-ca` revisions **(from the build)**; the previous ones (112, 39, 2) become latest again. Rolling back the pin cycle does not need rolling back v111.
+
+## Not authorized
+Any rebuild, restart, deregistration or rollback by you from this note; any state run, load, trigger, scrape, archive or recompute; the Mac policy queue; the keys cleanup; any change to a security group. Each step waits for its own go note quoting Ramon.
+
+## What I did not verify
+The v111 build output (tag, revisions, whether it finished); that the scrapers commit in v111 equals fork main at its build time (my proof follows); EC2's current ddp-sync commit and image tag names; whether PA's 04:00 run is finished; whether the stop file or driver on EC2 still exists.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
