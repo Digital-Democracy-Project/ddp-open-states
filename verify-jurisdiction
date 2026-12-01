@@ -629,6 +629,20 @@ def run_gate_c(media_types_present, conversion_functions_for_state, st):
     )
 
 
+def flatten_scrape_output(objects):
+    """What `Scraper.do_scrape` in openstates-core (base.py) does with scrape()'s output, lazily (OPEN-1168): an
+    empty object is skipped, and an object with `__iter__` (a generator or list) is iterated one level and its
+    items passed on. Minnesota's and Iowa's scrape() does `yield self.get_bill_info(...)`, one generator per
+    bill; without this the probe counted the generators, not the bills, and read 0 bills."""
+    for obj in objects or []:
+        if not obj:
+            continue
+        if hasattr(obj, "__iter__"):
+            yield from obj
+        else:
+            yield obj
+
+
 def cap_scrape_output(objects, max_bills, max_objects, tally):
     """Pass on a scraper's output until `max_bills` bills have gone by, or `max_objects` objects in all
     (OPEN-459). The object cap bounds what is *pulled* from the scraper, not only what is kept: every vote
@@ -639,13 +653,15 @@ def cap_scrape_output(objects, max_bills, max_objects, tally):
     When the cap is reached the group being held is dropped, so a bill whose votes alone pass the cap is
     not sampled (the gate then says to raise --max-objects). Scrapers that yield a bill's votes after it,
     or apart from their bills, lose those votes (Florida's come after all its bills). `tally` is filled in:
-    bills, votes, objects and stopped_by ("bill limit", "object cap", "scraper finished")."""
+    bills, votes, objects and stopped_by ("bill limit", "object cap", "scraper finished"). Yielded generators
+    are flattened first, as core does (`flatten_scrape_output`), so the caps count real objects."""
     tally.update(bills=0, votes=0, objects=0, stopped_by=None)
     pending = []
-    for obj in objects:
+    for obj in flatten_scrape_output(objects):
         pending.append(obj)
         if tally["objects"] + len(pending) > max_objects:
             tally["stopped_by"] = "object cap"
+            tally["held"] = len(pending) - 1  # objects waiting for a bill that never came (OPEN-1168)
             return
         if getattr(obj, "_type", None) != "bill":
             continue
@@ -1387,17 +1403,23 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     if error_traceback:
         details.append(error_traceback)
 
-    if error_text:
+    cap_first = n_objects == 0 and tally.get("stopped_by") == "object cap"
+    # OPEN-1168: when the cap fills before the first bill, core's do_scrape then raises "no objects returned" because the cap
+    # passed nothing on; that error is a consequence of the cap, so the probe's own reason is what the report shows (a real
+    # scraper error, any other text, still wins).
+    cap_consequence = cap_first and (not error_text or "no objects returned" in error_text)
+    if cap_consequence:
+        status = "warn"
+        summary = (
+            f"cap reached before the first bill ({tally.get('held', max_objects)} objects held): the {max_objects}-object cap "
+            "was reached before the first bill arrived, so nothing was sampled (this scraper yields a bill's votes "
+            "before it); raise --max-objects to sample this state"
+        )
+    elif error_text:
         status = "fail"
         summary = f"dry scrape raised: {error_text}"
         if blocked:
             summary += " (looks like a block-page/WAF signature)"
-    elif n_objects == 0 and tally.get("stopped_by") == "object cap":
-        status = "warn"
-        summary = (
-            f"the {max_objects}-object cap was reached before the first bill arrived, so nothing was sampled "
-            "(a bill's votes come before it); raise --max-objects to sample this state"
-        )
     elif n_objects == 0:
         status = "fail"
         summary = "dry scrape completed but wrote zero objects"

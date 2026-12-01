@@ -2444,7 +2444,10 @@ and passes them on together: a bill's votes are never kept without the bill. Whe
 held is dropped; a bill whose votes alone pass the cap is not sampled, and gate D then **warns** (yellow, not red)
 and says to raise `--max-objects`. A scraper that yields votes after their bill or apart from it loses them (Florida's
 come after all its bills, so its sample has none). Gate D's details say how many bills and votes the sample held and
-what stopped it. **Do not put `itertools.islice` on a scraper's output again:** it counts objects, and Colorado's
+what stopped it. `cap_scrape_output()` first runs the output through `flatten_scrape_output()`, which does what core's
+`do_scrape` does (skip empty objects, iterate one level of yielded generators/lists), so a scraper that does
+`yield self.get_bill_info(...)` (Minnesota, Iowa) is counted by its real bills, not one generator each (OPEN-1168; before
+that the probe read 0 bills, RED). When the cap fills before the first bill (New Jersey yields all its votes first), core's `do_scrape` then raises "no objects returned"; gate D treats that as a consequence of the cap and shows its own yellow `cap reached before the first bill (N objects held)` instead (any other scraper error still fails). Takes effect in the next scrapers image. **Do not put `itertools.islice` on a scraper's output again:** it counts objects, and Colorado's
 "20" was 1 bill and 19 votes (2026-10-30).
 
 Output is a scored green/yellow/red report, checked into `notes/` (e.g.

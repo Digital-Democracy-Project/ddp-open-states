@@ -1295,6 +1295,40 @@ def test_a_bill_group_that_would_pass_the_object_cap_is_dropped_whole():
 
 
 
+def _scrape_of_generators(*groups):
+    """Minnesota's shape (OPEN-1168): scrape() does `yield self.get_bill_info(...)`, one generator per bill."""
+    for votes, bill in groups:
+        yield _scrape_of((votes, bill))
+
+
+def test_yielded_generators_are_flattened_like_core_does():
+    groups = [(2, "HB1"), (3, "HB2"), (1, "HB3")]
+    flat, flat_tally = _capped(groups, max_bills=10, max_objects=1000)
+    tally = {}
+    kept = list(vj.cap_scrape_output(_scrape_of_generators(*groups), 10, 1000, tally))
+    assert [o.name for o in kept] == [o.name for o in flat] and len(kept) == 9
+    assert (tally["bills"], tally["votes"], tally["objects"]) == (3, 6, 9) == (
+        flat_tally["bills"], flat_tally["votes"], flat_tally["objects"])
+    assert tally["stopped_by"] == "scraper finished"
+
+
+def test_generator_shaped_scraper_still_obeys_the_bill_limit_and_object_cap():
+    tally = {}
+    kept = list(vj.cap_scrape_output(_scrape_of_generators(*[(1, f"HB{i}") for i in range(30)]), 3, 1000, tally))
+    assert [o.name for o in kept if o._type == "bill"] == ["HB0", "HB1", "HB2"] and tally["stopped_by"] == "bill limit"
+    tally = {}
+    kept = list(vj.cap_scrape_output(_scrape_of_generators((2, "HB1"), (50, "HB2")), 10, 10, tally))
+    assert [o.name for o in kept] == ["HB1-v0", "HB1-v1", "HB1"] and tally["stopped_by"] == "object cap"
+
+
+def test_a_plain_yield_scraper_and_empty_objects_behave_as_before():
+    tally = {}
+    source = [None, [], _Obj("bill", "HB1"), _Obj("bill", "HB2")]
+    kept = list(vj.cap_scrape_output(iter(source), 10, 100, tally))
+    assert [o.name for o in kept] == ["HB1", "HB2"] and tally["bills"] == 2
+    assert list(vj.cap_scrape_output(None, 10, 100, {})) == []
+
+
 def test_a_scraper_that_finishes_early_is_reported_as_finished():
     kept, tally = _capped([(1, "HB1"), (1, "HB2")], max_bills=20, max_objects=1000)
     assert len(kept) == 4 and tally["stopped_by"] == "scraper finished" and tally["bills"] == 2
@@ -1420,6 +1454,35 @@ def test_a_later_group_over_the_cap_is_cut_off_after_the_cap_and_earlier_bills_a
     kept = list(vj.cap_scrape_output(source, 5, 10, tally))
     assert [o.name for o in kept] == ["HB1-v0", "HB1-v1", "HB1"]
     assert source.pulled <= 11 and tally["stopped_by"] == "object cap"
+
+
+class _CoreLikeBillScraper(_FakeBillScraper):
+    """Like core's do_scrape: a scrape that wrote nothing raises ScrapeError 'no objects returned' (New Jersey, OPEN-1168)."""
+
+    def do_scrape(self, **kwargs):
+        if not list(self.scrape(**kwargs)):
+            raise RuntimeError("ScrapeError stand-in: no objects returned from NJBillScraper scrape")
+        return super().do_scrape(**kwargs)
+
+
+def test_gate_d_shows_its_own_cap_message_not_cores_no_objects_returned(tmp_path):
+    _FakeBillScraper.output = list(_scrape_of((100, "HB1")))
+    juris = type("J", (), {"scrapers": {"bills": _CoreLikeBillScraper}})()
+    result, files, _r = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path), max_objects=10)
+    assert files == [] and result.status == "warn"
+    assert result.summary.startswith("cap reached before the first bill (10 objects held)")
+    assert "no objects returned" not in result.summary and vj.classify_probe([result]) == "yellow"
+
+
+def test_gate_d_a_real_scraper_error_is_still_a_failure_when_the_cap_was_reached(tmp_path):
+    class Boom(_FakeBillScraper):
+        def do_scrape(self, **kwargs):
+            list(self.scrape(**kwargs))
+            raise ValueError("site refused")
+    _FakeBillScraper.output = list(_scrape_of((100, "HB1")))
+    juris = type("J", (), {"scrapers": {"bills": Boom}})()
+    result, _f, _r = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path), max_objects=10)
+    assert result.status == "fail" and "site refused" in result.summary
 
 
 def test_gate_d_warns_plainly_when_the_cap_is_reached_before_the_first_bill(tmp_path):
