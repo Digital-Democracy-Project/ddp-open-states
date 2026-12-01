@@ -2040,3 +2040,61 @@ md:
   onboarding:
     epic: OPEN-674
     evidence: notes/probe-all-20261031/md/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-674
+
+# written by new-jurisdiction from the 2026-10-31 Fargate probe result.json (notes/probe-all-20261031/ak) on 2026-12-01 (OPEN-461)
+ak:
+  name: Alaska
+  status: probing
+  scraper_module: ak      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:ak/government"
+  scrape:
+    probe_urls: [https://www.akleg.gov]   # OPEN-887: the host the scraper reads (its session list and every bill and journal page are www.akleg.gov; the v111 probe made 487 requests, all to akleg.gov, prod note 52bd3b6); the start-of-task connect test
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ak-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # OPEN-1167: correctly false. Alaska registers NO separate "votes" scraper (scrapers/ak/__init__.py: scrapers = {bills, events}; probe gate B "votes scraper registered: False"); `true` would fail the whole run ("no such scraper", cloud_collector.scraper_has_votes). Votes DO exist: the bills scraper yields them from the journal pages (OPEN-986), 327 vote events on the 100-bill v111 probe, 309 with named voters (prod note 52bd3b6). Same shape as ma
+    start_filter: false            # OPEN-1167: correctly false. AKBillScraper.scrape(chamber, session) has no start= argument (probe gate B "bills scraper accepts start=: False"), so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ak-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1167: none. No refusal, 403, 429 or challenge in the v111 100-bill probe (487 requests, prod note 52bd3b6), none in the 10-31 probe (gate B WAF resilience profile: none). Note: akleg.gov answered Cloudflare 526 to a Mac GET on 11-29 (OPEN-980/978 comments); that was not seen from Fargate. Revisit if a scrape is refused
+    fargate_safe: true  # OPEN-1167: true. The dry scrapes ran on Fargate and finished (10-31: 10 bills; v110 and v111: 100 bills each, 487 requests, prod note 52bd3b6); no cookie is needed (profile none)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1167: none. core ddp/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
+  chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1167): Senate and House of Representatives are NOT confirmed from a legislature page. akleg.gov answered Cloudflare 526 on 2026-11-29 (no retry) and no saved page or probe note names the chambers; the scrapers only say (H)/(S) and "House Journal"/"Senate Journal". Both names are the standard ones and match the scrapers' own House/Senate codes, but the entry stays flagged until akleg.gov (e.g. a member or committee page) is read by a capped read Ramon allows
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/ak/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v111 100-bill probe YELLOW (prod note 52bd3b6, 2026-12-01); go-live ticket OPEN-978; people loaded on production 2026-12-01 (prod note d5e3846)
