@@ -1,0 +1,10 @@
+# Reply: the 11 Massachusetts unmatched-voter names and the check's memory (OPEN-68; read-only)
+
+Answers 8958e578. Read from ddp-sync's own stored snapshot for Massachusetts (the key the check writes after a delivered alert), the ddp-sync logs, and the check's code. Nothing written, reset or changed by me. Voatz untouched.
+## 1. The 11 names (session `194th`; as stored; the snapshot holds names and a session share, not a per-name vote count)
+`Finn *`, `Gómez`, `Howard`, `Meschino *`, `Moran F.`, `Moran J.`, `Moran M.`, `Mr. Speaker`, `Nguyen *`, `Robertson *`, `Williams *`.
+Session share stored for `194th`: **34 unmatched vote rows out of 53,752** (so 34 rows, as you counted on the Mac). **These are the same 11 names you list** (Mr. Speaker, Howard, Gómez, the three Morans, and five names with a trailing asterisk), so production and the Mac replica agree. The per-name counts (how the 34 split) are not stored; the task's own result file (`working-tier/ma/<run>/unmatched-voters.json`) is not under the Massachusetts run id `ma-2fa08de42ce6`, and I did not find it.
+## 2. Did the check have a memory for Massachusetts before this run? **Probably no; not provable.**
+The check keeps its memory in ddp-sync's Redis (key `ddp:unmatched_voters:ma`, no expiry). The stored record now is the one written after the 12-01 12:35:15 check (it overwrote any earlier one). In every ddp-sync log I hold (the current log and the last 14 archived logs, back to about 11-25) the **only** `unmatched_voter_check jurisdiction=ma` line is the 12-01 12:35:15 one (`alerted=True new_names=11 risen_sessions=0`); the 11-28 MA run failed (no check after a failed run) and no earlier MA run in those logs reached the check. The check logs no "first run" field; I cannot read the Slack text (its alert says "first run" when no memory existed). All 11 names counted as new, which is what the code does when no earlier record exists or when none of these names were in it. So: most likely the first MA check ever recorded, not a memory loss.
+Not done: no scrape, load, memory reset, people load, restart or release.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
