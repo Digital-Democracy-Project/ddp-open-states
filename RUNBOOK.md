@@ -613,6 +613,12 @@ held up a real RDS backfill commit once already this week. Build and verify on t
 bash ~/Developer/repos/ddp-open-states/deploy-scrapers-image.sh
 ```
 
+**Pinning the core (OPEN-1148).** By default the image carries the CURRENT openstates-core `main`, which then needs both
+api-v3 copies and ddp-sync rebuilt on it. To ship scrapers changes on the core api-v3 and ddp-sync already run (no pin
+cycle), give the full commit sha: `DDP_CORE_REF=<40-character sha> bash ~/Developer/repos/ddp-open-states/deploy-scrapers-image.sh`.
+A branch or tag name also works; a short sha is refused; a sha is fetched directly, and the script stops before anything is
+pushed unless the image records exactly that sha. California's image is built on the shared one and inherits it.
+
 **This is the process. Don't paste the steps below by hand, and don't have an agent assemble them.**
 The deploy needs the dev checkout's `.env` (the AWS IAM credentials *and* the `GITHUB_PERSONAL_ACCESS_TOKEN`
 the build clones the forks with). An agent session may be blocked from copying or sourcing that file,
@@ -834,9 +840,12 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   address and wants the scraper's own headers (Colorado answers HTTP 406 without its browser-like User-Agent and Accept),
   `probe-on-fargate <st> --save-pages URL [URL ...]` (one state, at most 8 URLs, default none) makes the task fetch exactly
   those pages once each after the bounded scrape, through the scraper's own client and the `HEADERS` its module defines,
-  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs (another host or a
-  ninth URL is refused before any request); at least 10 s between requests; redirects are not followed (a 3xx ends
-  the run); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
+  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs, and, always (also when no bill was sampled, as in Connecticut), the exact host of the
+  state's declared site, the `url` in the openstates metadata that the jurisdiction reads (`juris.url`, not the scraper module; OPEN-1089; the report line names where each allowed host came from;
+  needs an image built after that change). Another host or a
+  ninth URL is refused before any request; **OPEN-1137: `--also-host HOST` (with `--save-pages`, one host, default none) names ONE more host for this run only: the declared site's host without `www.` or a subdomain of it, e.g. `--also-host ftp.ilga.gov` for Illinois (declared `www.ilga.gov`), the legislature's own file repository; anything else (a different site, `notilga.gov`, an IP address, a port, a path) is refused, and the report line and `result.json` (`pages.also_host.refused`) say whether the host was accepted. A refused host is NOT a failed run: every URL on it is refused before any request, one line each, exactly as for any other disallowed host (`probe-on-fargate` can only check the host's shape; the declared-site check runs inside the task). Needs an image built after that change (an older image exits 2 on the unknown option, as for every probe option), and each use still needs Ramon's word per read**); at least 10 s between requests; **a redirect is followed only to one of those hosts (OPEN-1121, Ramon 2026-11-30:
+  exact host match, http or https, no `key=`, at most 2 hops, each hop a GET with the same pause that counts against the 8-GET cap; any other
+  redirect ends the run)**; the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
   (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
   list, so `--from-dir` accepts them. `--dry-run` shows the task command with the (shell-quoted) URLs. **Needs an image
   built after this change** (older image: exit 2). Colorado, after that image (a Mac command only Ramon runs):
@@ -849,7 +858,7 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   state, never `--all`; default none). FILE is UTF-8, one absolute URL per line taken from api-v3's `sources`; blank lines and
   `#` lines (a `# <st> <session> run <n>` header) are ignored; more than 60 URLs is refused before launch. The task asks each URL
   once through the state's own scraper client and headers, **2 s apart**, only on a host named by the sampled bills' own
-  sources, never following a redirect, no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
+  sources, following a redirect only to that same host (at most 2 hops, each a GET and a 2 s pause counted against the 60-GET cap, OPEN-1121), no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
   200** (later URLs are "not requested"); a URL with `key=` in its query is refused (the report never shows it); a page over 5 MB is
   skipped and counted. Pages are in `_probe/<st>/bill-pages/` in `sample.tar.gz`; `report.md` has one `bill-pages:` line per URL
   plus the GET total and stop reason; `result.json` has `save_bill_pages` and `bill_pages`. `--dry-run` shows the task command.
@@ -858,6 +867,32 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `--save-pages`. **Needs an image built after this change** (older image: exit 2). Mac command (Ramon runs it):
   `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate <st> --sample-bills 10 --max-objects 400
   --save-bill-pages <list file> --prefix dev-probe-<st>-billpages-<date> --out probe-<st>-billpages-<date> )`.
+* **The bodies the scraper itself was given, GET and POST (`--record-responses N`, OPEN-1107).** For a form-driven site where
+  no URL addresses a bill (Rhode Island's status.rilegislature.gov: the scraper reaches each bill with a POST):
+  `probe-on-fargate <st> --record-responses N` (N 1 to 40; default 0 = nothing changes; N above 40 is refused before launch).
+  The dry scrape runs as usual; **no extra request is made**. The first N answers with status 200 and a non-empty body, in the
+  order they arrived, are saved to `_probe/<st>/responses/response_<nnn>_<GET|POST>_<path>.body` in `sample.tar.gz`; a body over 5 MB is
+  skipped and counted. Recorded: method, host, path, status, size. **Never recorded:** request headers (the key header of key
+  states), request form data, query values (the path alone; a `key=`/`token=`/`apikey=`/`api_key=` value in a path is blanked).
+  **A refusal is saved too (OPEN-1127).** When the scraper's own request *raises* an HTTP error (a 403, 429 or 5xx), the answer is
+  saved as `error_<nnn>_<METHOD>_<path>.http` in the same folder: the status line, only the headers `Content-Type`, `Content-Length`,
+  `Server`, `Retry-After`, `Location` (cut to scheme, host and path: no userinfo, query or fragment) and `Date`, a blank line, and the first 64 KB of the body. Its
+  own cap is 5 (apart from N); more are counted, not saved. The scraper sees the same exception as before. A timeout or connection
+  error has no answer and saves nothing. `Set-Cookie`, `Cookie`, `Authorization` and anything named key or token are never saved.
+  **Gate A's session-list call is covered too (OPEN-1130):** `get_session_list()` runs before the dry scrape and outside the scraper's request method (Illinois'
+  403 happens there), so gate A saves its refusal itself with the same rules into the same folder; the cap of 5 is shared with gate D's, gate A's error line is
+  unchanged, and gate A's details get a `responses:` line naming the saved file. Only gate A makes the scraper's own request before gate D.
+  The body is saved as the site sent it, unredacted (a server can echo what it was sent, such as the task's egress address): read it before sharing. **Needs an image built after OPEN-1130.**
+  **FTP data ports (OPEN-1134).** A `--fargate` probe of a state that reads FTP (Texas) also records which passive-mode data ports the server named, so a
+  firewall rule can be narrowed to what it uses. No option: gate D's report gets one line `ftp data ports (OPEN-1134): N data connection(s), K distinct
+  port(s), min A, max B, ports [...]` (the list only when 50 or fewer distinct) and `result.json` gets `ftp_data_ports`; both only when a data connection was
+  made. Port numbers only: the address in the server's reply is never recorded. Read it with the prod agent's next read of that probe. **Needs an image built
+  after OPEN-1134.** Decision rule for Texas (OPEN-1113): all ports in one band -> narrow the rule to that band plus a margin; spread over the range -> keep 1024-65535.
+  `report.md` has one `responses:` line per saved response plus a count line; `result.json` has `record_responses` and `responses`.
+  The body is what the site sent: check a saved page for a session token before sharing it. Only the dry scrape's requests are
+  recorded (not `--save-pages` / `--save-documents` fetches). **Needs an image built after this change** (older image: exit 2).
+  Mac command (Ramon runs it): `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate ri
+  --sample-bills 3 --max-objects 100 --record-responses 10 --prefix dev-probe-ri-responses-<date> --out probe-ri-responses-<date> )`.
 * **Finish on the Mac** (people loaded first, onboarding order rule 1):
 
 ```bash
@@ -932,6 +967,14 @@ about 1.1 GB (all current-session data except the code tables, refreshed once a 
 `pubinfo_load.zip` (15 KB), and small Monday-to-Saturday increments. The load scripts are MySQL-only. We run every state daily in
 session and weekly out of session, so a daily California run would download about 1.1 GB. Upstream Open States runs California in
 4 GB and 0.5 vCPU on its own infrastructure; that is a hint, not our measurement.
+
+**Since OPEN-1131 California is part of every release.** `deploy-scrapers-image.sh` (the one release command, "Deploying a Fargate image
+change") also builds `Dockerfile.california` on the shared image it just built, runs `check-california-image.sh` on it, pushes it as
+`ddp-scrapers:ca-<tag>` and registers the family `ddp-scrapers-ca` (a copy of the new `ddp-scrapers` revision with the California
+size, 2 vCPU / 8 GiB / 50 GiB temporary disk; never the database login). If California's checks fail, nothing from that run is pushed
+or registered. The family is registered with the others but launched by nobody until ddp-sync is told to use it for California
+(SYNC-217). `deploy-california-trial.sh` below remains the way to make a one-off trial image (family `ddp-scrapers-ca-trial`); it shares the
+same checks. Rollback lines for all three families are printed at the end of the release. The release is gated, not transactional: every check (the shared image's and California's) completes before the first push, and the registrations come last, California's first; after a failed push nothing is registered, and after a failed registration the printed rollback lines undo the earlier ones. Re-running is safe: the next run takes the next free tag.
 
 **Not yet done (needs Ramon's go on OPEN-1017):** every step below that pushes, registers or launches. `BUILD_ONLY=1` builds and
 checks the image on the test Docker VM and pushes and registers nothing.

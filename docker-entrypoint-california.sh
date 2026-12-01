@@ -6,7 +6,9 @@
 #   4. runs the normal image entrypoint (docker-entrypoint.sh: RUNNER_SCRIPT and its arguments, as for every other state).
 # Every measurement is one line starting `TRIAL ` in the task's log, so the prod agent can read them all with one grep.
 #
-# The database has no password and skips the grant tables: it listens on 127.0.0.1 only, inside a task that has no inbound
+# The database root has no password (mariadb-install-db's normal method) and the grant tables stay ON: the Legislature's own
+# loader kit runs a GRANT, which MariaDB refuses under --skip-grant-tables (the first trial died on exactly that, error 1290).
+# It listens on 127.0.0.1 only, inside a task that has no inbound
 # network access, and disappears with the task. Nothing here touches the production database, S3 or any other state.
 set -euo pipefail
 
@@ -31,7 +33,7 @@ t=$(date +%s)
 mariadb-install-db --datadir="$DATADIR" --auth-root-authentication-method=normal --skip-test-db >"$WORK/install.log" 2>&1 \
     || { cat "$WORK/install.log" >&2; fail db_init; }
 mariadbd --datadir="$DATADIR" --socket="$WORK/mysql.sock" --pid-file="$WORK/mysql.pid" \
-    --bind-address=127.0.0.1 --port=3306 --skip-grant-tables --local-infile=1 \
+    --bind-address=127.0.0.1 --port=3306 --local-infile=1 \
     --max_allowed_packet=512M --innodb_file_per_table=1 >"$WORK/mariadb.log" 2>&1 &
 ready=0
 for _ in $(seq 1 60); do
@@ -42,17 +44,9 @@ done
 trial "step=db_start seconds=$(since "$t")"
 
 # 2. Does the Legislature's downloads server accept requests from this network?
-status=$(python3 - <<'PY' 2>/dev/null || true
-import urllib.request, urllib.error
-req = urllib.request.Request("https://downloads.leginfo.legislature.ca.gov/pubinfo_load.zip", method="HEAD")
-try:
-    print(urllib.request.urlopen(req, timeout=30).status)
-except urllib.error.HTTPError as e:
-    print(e.code)
-except Exception as e:
-    print(type(e).__name__)
-PY
-)
+# wget, not Python's own client: the site's Cloudflare rule refuses Python's default client name with a 403 (error 1010), so a
+# urllib probe reported a false 403 on the first trial. wget is what the loader itself uses to fetch the kit.
+status=$(wget --spider -S -q -T 30 -t 1 https://downloads.leginfo.legislature.ca.gov/pubinfo_load.zip 2>&1 | awk '/^ *HTTP\//{s=$2} END{print s}' || true)   # the LAST status: wget follows redirects
 trial "downloads_status=${status:-none}"
 
 # 3. Download and load the dump (drops and recreates capublic, then loads the newest pubinfo_daily_<day>.zip)

@@ -14,6 +14,7 @@ entry yet, which is fine, every gate below works from the live scraper/DB, not t
 
 Gates (PLAN-push-button-onboarding.md §4.4's table, ticket OPEN-222's restatement of it):
     A (blocking)  get_session_list() >= 1 session; check_session_list() passes; active sessions
+                  (OPEN-1123: its details name the site sessions our list lacks, and the reverse)
     B (blocking)  scraper module shape: votes scraper? start= supported? module-level
                   settings/RPM? required API keys present in the environment?
     C (blocking)  CONVERSION_FUNCTIONS[<st>] covers every media_type actually present upstream
@@ -55,7 +56,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--save-bill-pages FILE]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -72,8 +73,11 @@ empty answer; a document over 5 MB is skipped and counted. The report (gate D) a
 --save-pages URL [URL ...] (OPEN-1021, --fargate only, default none = nothing changes, at most 8) fetches those pages of the
 state's own bill site, once each, with the same scraper object and client as the dry scrape (its retries off, and the
 HEADERS its module defines, e.g. Colorado's browser-like User-Agent and Accept), at least 10 s apart, into
-_probe/<st>/pages/. Only the host of the sampled bills' own source URLs; any other host or a ninth URL is refused
-before any request. The first refusal, challenge, timeout, rate limit, 406 or empty answer ends it. One report line per URL.
+_probe/<st>/pages/. Only the host of the sampled bills' own source URLs (and, always, the exact host of the
+state's own declared site, the url in the openstates metadata (juris.url): OPEN-1089; the report names each host's source); any other host or a ninth URL is refused
+before any request. A redirect is followed only to one of those same hosts (OPEN-1121: exact host match, http or https, no 'key=', at most 2
+hops; each hop is a GET after the same pause and counts against the run's GET cap, 8 here and 60 for --save-bill-pages); a redirect
+anywhere else ends the run. The first refusal, challenge, timeout, rate limit, 406 or empty answer ends it. One report line per URL.
 
 --save-bill-pages FILE (OPEN-1096, --fargate only, default none = nothing changes) is --save-pages for a list of up to 60
 bills' status pages: FILE is UTF-8, one absolute URL per line (blank lines and lines starting with '#' ignored; a 61st URL
@@ -81,11 +85,29 @@ is refused before anything runs). The same code path (same client, headers, same
 URL whose query contains 'key=' refused, and the pages go to _probe/<st>/bill-pages/. One state per run; not with --save-pages.
 (--save-bill-pages-text TEXT is the same list as the text itself: what probe-on-fargate sends to the task, which has no file.)
 
+--save-vote-pages (OPEN-1122, with --save-bill-pages, Mississippi and North Dakota only, default off) then fetches the roll-call
+pages the saved bill pages point to (Mississippi: each ACT_VOTE of the bill XML; North Dakota: the bill-actions page of each
+bill-overview page), at most 30 and never more than 60 GETs in all with the bill pages, by the same code and rules, into
+_probe/<st>/vote-pages/.
+--record-responses N (OPEN-1107, --fargate only, default 0 = nothing changes, at most 40) saves the raw body of the first N responses
+with status 200 and a non-empty body that the dry scrape's own requests got, GET and POST both (for a form-driven site such as
+Rhode Island's, where no URL addresses a bill), to _probe/<st>/responses/ in the order they arrived. No extra request is made.
+Recorded: method, host, path, status, bytes. Never recorded: request headers, form data, query values. Over 5 MB: skipped, counted.
+OPEN-1127: with N set, a request of the scraper's own that RAISES an HTTP error (403, 429, 5xx) is also saved, as error_<nnn>_<METHOD>_<path>.http
+(its own cap of 5, apart from N): the status, only the headers Content-Type, Content-Length, Server, Retry-After, Location and Date, and the
+first 64 KB of the body (Location is cut to scheme, host and path). The same exception is re-raised unchanged. A timeout or connection error (no response) saves nothing.
+OPEN-1130: gate A's get_session_list() call (it runs before the dry scrape, outside the scraper's request method) is covered the same way: a raised HTTP
+error with a response is saved by the same save_refusal(), under the same cap of 5 shared with gate D's; gate A's error line is unchanged.
+OPEN-1134 (--fargate, always on, no option): during gate D's dry scrape ftplib's passive-reply parsers (parse227, parse229) are wrapped, and the report and result.json
+(`ftp_data_ports`) give the number of FTP data connections, the distinct data ports, min, max and the sorted list when 50 or fewer: port NUMBERS only,
+never the address in the reply. Only when a data connection was made; a state without FTP is unchanged.
+
 Must be run with this repo's environment active (source activate.sh or activate-dev.sh first) --
 same requirement as every other script in this repo (see PRIMITIVES.md).
 """
 
 import argparse
+import contextlib
 import datetime
 import glob
 import hashlib
@@ -102,7 +124,7 @@ import tarfile
 import tempfile
 import time
 import traceback
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse, urlsplit
 
 from validate_jurisdictions import load_and_validate, scraper_module_for
 # OPEN-445: shared with quality_check.py's Stage 3 gates -- the one implementation of each rule,
@@ -452,28 +474,61 @@ def guarded(gate, blocking, fn, *args, **kwargs):
                           details=[log_traceback(f"gate {gate}", exc)])
 
 
-def run_gate_a(juris, module_name):
+def session_diff_lines(juris, site_sessions):
+    """OPEN-1123: names only. The sessions the site lists that our scraper's list lacks (what check_session_list() refuses),
+    and the sessions our list has that the site does not list. `ignored_scraped_sessions` counts as known, as in core's
+    check_session_list(), and a session's `_scraped_name` (else its identifier) is the name the site uses."""
+    ours = {s.get("_scraped_name", s["identifier"]) for s in (getattr(juris, "legislative_sessions", None) or [])}
+    ignored = set(getattr(juris, "ignored_scraped_sessions", None) or [])
+    site = set(site_sessions)
+    lacks = sorted(site - ours - ignored)
+    extra = sorted(ours - site)
+    return [
+        f"site lists, our scraper's list lacks: {', '.join(lacks) if lacks else 'none'}",
+        f"our list has, the site does not list: {', '.join(extra) if extra else 'none'}",
+    ]
+
+
+def run_gate_a(juris, module_name, refusals=None):
     from openstates.cli.update import check_session_list, CommandError
 
     try:
         # list(): some scrapers (Vermont's) return a generator, which has no len() and is always truthy,
         # so an empty one would have passed the check below.
         scraped_sessions = list(juris.get_session_list())
+    except NotImplementedError:
+        return GateResult("A", True, "fail", "get_session_list() raised NotImplementedError()",
+                          details=["this scraper has no site session list (get_session_list is not implemented), so the site's sessions cannot be compared with ours"])
     except Exception as exc:  # pragma: no cover - exercised only against a real broken scraper
-        return GateResult("A", True, "fail", f"get_session_list() raised {exc!r}")
+        details = []
+        if refusals:  # OPEN-1130: --record-responses N: a refusal (HTTP error with a response) of the session-list call is saved, as gate D's are
+            summary, responses_dir = refusals
+            before = len(summary["errors"])
+            try:
+                resp = getattr(exc, "response", None)
+                request = getattr(resp, "request", None)
+                save_refusal(summary, responses_dir, getattr(request, "method", None) or "GET", getattr(resp, "url", None) or "", exc)
+            except Exception:  # noqa: BLE001 -- the recording must never change gate A's answer
+                summary["save_errors"] += 1
+            for e in summary["errors"][before:]:
+                details.append(f"responses: gate A's session-list call, {e['method']} {e['host']}{e['path']}: refused, status {e['status']}, "
+                               f"size {e['bytes']} bytes, saved as {e['file']} (allow-listed headers and the first {MAX_ERROR_BODY_BYTES // 1024} KB of the body only; "
+                               "the body is not redacted)")
+        return GateResult("A", True, "fail", f"get_session_list() raised {exc!r}", details=details)
 
     if not scraped_sessions:
         return GateResult("A", True, "fail", "get_session_list() returned no sessions")
 
+    diff = session_diff_lines(juris, scraped_sessions)
     try:
         active_sessions = check_session_list(juris)
     except CommandError as exc:
-        return GateResult("A", True, "fail", f"check_session_list() failed: {exc}")
+        return GateResult("A", True, "fail", f"check_session_list() failed: {exc}", details=diff)
 
     return GateResult(
         "A", True, "pass",
         f"{len(scraped_sessions)} scraped session(s), {len(active_sessions)} active",
-        details=[f"active: {', '.join(sorted(active_sessions))}"],
+        details=[f"active: {', '.join(sorted(active_sessions))}", *diff],
     )
 
 
@@ -574,6 +629,20 @@ def run_gate_c(media_types_present, conversion_functions_for_state, st):
     )
 
 
+def flatten_scrape_output(objects):
+    """What `Scraper.do_scrape` in openstates-core (base.py) does with scrape()'s output, lazily (OPEN-1168): an
+    empty object is skipped, and an object with `__iter__` (a generator or list) is iterated one level and its
+    items passed on. Minnesota's and Iowa's scrape() does `yield self.get_bill_info(...)`, one generator per
+    bill; without this the probe counted the generators, not the bills, and read 0 bills."""
+    for obj in objects or []:
+        if not obj:
+            continue
+        if hasattr(obj, "__iter__"):
+            yield from obj
+        else:
+            yield obj
+
+
 def cap_scrape_output(objects, max_bills, max_objects, tally):
     """Pass on a scraper's output until `max_bills` bills have gone by, or `max_objects` objects in all
     (OPEN-459). The object cap bounds what is *pulled* from the scraper, not only what is kept: every vote
@@ -584,13 +653,15 @@ def cap_scrape_output(objects, max_bills, max_objects, tally):
     When the cap is reached the group being held is dropped, so a bill whose votes alone pass the cap is
     not sampled (the gate then says to raise --max-objects). Scrapers that yield a bill's votes after it,
     or apart from their bills, lose those votes (Florida's come after all its bills). `tally` is filled in:
-    bills, votes, objects and stopped_by ("bill limit", "object cap", "scraper finished")."""
+    bills, votes, objects and stopped_by ("bill limit", "object cap", "scraper finished"). Yielded generators
+    are flattened first, as core does (`flatten_scrape_output`), so the caps count real objects."""
     tally.update(bills=0, votes=0, objects=0, stopped_by=None)
     pending = []
-    for obj in objects:
+    for obj in flatten_scrape_output(objects):
         pending.append(obj)
         if tally["objects"] + len(pending) > max_objects:
             tally["stopped_by"] = "object cap"
+            tally["held"] = len(pending) - 1  # objects waiting for a bill that never came (OPEN-1168)
             return
         if getattr(obj, "_type", None) != "bill":
             continue
@@ -666,15 +737,23 @@ def unique_name(directory, name):
     return name
 
 
+def _one_get(fetch, url, summary, **kw):
+    """ONE GET through `fetch` (the scraper's own client): counts it in summary["gets"]; returns the response, or None after
+    setting summary["stopped"] when the call itself raised (no retry, the caller ends its run)."""
+    summary["gets"] += 1
+    try:
+        return fetch(url, **kw)
+    except Exception as exc:  # noqa: BLE001 -- any failure to get the page ends the run, whatever its type
+        summary["stopped"] = f"{url}: {type(exc).__name__}: {exc}"
+        return None
+
+
 def checked_get(fetch, url, kind, summary, **kw):
     """ONE GET through `fetch` (the scraper's own client). Counts it in summary["gets"]; returns the body, or None after
     setting summary["stopped"] (any exception, non-200, empty 200 or challenge page: no retry, the caller ends its run).
     Shared by the document saver (OPEN-1011) and the page saver (OPEN-1021)."""
-    summary["gets"] += 1
-    try:
-        resp = fetch(url, **kw)
-    except Exception as exc:  # noqa: BLE001 -- any failure to get the page ends the run, whatever its type
-        summary["stopped"] = f"{url}: {type(exc).__name__}: {exc}"
+    resp = _one_get(fetch, url, summary, **kw)
+    if resp is None:
         return None
     body = getattr(resp, "content", b"") or b""
     problem = document_problem(kind, getattr(resp, "status_code", None), body)
@@ -682,6 +761,76 @@ def checked_get(fetch, url, kind, summary, **kw):
         summary["stopped"] = f"{url}: {problem}"
         return None
     return body
+
+
+# OPEN-1121: the page saver follows a redirect ONLY to the declared host (Ramon, 2026-11-30: "yes, the probe may follow a redirect when
+# the new address is on the same legislature site, with the same page limits and the same pause, and it stops if the redirect leads
+# anywhere else"). Every followed hop is a GET: it counts against the run's GET cap and keeps the pause.
+REDIRECT_STATUSES = (301, 302, 307, 308)
+MAX_REDIRECT_HOPS = 2
+
+
+def redirect_target(url, resp, hosts):
+    """(the address a 3xx answer points to, None) when it may be followed, else (None, why not). The address must be http or https,
+    on one of the declared `hosts` (an exact host match: no subdomain, no other host) and on the site's own port (the default port of its
+    scheme, or the explicit port of the address that redirected), and carry no 'key=' anywhere in it. Only the four
+    statuses of REDIRECT_STATUSES are followed (the ticket's list: a 303 is a stop)."""
+    headers = getattr(resp, "headers", None) or {}
+    location = headers.get("Location") or headers.get("location")
+    if not location or not str(location).strip():
+        return None, "no Location header"
+    try:  # a server-controlled address: a malformed one (an invalid IPv6 authority, say) is a refusal, never a crash of the probe
+        target = urljoin(url, str(location).strip())
+        parsed = urlparse(target)
+        host = (parsed.hostname or "").lower()
+        port = parsed.port   # explicit port, or None (also raises ValueError for a malformed one)
+        own_port = urlparse(url).port
+    except ValueError:
+        return None, "the address is not a valid URL"
+    if parsed.scheme not in ("http", "https"):
+        return None, "the address is not http or https"
+    if port not in (None, 443 if parsed.scheme == "https" else 80) and port != own_port:
+        return None, f"the address uses port {port}, not the site's own"   # "the same site": the same host AND the same port
+    if host not in hosts:
+        return None, f"the address is on host '{host}', not a declared host ({', '.join(sorted(hosts)) or 'none known'})"
+    if "key=" in target.lower():  # the whole address, not only its query: a secret may sit in a path parameter too
+        return None, "the address has 'key=' in it (a secret may be in it)"
+    return target, None
+
+
+def get_following_redirects(fetch, url, hosts, summary, pace, get_cap, max_hops=MAX_REDIRECT_HOPS, **kw):
+    """The page saver's GET (OPEN-1121): `url`, then at most `max_hops` redirects to a declared host, each hop one GET through
+    `fetch` after `pace()`, none past `get_cap` GETs in all (summary["gets"]). The first refusal, challenge, timeout, empty 200, a
+    redirect that may not be followed (redirect_target) or one hop too many ends the run: summary["stopped"] says which, and the
+    function returns (None, the addresses asked for). Returns (body, the addresses asked for) on a good 200."""
+    current, chain = url, [url]
+    for hop in range(max_hops + 1):
+        if summary["gets"] >= get_cap:
+            summary["stopped"] = f"{current}: the GET cap of {get_cap} was reached before this request"
+            return None, chain
+        if hop:
+            pace()
+        resp = _one_get(fetch, current, summary, **kw)
+        if resp is None:
+            return None, chain
+        status = getattr(resp, "status_code", None)
+        if status in REDIRECT_STATUSES:
+            target, why = redirect_target(current, resp, hosts)
+            if target is None:
+                summary["stopped"] = f"{current}: answered {status} (redirect not followed: {why})"
+                return None, chain
+            if hop >= max_hops:
+                summary["stopped"] = f"{current}: answered {status} (redirect not followed: more than {max_hops} redirects)"
+                return None, chain
+            current = target
+            chain.append(target)
+            continue
+        body = getattr(resp, "content", b"") or b""
+        problem = document_problem("html", status, body)
+        if problem:
+            summary["stopped"] = f"{current}: {problem}"
+            return None, chain
+        return body, chain
 
 
 def save_bill_documents(fetch, bill_files, docs_dir, per_kind, max_bytes=MAX_DOCUMENT_BYTES):
@@ -764,6 +913,47 @@ def bill_source_hosts(bill_files):
     return hosts
 
 
+def declared_site_hosts(juris):
+    """OPEN-1089: the host of the state's OWN declared site, as a set of one host or none: `juris.url`, which openstates'
+    Jurisdiction reads from the openstates METADATA for the state (openstates.metadata: CT http://www.cga.ct.gov/), not
+    from the scraper module. Only an http(s) address counts. Nothing is taken from the URLs asked for."""
+    parsed = urlparse(str(getattr(juris, "url", None) or ""))
+    return {parsed.hostname.lower()} if parsed.scheme in ("http", "https") and parsed.hostname else set()
+
+
+# OPEN-1137: --also-host HOST names ONE extra host for ONE run's --save-pages: a host of the same site as the declared one (Illinois: the
+# declared site is www.ilga.gov and its legislature's own file repository is ftp.ilga.gov). The exact-host rule above stays the default for every
+# run; this is an explicit, auditable opt-in, never any host.
+ALSO_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
+
+
+def also_host_refusal(host, juris):
+    """None when `host` may be added for this run, else why not: it must be a plain host name (no scheme, port, path, user, IP address)
+    that is the declared site's host without a leading `www.`, or a subdomain of it ("ilga.gov" and "ftp.ilga.gov" for www.ilga.gov;
+    never "notilga.gov", never "ilga.gov.example.org")."""
+    host = (host or "").strip().lower()
+    if not ALSO_HOST_RE.fullmatch(host) or re.fullmatch(r"[0-9.]+", host):
+        return f"'{host}' is not a plain host name (no scheme, port, path, user or IP address)"
+    parents = {d[4:] if d.startswith("www.") else d for d in declared_site_hosts(juris)}
+    if not any(host == p or host.endswith("." + p) for p in parents):
+        return f"'{host}' is not the declared site's host or a subdomain of it ({', '.join(sorted(parents)) or 'no declared site'})"
+    return None
+
+
+def allowed_page_hosts(bill_files, juris, also_host=None):
+    """The hosts --save-pages / --save-bill-pages may ask, each with where it came from: the sampled bills' sources
+    ("sampled bill") and ALWAYS the state's declared site, juris.url from the openstates metadata ("declared site"; both labels when it is the same host), so a
+    state's calendar or rules page on another host than its bills (Arizona, North Dakota, Minnesota, Oklahoma) can be saved and
+    a state whose dry scrape wrote no bill (Connecticut) can too. The declared host adds to the sampled hosts, never replaces them."""
+    hosts = {h: "sampled bill" for h in bill_files and bill_source_hosts(bill_files)}
+    for h in declared_site_hosts(juris):
+        hosts[h] = f"{hosts[h]}, declared site" if h in hosts else "declared site"
+    if also_host and not also_host_refusal(also_host, juris):  # OPEN-1137: a refused one is simply not added (its URLs are then refused as any other host's)
+        h = also_host.strip().lower()
+        hosts[h] = f"{hosts[h]}, also-host (named for this run)" if h in hosts else "also-host (named for this run)"
+    return hosts
+
+
 def page_file_name(url):
     parsed = urlparse(url)
     slug = re.sub(r"[^A-Za-z0-9]+", "-", f"{parsed.path}?{parsed.query}" if parsed.query else parsed.path).strip("-")
@@ -779,19 +969,79 @@ def bill_page_urls(text):
     return urls
 
 
+# OPEN-1122: --save-vote-pages follows the bill pages --save-bill-pages saved to the pages that hold their roll calls, for the two
+# states whose votes are not on the bill page itself. The URLs are derived from the saved pages the way the state's own scraper
+# derives them (scrapers/ms/bills.py reads ACT_VOTE from the bill's XML; scrapers/nd/bills.py turns the bill-overview URL into
+# the bill-actions URL), so the probe asks for no page the scraper would not.
+VOTE_PAGE_STATES = ("ms", "nd")
+MAX_VOTE_PAGES = 30
+VOTE_PAGES_DIRNAME = "vote-pages"
+
+
+def vote_page_urls(st, saved_pages, pages_dir, cap=None):
+    """The vote pages to fetch for the bill pages just saved (`saved_pages`: the entries of save_pages()["saved"]), in order, with
+    duplicates removed and at most `cap` (default MAX_VOTE_PAGES); returns (urls, how many more there were). Mississippi: each `ACT_VOTE` under
+    //HISTORY/ACTION of a saved bill XML, on the XML's own scheme and host (the scraper adds its own http:// prefix, which the
+    site redirects; the probe never follows a redirect). North Dakota: the bill-overview URL with `/bo` and `bill-overview`
+    replaced by `/ba` and `bill-actions`, as the scraper does. Any other state: none."""
+    urls = []
+    for entry in saved_pages:
+        if st == "nd":
+            derived = entry["url"].replace("/bo", "/ba").replace("bill-overview", "bill-actions")
+            candidates = [derived] if derived != entry["url"] else []
+        elif st == "ms":
+            from lxml import etree  # in the scrapers' environment; imported here so the probe's other paths need nothing new
+
+            candidates = []
+            parsed = urlparse(entry["url"])
+            try:
+                parser = etree.XMLParser(resolve_entities=False, no_network=True)
+                with open(os.path.join(pages_dir, entry["file"]), "rb") as f:
+                    root = etree.fromstring(f.read(), parser)
+            except (OSError, etree.XMLSyntaxError):
+                continue  # not an XML bill page: nothing derived from it
+            for text in root.xpath("//HISTORY/ACTION/ACT_VOTE/text()"):
+                path = text.replace("../../../..", "").strip()
+                if path.startswith("/"):
+                    candidates.append(f"{parsed.scheme}://{parsed.netloc}{path}")
+        else:
+            candidates = []
+        for url in candidates:
+            if url not in urls:
+                urls.append(url)
+    cap = MAX_VOTE_PAGES if cap is None else cap
+    return urls[:cap], max(0, len(urls) - cap)
+
+
 def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic, sleep=time.sleep,
-               max_bytes=MAX_DOCUMENT_BYTES, min_gap=MIN_PAGE_GAP_SECONDS, forbid_key=False):
+               max_bytes=MAX_DOCUMENT_BYTES, min_gap=MIN_PAGE_GAP_SECONDS, forbid_key=False, get_cap=None):
     """Save each of `urls` (at most 8) once into `pages_dir` through `fetch(url, headers=..., allow_redirects=False)` (the scraper's own client).
     A URL not on one of `hosts` (or a duplicate) is refused before any request, with a line of its own. Requests are at
     least `min_gap` seconds apart (`clock`/`sleep` are injectable). With `forbid_key` (OPEN-1096) a URL whose query contains
     'key=' is refused before any request too (the name only: the URL is not echoed, it may hold a secret). The first refusal, challenge, timeout, rate limit,
     406 or empty 200 ends the run: no retry, no further request. A page over `max_bytes` is skipped and counted.
+    OPEN-1121: a redirect to a declared host (exact match, http or https, no 'key=') is followed, at most MAX_REDIRECT_HOPS times; each
+    hop is a GET with the same `min_gap` pause and counts against `get_cap` (the run's GET cap: default the number of URLs asked for);
+    any other redirect, or a hop past the limit, ends the run. The page is saved under the ORIGINAL address's name.
     Returns what the report and result.json record: one entry per URL."""
-    summary = {"requested": len(urls), "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None, "pages": []}
-    # A redirect would be a second request, possibly to another host, so it is never followed: a 3xx answer is a non-200 stop.
+    # `hosts` is a set, or (OPEN-1089) a {host: source} dict so the report can say where each allowed host came from.
+    sources = dict(hosts) if isinstance(hosts, dict) else {h: "sampled bill" for h in hosts}
+    summary = {"requested": len(urls), "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None, "pages": [],
+               "allowed_hosts": sources}
+    # The client never follows a redirect by itself (it could reach another host): get_following_redirects() decides, hop by hop.
     kw = {"allow_redirects": False, **({"headers": headers} if headers else {})}
+    cap = len(urls) if get_cap is None else get_cap
     last = None
     seen = set()
+
+    def pace():
+        nonlocal last
+        now = clock()
+        if last is not None and now - last < min_gap:
+            sleep(min_gap - (now - last))
+            now = clock()
+        last = now
+
     for url in urls:
         entry = {"url": url, "status": None, "bytes": None, "outcome": None}
         summary["pages"].append(entry)
@@ -804,24 +1054,22 @@ def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic
             continue
         host = (urlparse(url).hostname or "").lower()
         if urlparse(url).scheme not in ("http", "https") or host not in hosts:
-            entry["outcome"] = f"refused before any request: host '{host}' is not the state's bill source ({', '.join(sorted(hosts)) or 'none known'})"
+            entry["outcome"] = f"refused before any request: host '{host}' is not an allowed host ({allowed_hosts_text(sources)})"
             continue
         if url in seen:
             entry["outcome"] = "refused before any request: the same URL was already asked for"
             continue
         seen.add(url)
-        now = clock()
-        if last is not None and now - last < min_gap:
-            sleep(min_gap - (now - last))
-            now = clock()
-        last = now
-        body = checked_get(fetch, url, "html", summary, **kw)
+        pace()
+        body, chain = get_following_redirects(fetch, url, hosts, summary, pace, cap, **kw)
         if body is None:
             entry["outcome"] = f"stopped: {summary['stopped']}"
             m = re.search(r"answered (\d+)", summary["stopped"])
             entry["status"] = int(m.group(1)) if m else None
             continue
         entry["status"], entry["bytes"] = 200, len(body)
+        if len(chain) > 1:
+            entry["redirected_to"] = chain[1:]
         if len(body) > max_bytes:
             summary["skipped_oversize"] += 1
             entry["outcome"] = f"skipped: over {max_bytes // (1024 * 1024)} MB"
@@ -830,26 +1078,215 @@ def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic
         name = unique_name(pages_dir, page_file_name(url))
         with open(os.path.join(pages_dir, name), "wb") as f:
             f.write(body)
-        entry["outcome"] = f"saved as {name}"
+        entry["outcome"] = f"saved as {name}" + (f" (after {len(chain) - 1} redirect(s) to {chain[-1]})" if len(chain) > 1 else "")
         summary["saved"].append({"file": name, "url": url, "bytes": len(body)})
     return summary
+
+
+def allowed_hosts_text(sources):
+    return ", ".join(f"{h} ({sources[h]})" for h in sorted(sources)) or "none known"
 
 
 def page_report_lines(summary, headers, label="pages"):
     lines = [f"{label}: {summary['gets']} GET(s) made for {summary['requested']} URL(s) asked for, {len(summary['saved'])} saved, "
              f"{summary['skipped_oversize']} skipped as over {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB; "
-             f"headers from the scraper's own module: {', '.join(sorted(headers)) if headers else 'none (the client defaults)'}"]
+             f"headers from the scraper's own module: {', '.join(sorted(headers)) if headers else 'none (the client defaults)'}; "
+             f"allowed hosts: {allowed_hosts_text(summary.get('allowed_hosts', {}))}"]
     for e in summary["pages"]:
         status = e["status"] if e["status"] is not None else "-"
         size = f"{e['bytes']} bytes" if e["bytes"] is not None else "-"
         lines.append(f"{label}: {e['url']}: status {status}, size {size}, {e['outcome']}")
+    if summary.get("also_host"):
+        a = summary["also_host"]
+        lines.insert(1, f"{label}: --also-host {a['host']}: " + (f"refused ({a['refused']})" if a["refused"] else "accepted for this run"))
     if summary["stopped"]:
         lines.append(f"{label}: stopped, no further request: {summary['stopped']}")
     return lines
 
 
+# OPEN-1107: --record-responses N saves the raw bodies of the first N responses the dry scrape's own requests got (GET and POST), for a
+# site no URL list can address (Rhode Island's form-driven status page is reached by POSTs). scrapelib's FileCache holds GETs only.
+MAX_RECORD_RESPONSES = 40
+RESPONSES_DIRNAME = "responses"  # under _probe/<st>/; names start "response_", so sample_manifest() never lists them
+_SECRET_QUERY_RE = re.compile(r"(?i)\b(key|token|apikey|api_key)=[^&;/#]*")
+# OPEN-1127: a raised HTTPError (403, 429, 5xx) is saved too, so a refusal can be read: status, these headers only, the first 64 KB.
+MAX_RECORD_ERRORS = 5  # its own small cap, apart from the N success responses
+MAX_ERROR_BODY_BYTES = 64 * 1024
+ERROR_HEADER_ALLOW_LIST = ("Content-Type", "Content-Length", "Server", "Retry-After", "Location", "Date")  # never Set-Cookie, Cookie, Authorization, key/token
+
+
+def new_response_summary(limit):
+    return {"limit": limit, "seen": 0, "saved": [], "skipped_oversize": 0, "save_errors": 0,
+            "error_limit": MAX_RECORD_ERRORS, "errors": [], "errors_over_cap": 0}
+
+
+def _safe_name_parts(url):
+    parts = urlsplit(url.decode() if isinstance(url, bytes) else str(url))
+    path = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + "=", parts.path)
+    return parts, path, re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")[:100] or "index"
+
+
+def save_refusal(summary, responses_dir, method, url, exc):
+    """The refusal behind a raised HTTPError: status, allow-listed headers, first 64 KB. No response (a timeout) saves nothing.
+    One function for the dry scrape's own requests (gate D, through record_scraper_responses) and gate A's get_session_list()
+    (OPEN-1130), so both follow the same rules and share the cap of MAX_RECORD_ERRORS."""
+    resp = getattr(exc, "response", None)
+    status = getattr(resp, "status_code", None)
+    if not isinstance(status, int):
+        return
+    if len(summary["errors"]) >= MAX_RECORD_ERRORS:
+        summary["errors_over_cap"] += 1
+        return
+    parts, path, slug = _safe_name_parts(url)
+    raw_headers = getattr(resp, "headers", None) or {}
+    lines = [f"HTTP {status}"]
+    for name in ERROR_HEADER_ALLOW_LIST:
+        value = raw_headers.get(name)
+        if value is not None:
+            if name == "Location":  # itself a URL: keep scheme, host and path only (no userinfo, query or fragment)
+                loc = urlsplit(str(value))
+                value = f"{loc.scheme + '://' if loc.scheme else ''}{(loc.hostname or '')}{_SECRET_QUERY_RE.sub(lambda m: m.group(1) + '=', loc.path)}"
+            lines.append(f"{name}: {value}")
+    body = (getattr(resp, "content", b"") or b"")[:MAX_ERROR_BODY_BYTES]
+    os.makedirs(responses_dir, exist_ok=True)
+    name = f"error_{len(summary['errors']) + 1:03d}_{str(method).upper()}_{slug}.http"
+    with open(os.path.join(responses_dir, name), "wb") as f:
+        f.write("\n".join(lines).encode("utf-8", "replace") + b"\n\n" + body)
+    summary["errors"].append({"file": name, "method": str(method).upper(), "host": (parts.hostname or "").lower(),
+                              "path": path, "status": status, "bytes": len(body)})
+
+
+def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUMENT_BYTES, summary=None):
+    """Wrap `scraper.request` (scrapelib's one method every get/post goes through) so that the first `limit` answers with status
+    200 and a non-empty body are saved into `responses_dir`, in the order they arrive. It records the method, host and path only:
+    never the query string (so no key=/token= value), request headers or request form data; a key=/token=/apikey=/api_key= value
+    left in the path is blanked. The wrapper returns the very object the scraper's own request returned and makes no request of
+    its own; a failure to save is counted, never raised into the scraper. A body over `max_bytes` is skipped and counted.
+    Returns the summary the report and result.json record; undo with stop_recording_responses(scraper)."""
+    if summary is None:
+        summary = {}
+    if not summary:  # a summary that gate A already put a refusal into (OPEN-1130) is continued, so the error cap is shared
+        summary.update(new_response_summary(limit))
+    real_request = scraper.request
+
+    def safe_name_parts(method, url):
+        return _safe_name_parts(url)
+
+    def recording_request(method, url, *args, **kwargs):
+        try:
+            resp = real_request(method, url, *args, **kwargs)
+        except Exception as exc:
+            summary["seen"] += 1
+            try:
+                save_refusal(summary, responses_dir, method, url, exc)
+            except Exception:  # noqa: BLE001 -- the probe's recording must never change what the scraper sees
+                summary["save_errors"] += 1
+            raise  # the same exception object, unchanged
+        summary["seen"] += 1
+        try:
+            body = getattr(resp, "content", b"") or b""
+            if len(summary["saved"]) < limit and getattr(resp, "status_code", None) == 200 and body:
+                if len(body) > max_bytes:
+                    summary["skipped_oversize"] += 1
+                else:
+                    parts, path, slug = safe_name_parts(method, url)
+                    os.makedirs(responses_dir, exist_ok=True)
+                    name = f"response_{len(summary['saved']) + 1:03d}_{str(method).upper()}_{slug}.body"  # the order number keeps names unique
+                    with open(os.path.join(responses_dir, name), "wb") as f:
+                        f.write(body)
+                    summary["saved"].append({"file": name, "method": str(method).upper(), "host": (parts.hostname or "").lower(),
+                                             "path": path, "status": 200, "bytes": len(body)})
+        except Exception:  # noqa: BLE001 -- the probe's recording must never change what the scraper sees
+            summary["save_errors"] += 1
+        return resp
+
+    scraper.request = recording_request
+    return summary
+
+
+def stop_recording_responses(scraper):
+    """Back to the scraper's own request method (the later --save-pages/--save-documents GETs are not recorded)."""
+    scraper.__dict__.pop("request", None)
+
+
+def response_report_lines(summary):
+    lines = [f"responses: {len(summary['saved'])} of up to {summary['limit']} saved from {summary['seen']} request(s) the scraper made, "
+             f"{summary['skipped_oversize']} skipped as over {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB, {summary['save_errors']} not saved (error); "
+             "no request headers, form data or query values are recorded"]
+    for e in summary["saved"]:
+        lines.append(f"responses: {e['method']} {e['host']}{e['path']}: status {e['status']}, size {e['bytes']} bytes, saved as {e['file']}")
+    lines.append(f"responses: {len(summary['errors'])} of up to {summary['error_limit']} refusals (raised HTTP errors) saved, "
+                 f"{summary['errors_over_cap']} more not saved (cap reached); allow-listed headers and the first {MAX_ERROR_BODY_BYTES // 1024} KB of the body only")
+    for e in summary["errors"]:
+        lines.append(f"responses: {e['method']} {e['host']}{e['path']}: refused, status {e['status']}, size {e['bytes']} bytes, saved as {e['file']}")
+    return lines
+
+
+# OPEN-1134: the passive-mode data ports an FTP server names, so a firewall rule for it (Texas, OPEN-1113) can be as narrow as what the
+# server uses. A passive reply ("227 Entering Passive Mode (a,b,c,d,p1,p2)", or "229 ... (|||port|)" for EPSV) names the data port
+# (p1*256+p2); ftplib reads it with ftplib.parse227 / parse229 and the scrapers never log it. During a --fargate probe's gate D these two
+# functions are wrapped: each call returns exactly what ftplib's own returned and the PORT NUMBER (never the address in the reply) is
+# counted. Nothing is requested; a state without FTP never calls them, so it records nothing and its report is unchanged.
+FTP_PORT_LIST_MAX = 50
+
+
+def new_ftp_port_summary():
+    return {"ports": {}}  # {data port number: how many data connections named it}
+
+
+@contextlib.contextmanager
+def record_ftp_data_ports(summary):
+    import ftplib
+
+    real227, real229 = ftplib.parse227, ftplib.parse229
+
+    def note(result):
+        try:
+            port = result[1]
+            if isinstance(port, int) and not isinstance(port, bool):
+                summary["ports"][port] = summary["ports"].get(port, 0) + 1
+        except Exception:  # noqa: BLE001 -- the recording must never change what ftplib sees
+            pass
+
+    def parse227(resp):
+        result = real227(resp)  # an error reply raises here, unchanged, and records nothing
+        note(result)
+        return result
+
+    def parse229(resp, peer):
+        result = real229(resp, peer)
+        note(result)
+        return result
+
+    ftplib.parse227, ftplib.parse229 = parse227, parse229
+    try:
+        yield summary
+    finally:
+        ftplib.parse227, ftplib.parse229 = real227, real229
+
+
+def ftp_port_stats(summary):
+    """None when no FTP data connection was made; else the numbers the report and result.json carry (ports as numbers only)."""
+    ports = summary.get("ports") or {}
+    if not ports:
+        return None
+    distinct = sorted(ports)
+    return {"connections": sum(ports.values()), "distinct": len(distinct), "min": distinct[0], "max": distinct[-1],
+            "ports": distinct if len(distinct) <= FTP_PORT_LIST_MAX else None}
+
+
+def ftp_port_report_lines(summary):
+    stats = ftp_port_stats(summary)
+    if stats is None:
+        return []
+    listing = f", ports {stats['ports']}" if stats["ports"] is not None else f", {stats['distinct']} distinct ports (more than {FTP_PORT_LIST_MAX}: list not shown)"
+    return [f"ftp data ports (OPEN-1134): {stats['connections']} data connection(s), {stats['distinct']} distinct port(s), "
+            f"min {stats['min']}, max {stats['max']}{listing}; port numbers only, the server's address is never recorded"]
+
+
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
-               save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False):
+               save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
+               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -882,6 +1319,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
 
     scraper.scrape = capped_scrape
 
+    if record_responses:  # OPEN-1107: only when asked for; the scraper's own requests are made as usual
+        recorded = record_scraper_responses(scraper, record_responses, os.path.join(datadir, RESPONSES_DIRNAME), summary=response_summary)
+
     kwargs = {"session": session} if session else {}
     start = time.monotonic()
     error_text = ""
@@ -894,6 +1334,8 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         error_traceback = log_traceback("gate D dry scrape", exc)
     elapsed = time.monotonic() - start
     logging.getLogger().removeHandler(handler)
+    if record_responses:
+        stop_recording_responses(scraper)
 
     captured_log = log_capture.getvalue()
     blocked = looks_like_unreachable_site(error_text) or looks_like_unreachable_site(captured_log)
@@ -913,6 +1355,11 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     if captured_log.strip():
         details.append(f"warnings/errors logged during scrape: {captured_log.strip()[:2000]}")
 
+    if record_responses:
+        if response_summary is not None:
+            response_summary.update(recorded)
+        details.extend(response_report_lines(recorded))
+
     if save_documents and not error_text and bill_files:
         # No retry on these GETs: the first failure must end the run, not be papered over by the client.
         scraper.retry_attempts = 0
@@ -926,28 +1373,53 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         scraper.retry_attempts = 0
         headers = scraper_page_headers(scraper)
         # OPEN-1096: the bill-pages list runs through the same save_pages(), with its own gap, folder and key= rule.
-        mode = ({"min_gap": BILL_PAGE_GAP_SECONDS, "forbid_key": True}, BILL_PAGES_DIRNAME, "bill-pages") if bill_pages \
-            else ({}, PAGES_DIRNAME, "pages")
-        pages = save_pages(scraper.get, save_pages_urls, bill_source_hosts(bill_files),
+        # OPEN-1121: the GET cap of each list (hops count): 60 for the bill pages, 8 for --save-pages.
+        mode = ({"min_gap": BILL_PAGE_GAP_SECONDS, "forbid_key": True, "get_cap": MAX_BILL_PAGES}, BILL_PAGES_DIRNAME, "bill-pages") if bill_pages \
+            else ({"get_cap": MAX_SAVE_PAGES}, PAGES_DIRNAME, "pages")
+        pages = save_pages(scraper.get, save_pages_urls, allowed_page_hosts(bill_files, juris, also_host),
                            os.path.join(datadir, mode[1]), headers=headers, **mode[0])
+        if also_host:  # OPEN-1137: the report and result.json say which host was named and whether it was accepted
+            pages["also_host"] = {"host": also_host.strip().lower(), "refused": also_host_refusal(also_host, juris)}
         if page_summary is not None:
             page_summary.update(pages)
         details.extend(page_report_lines(pages, headers, mode[2]))
+        # OPEN-1122: then the vote pages those bill pages point to (ms, nd), the same save_pages() with the bill-pages rules, its own
+        # folder, never after a stop (the first refusal, challenge, timeout or empty answer ends the whole probe's requests).
+        if vote_pages and bill_pages and not pages["stopped"]:
+            # Ramon's cap is 60 GETs a state in all (OPEN-1021 comment 25433): the vote pages get what the bill pages left of it.
+            cap = max(0, min(MAX_VOTE_PAGES, MAX_BILL_PAGES - pages["gets"]))
+            vote_urls, left_out = vote_page_urls(st, pages["saved"], os.path.join(datadir, BILL_PAGES_DIRNAME), cap)
+            # OPEN-1121: the remaining budget is also the GET cap of this list, so a followed redirect (one more GET) cannot push the
+            # state past 60 GETs in all.
+            votes = save_pages(scraper.get, vote_urls, allowed_page_hosts(bill_files, juris), os.path.join(datadir, VOTE_PAGES_DIRNAME),
+                               headers=headers, min_gap=BILL_PAGE_GAP_SECONDS, forbid_key=True, get_cap=cap)
+            votes["left_out_by_cap"] = left_out
+            if vote_summary is not None:
+                vote_summary.update(votes)
+            details.extend(page_report_lines(votes, headers, "vote-pages"))
+            if left_out:
+                details.append(f"vote-pages: {left_out} more vote page(s) were found and not asked for (cap {cap}: at most {MAX_VOTE_PAGES}, and {MAX_BILL_PAGES} GETs with the bill pages)")
 
     if error_traceback:
         details.append(error_traceback)
 
-    if error_text:
+    cap_first = n_objects == 0 and tally.get("stopped_by") == "object cap"
+    # OPEN-1168: when the cap fills before the first bill, core's do_scrape then raises "no objects returned" because the cap
+    # passed nothing on; that error is a consequence of the cap, so the probe's own reason is what the report shows (a real
+    # scraper error, any other text, still wins).
+    cap_consequence = cap_first and (not error_text or "no objects returned" in error_text)
+    if cap_consequence:
+        status = "warn"
+        summary = (
+            f"cap reached before the first bill ({tally.get('held', max_objects)} objects held): the {max_objects}-object cap "
+            "was reached before the first bill arrived, so nothing was sampled (this scraper yields a bill's votes "
+            "before it); raise --max-objects to sample this state"
+        )
+    elif error_text:
         status = "fail"
         summary = f"dry scrape raised: {error_text}"
         if blocked:
             summary += " (looks like a block-page/WAF signature)"
-    elif n_objects == 0 and tally.get("stopped_by") == "object cap":
-        status = "warn"
-        summary = (
-            f"the {max_objects}-object cap was reached before the first bill arrived, so nothing was sampled "
-            "(a bill's votes come before it); raise --max-objects to sample this state"
-        )
     elif n_objects == 0:
         status = "fail"
         summary = "dry scrape completed but wrote zero objects"
@@ -1604,9 +2076,20 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
     if getattr(args, "save_pages", None):  # OPEN-1021: likewise only when asked for
         payload["save_pages"] = args.save_pages
         payload["pages"] = ctx.get("pages") or None
+        if getattr(args, "also_host", None):  # OPEN-1137: likewise only when asked for
+            payload["also_host"] = args.also_host
     if getattr(args, "bill_page_urls", None):  # OPEN-1096: likewise
         payload["save_bill_pages"] = len(args.bill_page_urls)  # a count: the URLs themselves are in bill_pages (a key= one withheld)
         payload["bill_pages"] = ctx.get("pages") or None
+    if getattr(args, "save_vote_pages", False):  # OPEN-1122: likewise
+        payload["save_vote_pages"] = True
+        payload["vote_pages"] = ctx.get("vote_pages") or None
+    ftp_stats = ftp_port_stats(ctx.get("ftp_ports") or {})
+    if ftp_stats:  # OPEN-1134: only when an FTP data connection was made, so every other state's result.json is unchanged
+        payload["ftp_data_ports"] = ftp_stats
+    if getattr(args, "record_responses", 0):  # OPEN-1107: likewise
+        payload["record_responses"] = args.record_responses
+        payload["responses"] = ctx.get("responses") or None
     if getattr(args, "save_documents", 0):  # OPEN-1011: only recorded when asked for, so the default result.json is unchanged
         payload["save_documents"] = args.save_documents
         payload["documents"] = ctx.get("documents") or None
@@ -1669,9 +2152,32 @@ def main(argv=None):
              "per line, blank and '#' lines ignored), 2 s apart, a URL with 'key=' in its query refused, saved to "
              "_probe/<st>/bill-pages/ (OPEN-1096). Not with --save-pages. Default: none",
     )
+    parser.add_argument(
+        "--record-responses", type=int, default=0, metavar="N",
+        help="with --fargate: save the raw body of the first N (at most 40) status-200 non-empty responses the dry scrape's own "
+             "requests got, GET and POST, to _probe/<st>/responses/; method, host and path only (no query values, request "
+             "headers or form data), over 5 MB skipped and counted (OPEN-1107). Also saves up to 5 raised HTTP errors (403, 429, 5xx: status, "
+             "allow-listed headers, first 64 KB) as error_<nnn>_*.http, a cap apart from N (OPEN-1127). Default 0: nothing changes",
+    )
     parser.add_argument("--save-bill-pages-text", default=None, metavar="TEXT", help=argparse.SUPPRESS)  # the list itself: what probe-on-fargate sends the task
+    parser.add_argument(
+        "--save-vote-pages", action="store_true",
+        help="with --save-bill-pages, Mississippi or North Dakota only: also fetch the roll-call pages the saved bill pages point "
+             "to (at most 30, and 60 GETs in all with the bill pages; 2 s apart, same host and stop rules) into _probe/<st>/vote-pages/ (OPEN-1122). Default: off",
+    )
+    parser.add_argument(
+        "--also-host", default=None, metavar="HOST",
+        help="with --fargate and --save-pages: also allow ONE more host for this run's saved pages: the declared site's host without 'www.' or a "
+             "subdomain of it (Illinois: ftp.ilga.gov, the legislature's own file repository). Default: none, only the sampled bills' hosts and "
+             "the declared site's host (OPEN-1137)",
+    )
     args = parser.parse_args(argv)
     args.bill_page_urls = None
+    if args.also_host is not None:
+        if args.save_pages is None:
+            parser.error("--also-host needs --save-pages (it only widens which hosts those pages may be on)")
+        if not ALSO_HOST_RE.fullmatch(args.also_host.strip().lower()) or re.fullmatch(r"[0-9.]+", args.also_host.strip()):
+            parser.error(f"--also-host '{args.also_host}' is not a plain host name (no scheme, port, path, user or IP address); nothing was requested")
     if args.save_bill_pages is not None or args.save_bill_pages_text is not None:
         if args.save_bill_pages is not None and args.save_bill_pages_text is not None:
             parser.error("--save-bill-pages and --save-bill-pages-text cannot be combined")
@@ -1689,11 +2195,21 @@ def main(argv=None):
             parser.error(f"--save-bill-pages: {exc}")
         if not args.bill_page_urls:
             parser.error("--save-bill-pages: the list has no URL in it")
+    if args.save_vote_pages:
+        if args.bill_page_urls is None:
+            parser.error("--save-vote-pages needs --save-bill-pages (the vote pages are found on the saved bill pages)")
+        if args.state.lower() not in VOTE_PAGE_STATES:
+            parser.error(f"--save-vote-pages is only defined for {', '.join(VOTE_PAGE_STATES)} (got '{args.state}')")
     if args.save_pages is not None:
         if not args.fargate:
             parser.error("--save-pages only works with --fargate (the pages come from the cloud address)")
         if len(args.save_pages) > MAX_SAVE_PAGES:
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was requested")
+    if args.record_responses:
+        if not args.fargate:
+            parser.error("--record-responses only works with --fargate")
+        if not 0 < args.record_responses <= MAX_RECORD_RESPONSES:
+            parser.error(f"--record-responses takes 1 to {MAX_RECORD_RESPONSES} (got {args.record_responses}); nothing was requested")
     if args.fargate and args.from_dir:
         parser.error("--fargate and --from-dir cannot be combined")
     if args.save_documents < 0:
@@ -1785,7 +2301,11 @@ def main(argv=None):
 
     results = []
     if payload is None:
-        results.append(guarded("A", True, run_gate_a, juris, module_name))
+        gate_a_refusals = None
+        if args.record_responses:  # OPEN-1130: one summary for gate A and gate D, so their refusals share the cap of 5
+            ctx["responses"] = new_response_summary(args.record_responses)
+            gate_a_refusals = (ctx["responses"], os.path.join(scraped_data_dir, "_probe", st, RESPONSES_DIRNAME))
+        results.append(guarded("A", True, run_gate_a, juris, module_name, gate_a_refusals))
         results.append(guarded("B", True, run_gate_b, juris, module_name, st, scrapers_src_dir))
         active_sessions = []
         for line in (results[0].details or []):
@@ -1836,17 +2356,28 @@ def main(argv=None):
     if payload is None:
         ctx["documents"] = {}
         doc_kwargs = {"save_documents": args.save_documents, "doc_summary": ctx["documents"]} if args.save_documents else {}
+        if args.record_responses:  # OPEN-1107
+            ctx.setdefault("responses", {})
+            doc_kwargs.update(record_responses=args.record_responses, response_summary=ctx["responses"])
         if args.save_pages:
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.save_pages, page_summary=ctx["pages"])
+            if args.also_host:  # OPEN-1137
+                doc_kwargs.update(also_host=args.also_host)
         elif args.bill_page_urls:  # OPEN-1096
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.bill_page_urls, page_summary=ctx["pages"], bill_pages=True)
-        gate_d = guarded(
-            "D", True, run_gate_d,
-            juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects, **doc_kwargs,
-        )
+            if args.save_vote_pages:  # OPEN-1122
+                ctx["vote_pages"] = {}
+                doc_kwargs.update(vote_pages=True, vote_summary=ctx["vote_pages"])
+        ctx["ftp_ports"] = new_ftp_port_summary()
+        with (record_ftp_data_ports(ctx["ftp_ports"]) if args.fargate else contextlib.nullcontext()):  # OPEN-1134
+            gate_d = guarded(
+                "D", True, run_gate_d,
+                juris, st, session, args.sample_bills, scraped_data_dir, max_objects=args.max_objects, **doc_kwargs,
+            )
         gate_d_result, bill_files = (gate_d, []) if isinstance(gate_d, GateResult) else gate_d[:2]
+        gate_d_result.details = list(gate_d_result.details or []) + ftp_port_report_lines(ctx["ftp_ports"])  # only when a data connection was made
         results.append(gate_d_result)
         results.append(guarded("I", True, run_gate_i, juris, st, session, active_sessions, args.sample_bills,
                                scraped_data_dir, max_objects=args.max_objects)
