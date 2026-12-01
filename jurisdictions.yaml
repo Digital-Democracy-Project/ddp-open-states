@@ -2134,8 +2134,8 @@ in:
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW: the v111 probe (138 requests) saw no 401, 403, 429 or challenge; the site is an API behind a key
-    fargate_safe: true  # NEEDS HUMAN REVIEW: the v111 dry scrape ran and finished on Fargate; no cookie needed
+    profile: none  # NEEDS HUMAN REVIEW (the v111 probe (138 requests) saw no 401, 403, 429 or challenge; the site is an API behind a key)
+    fargate_safe: true  # NEEDS HUMAN REVIEW (the v111 dry scrape ran and finished on Fargate; no cookie needed)
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
     requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
     max_consecutive_blocks: null
@@ -2143,7 +2143,7 @@ in:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW: not measured; Indiana bill text is PDF through the API, noise unmeasured until data is stored
+    diff_cleaner: none  # NEEDS HUMAN REVIEW (not measured; Indiana bill text is PDF through the API, noise unmeasured until data is stored)
   chambers:  # OPEN-556: NEEDS HUMAN REVIEW. Senate and House of Representatives are the scraper's names; the legislature's own page is not yet named on OPEN-1085
     unicameral: false
     upper: Senate
