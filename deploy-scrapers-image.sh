@@ -17,6 +17,17 @@
 #                                              # OPEN-880: on ddp-scrapers, those names become secrets (one secret ARN, or ARN:json-key::, each)
 #                                              # and the plain entries are dropped; later revisions copy them forward
 #
+# OPEN-1131: the same run also builds the California image (Dockerfile.california, MariaDB inside the task) ON the image it just
+# built, checks it (check-california-image.sh), pushes it as <repo>:ca-<tag> and registers its own family `ddp-scrapers-ca`, copied
+# from the new ddp-scrapers revision with California's size. That family never carries the database login. The California image
+# is therefore rebuilt on every shared release and never left on an old base; if it fails its checks nothing is pushed at all.
+#
+# OPEN-1148: DDP_CORE_REF=<branch | tag | full 40-character commit sha> (default main: unchanged) is the core the image carries,
+# passed to the shared build as --build-arg OPENSTATES_CORE_REF. Pin it to the core api-v3 and ddp-sync already run and the
+# image needs no pin cycle. A sha is fetched directly, and the script stops, before anything is pushed, unless the image
+# records exactly that sha. California's image is built on the shared one and inherits its core.
+#   DDP_CORE_REF=034a1d5c235d195d55bf20c5b859da991339daf2 bash deploy-scrapers-image.sh
+#
 # Stops at the first failed check. Nothing goes live until the final register step.
 #
 # The image is built and checked on the Mac's TEST Docker VM (Colima profile `test`, on /Volumes/DDP-HOT), never on the
@@ -32,6 +43,9 @@ WORK=/tmp/ddp-open-states-deploy
 DEV_ENV="$HOME/Developer/repos/ddp-open-states-dev/.env"
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
+CORE_REF="${DDP_CORE_REF:-main}"
+printf '%s' "$CORE_REF" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' || die "DDP_CORE_REF '$CORE_REF' is not a branch, tag or full commit sha. Nothing was built."
+if printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,39}$'; then die "DDP_CORE_REF '$CORE_REF' looks like a short commit sha: give all 40 characters. Nothing was built."; fi
 
 say "0a. Which Docker: the test VM on DDP-HOT, never the main VM (OPEN-860)"
 COLIMA_TEST_SH="${DDP_COLIMA_TEST_SH:-$HOME/Developer/repos/ddp-agents/deployment/scripts/colima-test.sh}"
@@ -84,6 +98,7 @@ echo "highest existing tag: v$((N-1))  ->  building $TAG"
 say "3. Build (--no-cache is required: both forks are cloned from main at build time)"
 DOCKER_BUILDKIT=1 docker build --no-cache --platform linux/arm64 \
     --secret id=github_token,env=GITHUB_PERSONAL_ACCESS_TOKEN \
+    --build-arg OPENSTATES_CORE_REF="$CORE_REF" \
     -t "$IMG" -f Dockerfile . 2>&1 | tee "/tmp/deploy-$TAG.log" | tail -15
 # (set -e + pipefail stops the script here if the build failed; the full log is /tmp/deploy-$TAG.log)
 
@@ -106,21 +121,36 @@ printf '%s\n' "$OUT" | grep -q 'bill: 1'  || die "UT smoke scrape did not produc
 echo "-- the core commit the image records (OPEN-579; compared with api-v3's by check-core-pin-drift.py)"
 CORE=$(docker run --rm --entrypoint cat "$IMG" /opt/openstates-core/DDP_CORE_COMMIT)
 printf '%s\n' "$CORE" | grep -Eq '^[0-9a-f]{40}$' || die "the image has no core commit record (got: $CORE)"
-echo "openstates-core $CORE"
+echo "openstates-core $CORE (DDP_CORE_REF=$CORE_REF)"
+# OPEN-1148: a pinned sha must be what the image carries, or nothing is pushed
+if printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{40}$' && [ "$CORE" != "$CORE_REF" ]; then
+    die "DDP_CORE_REF is $CORE_REF but the image carries $CORE. Nothing was pushed."
+fi
 echo "all image checks passed"
 
-say "5. Push $IMG"
+say "4b. California image (OPEN-1131): Dockerfile.california built ON $IMG and checked before anything is pushed"
+CA_TAG="ca-$TAG"
+CA_IMG="$REPO:$CA_TAG"
+echo "building $CA_IMG on $IMG (the shared Dockerfile and image carry no MariaDB; only this one does)"
+DOCKER_BUILDKIT=1 docker build --platform linux/arm64 --build-arg BASE_IMAGE="$IMG" \
+    -t "$CA_IMG" -f Dockerfile.california . 2>&1 | tee "/tmp/deploy-$CA_TAG.log" | tail -8
+bash "$WORK/check-california-image.sh" "$CA_IMG"
+echo "California image checks passed"
+
+say "5. Push $IMG and $CA_IMG"
 docker push "$IMG" | tail -3
+docker push "$CA_IMG" | tail -3
 
 say "6. Going live: register a new task-definition revision pointing at $TAG"
-echo "ddp-sync launches the families 'ddp-scrapers' (collection, probe) and 'ddp-scrapers-db' (load, archive; OPEN-639),"
+echo "ddp-sync launches the families 'ddp-scrapers' (collection, probe) and 'ddp-scrapers-db' (load, archive; OPEN-639); 'ddp-scrapers-ca'"
+echo "(California, OPEN-1131) is registered with them but launched only when ddp-sync is told to (SYNC-217),"
 echo "which ECS resolves to the LATEST ACTIVE revision, so the next launched task uses $TAG once both are registered."
 echo "Tasks currently running on the cluster:"
 aws ecs list-tasks --cluster "$CLUSTER" --region "$REGION" --query 'taskArns' --output text \
     || echo "(could not list running tasks, likely no ecs:ListTasks permission; continuing, this list is informational only)"
 if [ "${CONFIRM:-}" = "1" ]; then   # opt-in prompt; the default follows the runbook and just registers
     read -r -p "Register the new revision now? [y/N] " ans
-    [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "Not registered. $TAG is pushed and verified."; exit 0; }
+    [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "Not registered. $TAG and $CA_TAG are pushed and verified."; exit 0; }
 fi
 aws ecs describe-task-definition --task-definition ddp-scrapers --region "$REGION" \
     --query taskDefinition > /tmp/taskdef-current.json
@@ -134,7 +164,7 @@ aws ecs describe-task-definition --task-definition ddp-scrapers-db --region "$RE
 echo $? > /tmp/taskdef-db-describe.rc
 set -e
 TAG="$TAG" python3 - <<'EOF'
-import copy, json, os, re
+import copy, json, os, re, sys
 
 DB_FAMILY = 'ddp-scrapers-db'
 SECRET_NAMES = {'RDS_USERNAME', 'RDS_PASSWORD'}
@@ -257,17 +287,33 @@ for td, c in ((main, main_c), (db, db_c)):
     print('RDS secret in ' + td['family'] + ':', 'yes' if SECRET_NAMES <= have else 'no')
 json.dump(main, open('/tmp/taskdef-register.json', 'w'), indent=2)
 json.dump(db, open('/tmp/taskdef-db-register.json', 'w'), indent=2)
+
+# OPEN-1131: California's own family, copied from the NEW ddp-scrapers revision above (same roles, logs, environment and secrets)
+# with the California image tag and size. It is a collection-type task: california_task_definition() refuses a definition that
+# carries the database login (the guard above for ddp-scrapers, extended to this family), and the result is checked again here.
+sys.path.insert(0, os.getcwd())
+from california_trial_taskdef import RELEASE_FAMILY, california_task_definition
+ca = california_task_definition(main, 'ca-' + os.environ['TAG'], RELEASE_FAMILY)
+if any(carries_login(c) for c in ca['containerDefinitions']):
+    raise SystemExit(RELEASE_FAMILY + ' would carry RDS_* or DATABASE_URL entries; it must never hold the database login (OPEN-1131)')
+json.dump(ca, open('/tmp/taskdef-ca-register.json', 'w'), indent=2)
+print(RELEASE_FAMILY + ': image', ca['containerDefinitions'][0]['image'] + ', cpu', ca['cpu'] + ', memory', ca['memory'], 'MiB, temporary disk',
+      ca['ephemeralStorage']['sizeInGiB'], 'GiB; RDS login: no')
 EOF
-# The DB family first: ddp-sync uses it only for load and archive, so if the second registration fails the
-# collection tasks are still on the previous image, and the printed rollback undoes the first.
+# California's family first (OPEN-1131): nothing launches it until ddp-sync is told to (SYNC-217), so a failure after this line
+# changes nothing that runs. Then the DB family: ddp-sync uses it only for load and archive, so if the last registration fails the
+# collection tasks are still on the previous image, and the printed rollback undoes the earlier ones.
+CA_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json file:///tmp/taskdef-ca-register.json \
+        --query 'taskDefinition.revision' --output text)
+echo "registered ddp-scrapers-ca:$CA_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-ca:$CA_REV)"
 DB_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json file:///tmp/taskdef-db-register.json \
         --query 'taskDefinition.revision' --output text)
 echo "registered ddp-scrapers-db:$DB_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-db:$DB_REV)"
 REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json file:///tmp/taskdef-register.json \
         --query 'taskDefinition.revision' --output text)
 
-say "DONE: $TAG pushed, task-definition revisions ddp-scrapers:$REV and ddp-scrapers-db:$DB_REV registered"
-echo "Tell Claude:   tag $TAG, revision $REV (db $DB_REV), core $CORE"
+say "DONE: $TAG and $CA_TAG pushed, task-definition revisions ddp-scrapers:$REV, ddp-scrapers-db:$DB_REV and ddp-scrapers-ca:$CA_REV registered"
+echo "Tell Claude:   tag $TAG, revision $REV (db $DB_REV, ca $CA_REV), California image $CA_TAG, core $CORE"
 echo "Core check:    cd ~/Developer/repos/ddp-open-states && DOCKER_HOST=$TEST_DOCKER_HOST python3 check-core-pin-drift.py --image $IMG"
 echo "               (DOCKER_HOST: the image is on the test VM, not the main one; without it the check would pull it into the main VM)"
 echo "               (fails until both api-v3 copies are rebuilt on core $CORE; RUNBOOK -> api-v3 release)"
@@ -275,3 +321,4 @@ echo "ddp-sync:      EC2's ddp-sync loads cloud scrapes with its own core: rebui
 echo "               and DDP_SCRAPERS_SHA=<this image's scrapers commit> (SYNC-188; RUNBOOK -> Scrapers image release)"
 echo "Rollback:      aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers:$REV"
 echo "               aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-db:$DB_REV"
+echo "               aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-ca:$CA_REV"

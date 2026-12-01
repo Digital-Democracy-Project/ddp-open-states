@@ -854,3 +854,52 @@ def test_probe_urls_must_be_a_list_and_may_be_left_out():
     assert any("xx.scrape.probe_urls" in e for e in validate({"xx": entry}))
     entry["scrape"]["probe_urls"] = ["https://a.example.gov", "http://b.example.gov"]
     assert validate({"xx": entry}) == []
+
+
+# OPEN-1136: scrape.task_family is optional (SYNC-217): null/absent, or a family name, optionally ":<revision>"; never the database family
+def _with_family(value):
+    entry = _valid_entry()
+    entry["scrape"]["task_family"] = value
+    return validate({"xx": entry})
+
+
+@pytest.mark.parametrize("ok", [None, "ddp-scrapers", "ddp-scrapers-ca", "ddp-scrapers-ca:7", "a", "A_b-9", "x" * 255, "x" * 255 + ":12", "ddp-scrapers-ca:123456"])
+def test_task_family_accepts_null_and_a_plain_family_name_with_an_optional_revision(ok):
+    assert _with_family(ok) == []
+
+
+def test_task_family_may_be_left_out_and_no_state_in_the_real_manifest_names_one_yet():
+    assert validate({"xx": _valid_entry()}) == []
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert not [c for c, e in data.items() if "task_family" in e["scrape"]]      # California's entry is a later step
+
+
+@pytest.mark.parametrize("bad", ["", " ", "has space", "a:b", "a:", ":7", "a:7:8", "a:x", "ddp scrapers", "a/b", "ä", "x" * 256, "a.b", "ddp-scrapers-ca\n", "ddp-scrapers-ca:7\n", "\nddp-scrapers-ca", "ddp-scrapers-ca:1234567"])
+def test_task_family_rejects_what_is_not_a_family_name(bad):
+    errors = _with_family(bad)
+    assert any("xx.scrape.task_family" in e for e in errors)
+
+
+@pytest.mark.parametrize("bad", [7, True, ["ddp-scrapers-ca"], {"a": 1}])
+def test_task_family_rejects_a_value_that_is_not_a_string(bad):
+    assert any("xx.scrape.task_family" in e for e in _with_family(bad))
+
+
+@pytest.mark.parametrize("spelling", [
+    "ddp-scrapers-db",
+    "ddp-scrapers-db:12",
+    "DDP-Scrapers-DB",
+    "arn:aws:ecs:us-east-1:111122223333:task-definition/ddp-scrapers-db:12",
+    "arn:aws:ecs:us-east-1:111122223333:task-definition/ddp-scrapers-db",
+    "ddp-scrapers-db ",
+])
+def test_the_database_family_is_refused_under_every_spelling(spelling):
+    errors = _with_family(spelling)
+    assert any("xx.scrape.task_family" in e and "database family" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("fine", ["ddp-scrapers", "ddp-scrapers-ca", "ddp-scrapers-database-x", "my-ddp-scrapers-ca"])
+def test_other_families_that_merely_look_similar_are_not_the_database_family(fine):
+    # only a name that CONTAINS the database family's whole name is refused; these do not ("ddp-scrapers-database-x" contains "ddp-scrapers-d" only)
+    assert _with_family(fine) == []

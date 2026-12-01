@@ -857,19 +857,42 @@ step matters — a newer pip breaks one of the pinned deps' build.
   Open States does the same in its own California image). **The shared `Dockerfile`, the shared image and
   `deploy-scrapers-image.sh` are not changed, and no other state gets a database server**; a test fails if the shared Dockerfile
   mentions MariaDB. The entrypoint starts MariaDB as the unprivileged `scraper` user on 127.0.0.1, checks the downloads server answers
-  (one HEAD request), runs upstream's loader, then runs the normal entrypoint (`RUNNER_SCRIPT` and its arguments), and prints one
+  (one `wget --spider` request: Python's default client name gets a Cloudflare 403, error 1010), runs upstream's loader (the MariaDB keeps its grant tables ON because the Legislature's `capublic.sql` runs a GRANT: the first trial died on `--skip-grant-tables`, error 1290), then runs the normal entrypoint (`RUNNER_SCRIPT` and its arguments), and prints one
   `TRIAL ...` line per measurement (step seconds, disk, peak memory, the downloads server's status). `deploy-california-trial.sh` is
   run by a person, only after Ramon's go: it builds on the test Docker VM, pushes the tag `ca-trial-N` and registers the **new**
   throwaway family `ddp-scrapers-ca-trial` (a copy of `ddp-scrapers` with its own size and temporary disk, and **never** the database
   login, OPEN-639); it launches nothing. **Not built here, on purpose:** a third production task family, ddp-sync choosing a task
   definition per state, a manifest entry for California, or a Postgres port of the loader; those wait for the trial's numbers.
   `RUNBOOK.md` → "California on Fargate: the timed trial (OPEN-1017)".
+  **The California release image and family (OPEN-1131, after Ramon's 2026-11-30 "we can unblock california"):** every
+  `deploy-scrapers-image.sh` run now also builds `Dockerfile.california` **on the shared image it has just built** (so it is never
+  left on an old base), checks it with `check-california-image.sh` (the in-image checks, extracted from the trial script and shared
+  with it: MySQLdb, the packaged MariaDB as the `scraper` user with grant tables on and a GRANT, wget/unzip, the loader import), pushes
+  it as `ddp-scrapers:ca-<tag>` (e.g. `ca-v70`) and registers its own family **`ddp-scrapers-ca`**, derived from the new `ddp-scrapers`
+  revision by `california_trial_taskdef.py` (`california_task_definition()`, the trial's `trial_task_definition()` is a wrapper; same
+  roles, logs, environment and secrets, California's size: 2 vCPU, 8 GiB, 50 GiB temporary disk, `CA_TRIAL_CPU`/`CA_TRIAL_MEMORY`/
+  `CA_TRIAL_STORAGE_GIB`). **`ddp-scrapers-ca` never carries the database login** (the OPEN-639 rule): the guard reads every container and
+  runs again on the result, and a test fails if either is removed. California's image failing its checks stops the whole release before
+  any push or registration. Registration order: ca, db, then `ddp-scrapers`. Nothing launches the family: ddp-sync choosing it for
+  California is SYNC-217; the manifest entry, motion and scorecard rules are OPEN-1066. **Do not** build a second California path or
+  copy the checks. `test_deploy_scrapers_image.py` (family, login, the whole release run with stand-in commands) and
+  `test_california_trial.py`. A release is a person's step with Ramon's go.
+  **`scrape.task_family` (OPEN-1136, SYNC-217; Ramon 2026-11-30 "In the state list"):** an optional manifest value (absent or null = ddp-sync's shared
+  family) naming the ECS task-definition family a state's collection runs on, `family` or `family:revision`; ddp-sync reads it. `validate_jurisdictions.py` accepts
+  null or `[A-Za-z0-9_-]{1,255}` with an optional `:<revision number>` and refuses any value containing `ddp-scrapers-db` (the database family, OPEN-639) under every
+  spelling (name, `name:rev`, an ARN, any case); it is not checked against any state, and nothing checks that the named family is registered: the release registers
+  `ddp-scrapers-ca` (OPEN-1131). No state's entry names one yet (California's is a later step); `new-jurisdiction` writes none. Release order (Votebot Upgrades):
+  ddp-sync deployed, then this validator and the image build with the California family registered, then California's entry names `ddp-scrapers-ca`.
+  The shared image check also stops when `check-california-in-container.sh` is missing, unreadable or blank (an empty `bash -c ""` succeeds, so the database check would
+  pass without running), and a test fails if `set -e` is removed from it.
   **It builds on the Mac's TEST Docker VM, never the main one (OPEN-860, AGENTS-250):** step 0a takes `DOCKER_HOST` from
   ddp-agents' `deployment/scripts/colima-test.sh` (the one place that knows where the VM is), stops with a clear message if
   DDP-HOT is not mounted or the VM is not running (nothing is built, pushed or cloned; it never falls back to the main VM that
   holds CAMS's Postgres and Redis), and empties the test VM's build cache on exit, success or failure. The image lives on the
   test VM, so run `check-core-pin-drift.py --image` with the `DOCKER_HOST` the script prints. `DDP_COLIMA_TEST_SH` overrides
-  the helper's path (the tests use it); an empty value does not turn the check off. **Do not add a second build path or
+  the helper's path (the tests use it); an empty value does not turn the check off. **`DDP_CORE_REF`** (OPEN-1148; branch, tag or
+  full 40-character sha, default `main`) is passed as `--build-arg OPENSTATES_CORE_REF`; the Dockerfile fetches a sha directly, and the
+  script refuses to push an image whose recorded core is not that sha. Do not add a second way to pin the core. **Do not add a second build path or
   call `docker` before step 0a.**
   **Scraper API keys (OPEN-880):** `DB_DROP_PLAIN_ENV` (names removed from `ddp-scrapers-db` only) and
   `COLLECTION_PLAIN_TO_SECRET` + `TASK_<NAME>_SECRET_ARN` (names turned into `secrets` entries on `ddp-scrapers`, copied
@@ -2331,13 +2354,23 @@ none, which changes nothing; at most 8, a ninth is refused in argument parsing b
 from gate D with the same scraper object as the dry scrape (`scraper.get`, `retry_attempts` 0) and the `HEADERS` dict the
 state's own scraper module defines (`scraper_page_headers()`: Colorado's `scrapers/co/bills.py` passes it per call, so the
 session alone does not carry it; the probe writes no header of its own). Each URL is asked for once, at least 10 s apart
-(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`; another host,
-another scheme or a repeat is refused before any request, with a report line; redirects are never followed, so a 3xx
-answer is a stop); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
+(`clock`/`sleep` injectable), only on a host named by the sampled bills' own `sources` (`bill_source_hosts()`) or, **always in addition** (OPEN-1089: Connecticut's dry scrape samples no bill; Arizona's, North Dakota's, Minnesota's and Oklahoma's calendar/rules pages are on another host than their bills), the one exact host of the state's declared site (**OPEN-1137: plus ONE host named for this run by `--also-host`, accepted by `also_host_refusal()` only when it is the declared site's host without `www.` or a subdomain of it (Illinois: `ftp.ilga.gov`, the legislature's file repository); `probe-on-fargate` passes it through (`task_command(..., also_host)`) and refuses it without `--save-pages`; the report says `also-host (named for this run)` and whether it was accepted; no other host is ever added**) (`declared_site_hosts()`: `juris.url`, which openstates' Jurisdiction reads from the openstates metadata, not the scraper module; http/https only; never a host taken from the URLs asked for; `allowed_page_hosts()` joins the two and labels each "sampled bill" or "declared site" in the report line and the refusal text; the declared host adds to the sampled hosts and never replaces them, exact match only (no suffix or subdomain match); **do not** add a per-state host list or an "any host" switch; another host,
+another scheme or a repeat is refused before any request, with a report line; **a redirect is followed only to one of those declared hosts
+(OPEN-1121: `redirect_target()`: exact host match on the site's own port, http or https, no `key=`; at most `MAX_REDIRECT_HOPS` = 2 hops by
+`get_following_redirects()`, each hop one GET after the same pause and counted against `get_cap`, the run's GET cap: 8 for
+`--save-pages`, 60 for `--save-bill-pages`, else the number of URLs; the page is saved under the original name and the report line
+names the target); any other 3xx, or a third hop, is a stop**); the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends the run (no retry, no further request). It reuses `checked_get()` and `unique_name()`,
 which the OPEN-1011 document saver now also uses: **do not copy that fetch loop, those stop rules or the file-name logic**.
 Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and counted), one report line and one
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
 (one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
+
+**Gate A names the session difference (OPEN-1123).** `session_diff_lines(juris, site_sessions)` adds two lines, names only, to gate A's
+details (so to `report.md` and `result.json`, on a pass and on the failure that stops the run): "site lists, our scraper's list lacks: ..."
+(what core's `check_session_list()` refuses, e.g. a 2027 session we do not know) and "our list has, the site does not list: ...". A
+session's `_scraped_name` (else its identifier) is the name the site uses; `ignored_scraped_sessions` counts as known, as in core. A scraper
+with no site list (`get_session_list` not implemented) fails gate A with a detail saying so. **No new request:** it uses the one
+`get_session_list()` call gate A already made. Do not write a second session comparison; read these lines.
 
 **Saving a list of bills' status pages (OPEN-1096).** `verify-jurisdiction <st> --fargate --save-bill-pages FILE` (default none,
 which changes nothing) is the OPEN-1021 page saver for up to 60 URLs: FILE is UTF-8, one absolute URL per line, blank and `#`
@@ -2354,6 +2387,43 @@ characters without a list, so 60 URLs fit when they average about 125 characters
 characters = 6423, 60 x 120 = 7623, 60 x 140 = 8823). `probe-on-fargate` measures the real structure and refuses before any
 launch when it is over `MAX_OVERRIDES_CHARS` (minus 200 spare); the answer is to drop `#` lines or split the list in two runs.
 **Do not** write a second page fetcher, a second pacing loop or a bucket upload for the list. Needs a new scrapers image.
+
+**Following the saved bill pages to their vote pages (OPEN-1122, Mississippi and North Dakota only).** `verify-jurisdiction <st>
+--fargate --save-bill-pages FILE --save-vote-pages` (`probe-on-fargate <st> --save-bill-pages FILE --save-vote-pages`; default off,
+which changes nothing; refused in argument parsing without a bill-pages list or for a state other than `ms`, `nd`) runs the
+OPEN-1096 page saver, then `vote_page_urls(st, saved_pages, pages_dir)` derives the vote pages from the pages just saved **the way the
+state's own scraper does** and fetches them through **the same `save_pages()`** (same client, headers, same-host rule, stop rules,
+`checked_get()`, 2 s gap, `key=` refusal), into `_probe/<st>/vote-pages/` (report lines labelled `vote-pages:`; `result.json` has
+`save_vote_pages` and `vote_pages`). Mississippi: each `ACT_VOTE` under `//HISTORY/ACTION` of a saved bill XML (the roll-call PDF),
+on the XML's own scheme and host (the scraper adds an `http://` prefix the site redirects; the page saver follows a redirect to a declared host, OPEN-1121, each hop counted in the 60-GET budget and passed as `get_cap`).
+North Dakota: the bill-overview URL with `/bo` and `bill-overview` replaced by `/ba` and `bill-actions` (the page the scraper reads
+the votes from, with a plain `requests.get`, which `--record-responses` therefore cannot see). **At most 30 vote pages** per run
+(`MAX_VOTE_PAGES`) **and never more than 60 GETs in all with the bill pages** (Ramon's 60-a-state cap, OPEN-1021 comment 25433: the vote pages get what
+the bill pages left; the count left out is reported), never after the bill-pages run stopped. **Do not** add a second link follower:
+a new state's rule is one more branch in `vote_page_urls()`. **Needs an image built after this change** (an older image: exit 2).
+**Oregon and Wyoming need nothing here:** their data comes from an OData and a JSON service the scraper reaches with its own client
+(`self.scraper.get` / `self.get`), so `--record-responses` (OPEN-1107, #549) saves those bodies without a URL list.
+**Recording the scraper's own responses (OPEN-1107).** `verify-jurisdiction <st> --fargate --record-responses N` (default 0, which
+changes nothing; 1 to 40, refused in argument parsing otherwise; `probe-on-fargate <st> --record-responses N` passes it through as
+one small integer, 22 characters of the 8192-character ECS overrides limit) calls `record_scraper_responses(scraper, N, dir)` from
+gate D. It wraps the scraper object's `request` (scrapelib's one method every `get`/`post` goes through) for the dry scrape only
+(`stop_recording_responses()` removes it before `--save-pages`/`--save-documents` run), and saves the first N status-200 non-empty
+bodies to `_probe/<st>/responses/response_<nnn>_<METHOD>_<path>.body` (over 5 MB: skipped and counted, among the responses that would have been saved, so none after the cap is reached). Why a wrapper: core's
+`FileCache` (`CACHE_DIR`) stores GET responses only, so a POST-driven site (Rhode Island) is not in the cache and no URL list
+(`--save-pages`, `--save-bill-pages`) can address its bills. The wrapper makes no request, returns the scraper's own response
+object and never raises into the scraper (a failed save is counted). Recorded: method, host, path, status, bytes; **never** request
+headers, form data or query values. Report lines `responses:`; `result.json` has `record_responses` and `responses`; not in
+`sample_manifest()`. **A raised HTTPError is saved by the same wrapper (OPEN-1127):** `error_<nnn>_<METHOD>_<path>.http` = status line,
+the `ERROR_HEADER_ALLOW_LIST` headers only (Content-Type, Content-Length, Server, Retry-After, Location, Date; never Set-Cookie, Cookie,
+Authorization, key/token-named; Location is cut to scheme, host and path) and the first `MAX_ERROR_BODY_BYTES` (64 KB) of the body,
+under its own cap `MAX_RECORD_ERRORS` (5, apart from N; the rest counted in `errors_over_cap`); the same exception object is re-raised, and
+an error with no response (timeout, connection) saves nothing. Summary keys `errors`, `error_limit`, `errors_over_cap`. **Gate A's `get_session_list()` is covered by the same `save_refusal()` (OPEN-1130)**
+(it runs outside the scraper's request method): `new_response_summary()` makes one summary in `main`, gate A and gate D both fill it, so the cap is shared; gate A's error line is unchanged and its details name the saved file. **Do not** add a second request wrapper, copy these bodies out of the file cache, or record headers/form data.
+Needs a new scrapers image.
+**FTP data ports (OPEN-1134):** `record_ftp_data_ports(summary)` (a context manager in `verify-jurisdiction`, wrapped around gate D under `--fargate` only) wraps
+`ftplib.parse227` / `parse229`, returns ftplib's own result unchanged and counts the data PORT NUMBER only (never the address); `ftp_port_stats()` /
+`ftp_port_report_lines()` give connections, distinct ports, min, max and the sorted list when `FTP_PORT_LIST_MAX` (50) or fewer; report line and
+`result.json` key `ftp_data_ports` exist only when a data connection was made. **Do not** log the server's reply or address, or add a second FTP hook.
 
 **A raised gate or dry scrape leaves its traceback (OPEN-1044).** When gate D's dry scrape raises, or any gate crashes
 (`guarded()`), `log_traceback(label, exc)` in `verify-jurisdiction` prints the full traceback to stderr (the Fargate task
@@ -2374,7 +2444,10 @@ and passes them on together: a bill's votes are never kept without the bill. Whe
 held is dropped; a bill whose votes alone pass the cap is not sampled, and gate D then **warns** (yellow, not red)
 and says to raise `--max-objects`. A scraper that yields votes after their bill or apart from it loses them (Florida's
 come after all its bills, so its sample has none). Gate D's details say how many bills and votes the sample held and
-what stopped it. **Do not put `itertools.islice` on a scraper's output again:** it counts objects, and Colorado's
+what stopped it. `cap_scrape_output()` first runs the output through `flatten_scrape_output()`, which does what core's
+`do_scrape` does (skip empty objects, iterate one level of yielded generators/lists), so a scraper that does
+`yield self.get_bill_info(...)` (Minnesota, Iowa) is counted by its real bills, not one generator each (OPEN-1168; before
+that the probe read 0 bills, RED). When the cap fills before the first bill (New Jersey yields all its votes first), core's `do_scrape` then raises "no objects returned"; gate D treats that as a consequence of the cap and shows its own yellow `cap reached before the first bill (N objects held)` instead (any other scraper error still fails). Takes effect in the next scrapers image. **Do not put `itertools.islice` on a scraper's output again:** it counts objects, and Colorado's
 "20" was 1 bill and 19 votes (2026-10-30).
 
 Output is a scored green/yellow/red report, checked into `notes/` (e.g.

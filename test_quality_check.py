@@ -940,6 +940,14 @@ def test_normalize_bill_identifier_strips_zero_padding():
     assert _normalize_bill_identifier("HCR 0009") == "HCR 9"
 
 
+def test_normalize_bill_identifier_adds_the_space_before_a_letter_suffix():
+    # OPEN-1126: Nebraska appropriation bills and constitutional amendments (govbot has no space)
+    assert _normalize_bill_identifier("LB1001A") == "LB 1001A"
+    assert _normalize_bill_identifier("LR317CA") == "LR 317CA"
+    assert _normalize_bill_identifier("LB 1001A") == "LB 1001A"
+    assert _normalize_bill_identifier("LB 0032A") == "LB 32A"
+
+
 def test_normalize_bill_identifier_leaves_unpadded_identifier_unchanged():
     assert _normalize_bill_identifier("HB 6244") == "HB 6244"
 
