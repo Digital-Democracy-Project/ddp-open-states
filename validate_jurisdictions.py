@@ -104,7 +104,14 @@ SCRAPE_FIELDS = {
 # (cloud_collector.log_connection_probe): each "https://host" (or "http://host"), a plain connect, no request.
 SCRAPE_OPTIONAL_FIELDS = {
     "probe_urls": list,
+    # OPEN-1136 (SYNC-217, Ramon 2026-11-30): the ECS task-definition family a state's collection runs on, `family` or `family:revision`;
+    # absent or null = ddp-sync's shared family. Not checked against any state or any registered family.
+    "task_family": (str, type(None)),
 }
+
+# OPEN-1136: a plain family name, optionally `:<revision>` (ECS allows letters, digits, hyphens and underscores, up to 255).
+TASK_FAMILY_RE = re.compile(r"^[A-Za-z0-9_-]{1,255}(:[0-9]{1,6})?$")
+DB_TASK_FAMILY = "ddp-scrapers-db"  # the only family that may carry the database login (OPEN-639); ddp-sync refuses it under any spelling too
 
 ARCHIVE_FIELDS = {
     "enabled": bool,    # the state's scrape is followed by its archive (ddp-sync's one pipeline per state, SYNC-152/153)
@@ -326,6 +333,14 @@ def validate(data):
                 if not (isinstance(url, str) and PROBE_URL_RE.match(url)):
                     errors.append(f"{code}.scrape.probe_urls: each entry must look like https://host (or http://host), "
                                   f"no path, got {url!r}")
+            family = entry["scrape"].get("task_family")
+            if isinstance(family, str):
+                if DB_TASK_FAMILY in family.lower():  # `ddp-scrapers-db`, `ddp-scrapers-db:12`, an ARN ending in it, any case
+                    errors.append(f"{code}.scrape.task_family: {family!r} names the database family {DB_TASK_FAMILY}; a collection "
+                                  f"task must never run on the family that carries the database login (OPEN-639)")
+                elif not TASK_FAMILY_RE.fullmatch(family):  # fullmatch: a `$` would let a trailing newline through
+                    errors.append(f"{code}.scrape.task_family: must be null or a family name ([A-Za-z0-9_-], 1 to 255 characters), "
+                                  f"optionally followed by :<revision number>, got {family!r}")
             timeout = entry["scrape"].get("timeout_s")
             if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout <= 0:
                 errors.append(f"{code}.scrape.timeout_s: must be positive, got {timeout}")

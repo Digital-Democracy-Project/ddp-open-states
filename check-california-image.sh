@@ -18,7 +18,12 @@ docker run --rm -e PYTHONPATH=/opt/openstates-scrapers:/opt/openstates-scrapers/
   "import scrapers.ca.download, scrapers.ca.bills; print('California loader and scraper import OK')"
 echo "-- the packaged MariaDB starts as the unprivileged scraper user, with its grant tables ON, MySQLdb reaches it over TCP and a GRANT (the Legislature's loader runs one) succeeds (no network, no download)"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INNER="$HERE/check-california-in-container.sh"
+# a missing, unreadable or blank file would make the -c argument empty, which bash runs successfully: the database check would pass without
+# running. So the text is read in a step whose failure stops the check, and must hold something other than whitespace.
+CHECK_TEXT="$(cat "$INNER")" || { echo "STOP: $INNER could not be read, so the in-image database check cannot run (OPEN-1136)" >&2; exit 1; }
+[ -n "${CHECK_TEXT//[[:space:]]/}" ] || { echo "STOP: $INNER is missing or blank, so the in-image database check cannot run (OPEN-1136)" >&2; exit 1; }
 # the in-container script's text goes to `bash -c` as one argument (no shell string to nest quotes in)
-docker run --rm --network none --entrypoint bash "$IMG" -c "$(cat "$HERE/check-california-in-container.sh")"
+docker run --rm --network none --entrypoint bash "$IMG" -c "$CHECK_TEXT"
 echo "-- the base image's own entrypoint is still there for the scrape step"
 docker run --rm --entrypoint bash "$IMG" -c "test -x /app/docker-entrypoint.sh && echo base entrypoint OK"
