@@ -557,9 +557,10 @@ def test_main_invalid_manifest_stops_before_scraping_for_votes(tmp_path, monkeyp
     assert argv is None, "the scraper must not run"
 
 
-def test_main_massachusetts_command_unchanged(tmp_path, monkeypatch, capsys):
-    """OPEN-592: MA's routine command stays bills-only, byte for byte (its votes come from
-    ma/bills.py; Ramon, 2026-11-16: MAVoteScraper stays off)."""
+def test_main_massachusetts_command_one_run_with_journal_votes(tmp_path, monkeypatch, capsys):
+    """OPEN-1183 (HELD DRAFT, one run only): while MA's manifest says votes_scraper true, the command is
+    bills, then `votes` with its own session= (and no start=). OPEN-592 had it bills-only, byte for byte
+    (Ramon, 2026-11-16: MAVoteScraper stays off); the revert commit restores that test with the false."""
     monkeypatch.setenv("MEMORY_BUCKET", "bucket")
     monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
     argv_file = tmp_path / "argv.txt"
@@ -569,8 +570,8 @@ def test_main_massachusetts_command_unchanged(tmp_path, monkeypatch, capsys):
     rc = cc.main(["ma", "session=194th"], s3_client=client)
     assert rc == 0
     argv = argv_file.read_text().splitlines()
-    assert argv == ["ma", "--scrape", "bills", "session=194th",
-                    "--cachedir", argv[5], "--datadir", argv[7]], argv
+    assert argv == ["ma", "--scrape", "bills", "session=194th", "votes", "session=194th",
+                    "--cachedir", argv[7], "--datadir", argv[9]], argv
 
 
 def test_main_plain_state_command_unchanged(tmp_path, monkeypatch, capsys):
@@ -589,8 +590,9 @@ def test_main_plain_state_command_unchanged(tmp_path, monkeypatch, capsys):
 
 
 def test_scraper_has_votes_reads_the_real_manifest():
-    for code in ("usa", "fl", "wa", "va", "mi", "ut", "az", "ma", "nc", "al", "pa", "ne", "la"):
+    for code in ("usa", "fl", "wa", "va", "mi", "ut", "az", "nc", "al", "pa", "ne", "la"):
         assert cc.scraper_has_votes(code) is False, code
+    assert cc.scraper_has_votes("ma") is True  # OPEN-1183: one run only, then back to false (and to the loop above)
     assert cc.scraper_has_votes("zz") is False
 
 

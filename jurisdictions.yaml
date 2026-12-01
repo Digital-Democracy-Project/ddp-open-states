@@ -584,7 +584,11 @@ ma:
                                         # 9,496-bill MA scrape lost its whole import without it); this manifest said false
     timeout_s: 57600                   # SCRAPE_TIMEOUT_S["ma"], 16h -- same ceiling as FL
     session_arg: null                   # ALWAYS null for secondaries (OPEN-24 resolution)
-    votes_scraper: false                 # OPEN-592: MAVoteScraper IS registered in scrapers/ma/__init__.py,
+    votes_scraper: true                  # OPEN-1183 (HELD DRAFT, ONE RUN ONLY, Ramon 2026-12-01 "Switch the journal vote
+                                          # scraper on"): on for ONE Massachusetts run so the 8 House journal votes (34 unmatched
+                                          # rows) are rewritten; then set back to `false` (revert commit: branch
+                                          # revert/OPEN-1183-ma-journal-votes-off). Fargate reads the IMAGE's copy of this file.
+                                          # Was false -- OPEN-592: MAVoteScraper IS registered in scrapers/ma/__init__.py,
                                           # but MA's routine votes come from ma/bills.py itself, and the
                                           # separate scraper has not run since scrapes moved to Fargate
                                           # (cloud_collector.py never asked for it). Since OPEN-592 this

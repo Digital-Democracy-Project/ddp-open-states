@@ -360,8 +360,10 @@ def test_real_manifest_matches_known_live_config_values():
 
     # OPEN-50/OPEN-592: MA registers a separate votes scraper but stays false on purpose (its votes
     # come from ma/bills.py; Ramon, 2026-11-16: MAVoteScraper stays off)
-    for code in ("us", "fl", "wa", "va", "mi", "ut", "az", "ma"):
+    for code in ("us", "fl", "wa", "va", "mi", "ut", "az"):
         assert data[code]["scrape"]["votes_scraper"] is False
+    # OPEN-1183 (HELD DRAFT): MA is true for ONE run only; the revert commit puts "ma" back in the loop above
+    assert data["ma"]["scrape"]["votes_scraper"] is True
 
     # OPEN-128: MA's start= filter was deleted 2026-08-25
     assert data["ma"]["scrape"]["start_filter"] is False
