@@ -1230,7 +1230,7 @@ wy:
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no wy-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
-    start_filter: false            # probe gate B: "bills scraper accepts start="
+    start_filter: true             # OPEN-1194: changed-bills-only; scrapers #413 (OPEN-1188) makes wy accept start=; Ramon 2026-12-02 pop-up "Switch on changed-bills-only (Recommended)"
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
