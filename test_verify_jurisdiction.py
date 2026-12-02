@@ -3922,14 +3922,17 @@ def test_the_real_kansas_votes_scraper_on_a_mocked_listing_reports_events_with_n
 def test_the_votes_scraper_is_also_capped_in_requests_when_its_vote_pages_are_skipped(tmp_path, monkeypatch):
     """Skipped vote pages yield no events, so the event cap alone would let a long listing be walked to its end (OPEN-1152: never more
     requests than the cap). Kansas' own scraper, every vote page "not found"; Kansas retries inside `except Exception`, so the cap must
-    not be an ordinary exception."""
+    not be an ordinary exception. The listing links to a next page on every page (scrapers main stops without that link)."""
     ks = pytest.importorskip("scrapers.ks.votes")
     rows = "".join(f'<tr data-href="/b2025_26/votes/{n}/"><td data-label="Measure"><a>HB {n}</a></td></tr>' for n in range(20))
     gets = []
 
     def fake_get(self, url, **kw):
         gets.append(url)
-        return type("R", (), {"text": f"<table>{rows}</table>" if "fragment" in url else "Page Not Found"})()
+        # the current scraper stops at a listing page with no link to the next one, so every page links on: the listing never ends
+        page = int(url.split("page=")[1].split("&")[0]) if "fragment" in url else 0
+        nxt = f'<a hx-get="/b2025_26/votes/fragment/?page={page + 1}&per_page=20">next</a>'
+        return type("R", (), {"text": f"<table>{rows}</table>{nxt}" if "fragment" in url else "Page Not Found"})()
 
     monkeypatch.setattr(ks.KSVoteScraper, "get", fake_get)
     juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": ks.KSVoteScraper},
