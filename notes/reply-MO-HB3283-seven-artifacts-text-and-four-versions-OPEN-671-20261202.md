@@ -2,11 +2,16 @@
 
 Answers a4935409. Read on the production broker 12-02 ~04:55 UTC; no run, write, edit or status change; no other bill. Voatz untouched. Parts 4 to 9 stay on hold for your go-on note.
 
-**Run:** , broker bill 60256 (, MO 2026). Every artifact below: , , , , generated 12-01 23:39:27 to 23:39:53 UTC. **I did not judge the text.** Note that  reads  on rows nobody reviewed by hand as far as I know; I did not look up how that value gets set.
+**Run:** `legbot-session-9dfbfdbd2858`, broker bill 60256 (`HB3283`, MO 2026). Every artifact below: `status complete`, `review_status approved`, `origin ai_generated`, `model_name mlx`, generated 12-01 23:39:27 to 23:39:53 UTC. **I did not judge the text.** Note that `review_status` reads `approved` on rows nobody reviewed by hand as far as I know; I did not look up how that value gets set.
 
-**Part 2: the four broker version rows for HB 3283** (id | version_stage | version_ordinal | version_note | media_type | chunk_count | archived). The broker row has no text-length column and no 'not a bill version' column; the text itself is not in these rows (an archive location field exists, / empty on all four), so I cannot give a character count from the broker.
-
-The row that stands out as the extra one is **92977 **: stage  and no ordinal, unlike the other three. That is my reading of the table, not a flag the data carries. All artifacts were made from version **92976 (Perfected)**; the changelog compared **92979 (House Committee Substitute)** to **92976**.
+**Part 2: the four broker version rows for HB 3283** (id | version_stage | version_ordinal | version_note | media_type | chunk_count | archived). The broker row has no text-length column and no 'not a bill version' column, and the text itself is not in these rows (`archive_location` is empty on all four), so I cannot give a character count from the broker.
+```
+92978 | introduced | 0 | Introduced | application/pdf | 0 | no
+92979 | amendment | 1 | House Committee Substitute | application/pdf | 0 | no
+92976 | chamber_passage | 2 | Perfected | (empty) | 0 | no
+92977 | unknown | (none) | Amendment HA 1 (Adopted) | application/pdf | 0 | no
+```
+The row that stands out as the extra one is **92977 `Amendment HA 1 (Adopted)`**: stage `unknown` and no ordinal, unlike the other three. That is my reading of the table, not a flag the data carries. All artifacts were made from version **92976 (Perfected)**; the changelog compared **92979 (House Committee Substitute)** to **92976**.
 
 **Part 1: artifact content, in full, unedited** (JSON artifacts are shown as stored, one line):
 
