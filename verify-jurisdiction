@@ -1309,7 +1309,14 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     handler.setLevel(logging.WARNING)
     logging.getLogger().addHandler(handler)
 
-    scraper = bills_cls(juris, datadir, strict_validation=False)
+    # OPEN-1190: a real run (os-update) builds the scrapers under the state package's own `settings` (Wisconsin's and South Carolina's
+    # SCRAPELIB_RPM 30); the probe did not, so it ran every state at the platform's 60 a minute. Same override, same moment.
+    from openstates import settings as core_settings
+    from openstates.cli.update import override_settings
+
+    state_settings = dict(getattr(sys.modules.get(type(juris).__module__), "settings", None) or {})
+    with override_settings(core_settings, state_settings):
+        scraper = bills_cls(juris, datadir, strict_validation=False)
     real_scrape = scraper.scrape
 
     tally = {}
@@ -1344,7 +1351,8 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     n_objects = len(bill_files)
     per_bill_latency = (elapsed / n_objects) if n_objects else None
 
-    details = [f"wall clock: {elapsed:.1f}s", f"objects written: {n_objects}"]
+    rpm = getattr(scraper, "requests_per_minute", None)
+    details = [f"wall clock: {elapsed:.1f}s" + (f", paced at {rpm} requests a minute" if rpm else ""), f"objects written: {n_objects}"]
     if tally.get("stopped_by"):
         details.append(
             f"sample: {tally['bills']} bill(s) and {tally['votes']} vote event(s) ({tally['objects']} objects); "
