@@ -3748,3 +3748,47 @@ def test_a_fargate_probe_records_the_ports_in_the_report_and_result_json_only_wh
 def test_the_wrapper_is_installed_only_under_fargate_in_the_source():
     code = "\n".join(l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify-jurisdiction")).read().splitlines() if not l.lstrip().startswith("#"))
     assert "record_ftp_data_ports(ctx[\"ftp_ports\"]) if args.fargate else contextlib.nullcontext()" in code
+
+
+# ── OPEN-1190: gate D builds the scraper under the state package's own settings, as os-update does ───────────────────────────────
+
+class _PacedFakeScraper(_FakeBillScraper):
+    def __init__(self, juris, datadir, strict_validation=False):
+        from openstates import settings as core_settings
+
+        super().__init__(juris, datadir, strict_validation)
+        self.requests_per_minute = core_settings.SCRAPELIB_RPM  # what scrapelib's Scraper reads at construction
+
+
+def _gate_d_paced(tmp_path, juris):
+    _FakeBillScraper.output = []
+    return vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path), max_objects=10)
+
+
+def _paced_juris(module_name, settings_dict):
+    import sys
+    import types
+
+    mod = types.ModuleType(module_name)
+    if settings_dict is not None:
+        mod.settings = settings_dict
+    sys.modules[module_name] = mod
+    return type("J", (), {"scrapers": {"bills": _PacedFakeScraper}, "__module__": module_name})()
+
+
+def test_gate_d_builds_the_scraper_at_the_states_own_pace_and_says_so(tmp_path):
+    from openstates import settings as core_settings
+
+    juris = _paced_juris("zz_paced_state", {"SCRAPELIB_RPM": 30})
+    before = core_settings.SCRAPELIB_RPM
+    result, _files, _report = _gate_d_paced(tmp_path, juris)
+    assert any("paced at 30 requests a minute" in d for d in result.details)
+    assert core_settings.SCRAPELIB_RPM == before  # undone after the scraper is built
+
+
+def test_gate_d_keeps_the_platform_pace_for_a_state_without_settings(tmp_path):
+    from openstates import settings as core_settings
+
+    juris = _paced_juris("zz_unpaced_state", None)
+    result, _files, _report = _gate_d_paced(tmp_path, juris)
+    assert any(f"paced at {core_settings.SCRAPELIB_RPM} requests a minute" in d for d in result.details)
