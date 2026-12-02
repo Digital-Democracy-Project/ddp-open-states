@@ -2413,7 +2413,7 @@ bodies to `_probe/<st>/responses/response_<nnn>_<METHOD>_<path>.body` (over 5 MB
 (`--save-pages`, `--save-bill-pages`) can address its bills. The wrapper makes no request, returns the scraper's own response
 object and never raises into the scraper (a failed save is counted). Recorded: method, host, path, status, bytes; **never** request
 headers, form data or query values. Report lines `responses:`; `result.json` has `record_responses` and `responses`; not in
-`sample_manifest()`. **A raised HTTPError is saved by the same wrapper (OPEN-1127):** `error_<nnn>_<METHOD>_<path>.http` = status line,
+`sample_manifest()`. **Gate D builds the scraper under the state package's own `settings` (OPEN-1190)**, the same `override_settings` os-update uses, so a probe of Wisconsin or South Carolina runs at their 30 a minute, not the platform's 60; the `wall clock` detail line says `paced at N requests a minute`. **A raised HTTPError is saved by the same wrapper (OPEN-1127):** `error_<nnn>_<METHOD>_<path>.http` = status line,
 the `ERROR_HEADER_ALLOW_LIST` headers only (Content-Type, Content-Length, Server, Retry-After, Location, Date; never Set-Cookie, Cookie,
 Authorization, key/token-named; Location is cut to scheme, host and path) and the first `MAX_ERROR_BODY_BYTES` (64 KB) of the body,
 under its own cap `MAX_RECORD_ERRORS` (5, apart from N; the rest counted in `errors_over_cap`); the same exception object is re-raised, and
