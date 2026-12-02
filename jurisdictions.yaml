@@ -2492,7 +2492,7 @@ ar:
     cooldown_s: null
   quality:
     diff_cleaner: none  # OPEN-1022: none. No Arkansas text has been read yet (bill text is PDF, checklist 10 after the first scrape); revisit then
-  chambers:  # OPEN-556/OPEN-1200: read once from the legislature's own front page (https://www.arkleg.state.ar.us/, 2026-12-02): its top navigation names the two chambers "Senate" and "House". "Senate" is confirmed. "House of Representatives" is the long form (also the scraper's and the neighbours' name) but that page prints only "House": NEEDS HUMAN REVIEW for the lower name before the entry leaves probing. Arkansas is bicameral: one General Assembly
+  chambers:  # OPEN-556/OPEN-1200: read once from the legislature's own front page (https://www.arkleg.state.ar.us/, 2026-12-02): its top navigation names the two chambers "Senate" and "House". "Senate" is confirmed. "House of Representatives" is confirmed too, on 2026-12-02, from the Committees list page of the same site (footer link "Arkansas House of Representatives"; OPEN-1200 comment). Arkansas is bicameral: one General Assembly
     unicameral: false
     upper: Senate
     lower: House of Representatives
