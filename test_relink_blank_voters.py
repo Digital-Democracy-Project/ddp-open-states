@@ -261,3 +261,97 @@ def test_the_real_query_fills_by_the_vote_s_date_and_never_twice(db):
         "0 people of that name held a seat on 2025-09-01",
         "Victoria Hunt is already a voter on that roll call",
     ]
+
+
+# --- OPEN-1183: the journal events mode ("Finn *", "Moran M.", "Mr. Speaker") -------------------------------------
+
+@pytest.mark.parametrize(
+    "raw, speaker, expected",
+    [
+        ("Finn *", None, "Finn"),
+        ("--Gómez--", None, "Gómez"),
+        ("Moran M.", None, "Moran, M."),
+        ("Moran, M.", None, "Moran, M."),
+        ("Mr. Speaker", "Ronald Someone", "Ronald Someone"),
+        ("Mr. Speaker", None, "Mr. Speaker"),
+        ("Howard", None, "Howard"),
+    ],
+)
+def test_journal_house_name_respells_the_roll_sheet_names(raw, speaker, expected):
+    assert rbv.journal_house_name(raw, speaker) == expected
+
+
+class _EventsCursor:
+    """Answers the SQL plan_events sends: the event check, the blank rows, the candidates by looked-up name."""
+
+    def __init__(self, blank_rows, people, events=("ocd-vote/e1",), already_voters=()):
+        self.blank_rows, self.people, self.events, self.already = blank_rows, people, events, set(already_voters)
+        self.looked_up, self._out = [], []
+
+    def execute(self, sql, params=None):
+        if sql is rbv.CHECK_EVENTS_SQL:
+            self._out = [(e,) for e in self.events]
+        elif sql is rbv.FETCH_EVENT_BLANK_ROWS_SQL:
+            self._out = self.blank_rows
+        elif sql is rbv.CANDIDATES_ON_DATE_SQL:
+            self.looked_up.append(params["name"])
+            self._out = self.people.get(params["name"], [])
+        elif sql is rbv.DUPLICATE_CHECK_SQL:
+            self._out = [(1,)] if params in self.already else []
+
+    def fetchall(self):
+        return self._out
+
+    def fetchone(self):
+        return self._out[0] if self._out else None
+
+
+def _jblank(n, name, event="ocd-vote/e1"):
+    return (n, event, "2025-07-16", "H. 1 On adoption of amendment #8", "H 1", "194th", "yes", name)
+
+
+def test_events_mode_fills_only_a_name_with_exactly_one_person(monkeypatch):
+    monkeypatch.setattr(rbv, "speakers_by_session", lambda state: {"194th": "Ronald Someone"})
+    cur = _EventsCursor(
+        [_jblank(1, "Finn *"), _jblank(2, "Moran M."), _jblank(3, "Mr. Speaker"), _jblank(4, "Two"), _jblank(5, "Nobody")],
+        {
+            "Finn": [("ocd-person/f", "Mike Finn")],
+            "Moran, M.": [("ocd-person/m", "Mike Moran")],
+            "Ronald Someone": [("ocd-person/s", "Ron Someone")],
+            "Two": [("a", "A"), ("b", "B")],
+        },
+    )
+    fill, left = rbv.plan_events(cur, "ma", ["ocd-vote/e1"])
+    assert [(r["pv_id"], r["person_id"], r["voter_name"]) for r in fill] == [
+        (1, "ocd-person/f", "Finn *"), (2, "ocd-person/m", "Moran M."), (3, "ocd-person/s", "Mr. Speaker"),
+    ]
+    assert [pv for pv, _ in left] == [4, 5]
+    assert cur.looked_up == ["Finn", "Moran, M.", "Ronald Someone", "Two", "Nobody"]
+
+
+def test_events_mode_never_fills_a_person_twice_on_one_roll_call(monkeypatch):
+    monkeypatch.setattr(rbv, "speakers_by_session", lambda state: {})
+    cur = _EventsCursor([_jblank(1, "Finn *")], {"Finn": [("ocd-person/f", "Mike Finn")]},
+                        already_voters=[("ocd-vote/e1", "ocd-person/f")])
+    fill, left = rbv.plan_events(cur, "ma", ["ocd-vote/e1"])
+    assert fill == [] and "already a voter" in left[0][1]
+
+
+def test_events_mode_refuses_an_id_that_is_not_a_house_event_of_the_state(monkeypatch):
+    monkeypatch.setattr(rbv, "speakers_by_session", lambda state: {})
+    cur = _EventsCursor([], {}, events=("ocd-vote/e1",))
+    with pytest.raises(SystemExit) as e:
+        rbv.plan_events(cur, "ma", ["ocd-vote/e1", "ocd-vote/senate-or-other-state"])
+    assert "senate-or-other-state" in str(e.value)
+
+
+def test_events_mode_needs_state_ma_and_reads_the_manifest_speaker():
+    with pytest.raises(SystemExit):
+        rbv.main(["--events", "x.txt", "--state", "wa"])
+    assert rbv.speakers_by_session("ma").get("194th")  # the manifest names the 194th Speaker; no name in this script
+
+
+def test_read_event_ids_skips_comments_and_blanks(tmp_path):
+    f = tmp_path / "ids.txt"
+    f.write_text("# eight House journal events\nocd-vote/a\n\nocd-vote/b  # H 4271\nocd-vote/a\n")
+    assert rbv.read_event_ids(str(f)) == ["ocd-vote/a", "ocd-vote/b"]
