@@ -18,7 +18,7 @@ Answers 57f984b. Read from `dev-probe-wi-20261202-v117-30rpm` (`report.md`, `res
 | 11-12 | 04:10:59 | same, retry after 10 s | 429 |
 | 13-14 | 04:11:20 | retry after 20 s | 429 |
 | 15-16 | 04:12:00 | retry after 40 s | 429 |
-The requests are 2 s apart up to the vote page, which fits 30 a minute. **First 429: line 10, 04:10:49 UTC, 12 s after the run started, on a vote page (av0301), the 8th request after `/search`.** There is no later 429 because the run stopped there. Saved 429 header lines (error_003): `Content-Type: text/html`, `Content-Length: 134`, `Date: Wed, 02 Dec 2026 04:11:58 GMT` (the last retry's date, as before); **Retry-After absent**, Server absent.
+The requests are 2 s apart up to the vote page, which fits 30 a minute. **First 429: line 10, 04:10:49 UTC, 12 s after the run started, on a vote page (av0301), the 7th request after `/search`, log line 10 counting the 302 hop.** There is no later 429 because the run stopped there. Saved 429 header lines (error_003): `Content-Type: text/html`, `Content-Length: 134`, `Date: Wed, 02 Dec 2026 04:11:58 GMT` (the last retry's date, as before); **Retry-After absent**, Server absent.
 
 **3. Vote pages:** 1 tried (av0301), 0 got a 200, 1 got four 429 attempts; the 10 s, 20 s and 40 s retries did not clear it.
 
