@@ -651,9 +651,10 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["ne"] == ("Legislature", None)
     assert names["va"] == ("Senate", "House of Delegates")
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
+    assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
