@@ -3792,3 +3792,163 @@ def test_gate_d_keeps_the_platform_pace_for_a_state_without_settings(tmp_path):
     juris = _paced_juris("zz_unpaced_state", None)
     result, _files, _report = _gate_d_paced(tmp_path, juris)
     assert any(f"paced at {core_settings.SCRAPELIB_RPM} requests a minute" in d for d in result.details)
+
+
+# ── OPEN-1152: a separate "votes" scraper is probed under its own cap when the bills sample has no votes ──
+
+
+def _vote_obj(i, yes=3, no=1, named=None):
+    """A vote event the way a scraper yields one: the stated counts and the named voters."""
+    voters = [("yes", f"Y{i}-{n}") for n in range(yes)] + [("no", f"N{i}-{n}") for n in range(no)] if named is None else named
+    return type("V", (), {"_type": "vote_event", "bill": f"HB {i}", "motion": f"Passed {i}", "counts": [("yes", yes), ("no", no)], "voters": voters})()
+
+
+class _FakeVotesScraper:
+    """Stands in for a separate votes scraper: a long listing, one request noted per vote event pulled from it."""
+
+    pulled = 0
+    listing = 100
+    voters = None  # override the named voters (to make a count differ)
+    raises = None
+
+    def __init__(self, juris, datadir, strict_validation=False):
+        self.datadir = datadir
+
+    def scrape(self, session=None):
+        if _FakeVotesScraper.raises:
+            raise _FakeVotesScraper.raises
+        for i in range(_FakeVotesScraper.listing):
+            _FakeVotesScraper.pulled += 1
+            yield _vote_obj(i, named=_FakeVotesScraper.voters)
+
+    def do_scrape(self, **kwargs):
+        import json
+
+        count = 0
+        for i, obj in enumerate(self.scrape(**kwargs)):
+            count += 1
+            with open(os.path.join(self.datadir, f"vote_event_{i:03d}.json"), "w") as f:
+                json.dump({"bill_identifier": obj.bill, "motion_text": obj.motion,
+                           "counts": [{"option": o, "value": v} for o, v in obj.counts],
+                           "votes": [{"option": o, "voter_name": n} for o, n in obj.voters]}, f)
+        if not count:
+            raise RuntimeError("no objects returned")
+        return {}
+
+
+def _gate_d_with_votes(tmp_path, bills_output, **votes):
+    _FakeBillScraper.output = bills_output
+    _FakeVotesScraper.pulled, _FakeVotesScraper.listing = 0, 100
+    _FakeVotesScraper.voters, _FakeVotesScraper.raises = None, None
+    for k, v in votes.items():
+        setattr(_FakeVotesScraper, k, v)
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": _FakeVotesScraper}})()
+    return vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path))
+
+
+def test_votes_scraper_runs_when_the_bills_sample_has_no_votes_and_stops_at_its_cap(tmp_path):
+    result, _files, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"), (0, "HB2"))))
+    files = sorted(os.listdir(tmp_path / "_probe" / "zz"))
+    assert len([f for f in files if f.startswith("vote_event_")]) == vj.VOTES_SCRAPER_MAX_EVENTS == 20
+    assert _FakeVotesScraper.pulled == 20  # a listing of 100 rows: never asked for the 21st
+    text = "\n".join(result.details)
+    assert "votes scraper (separate, the bills sample had none): 20 vote event(s), stopped by: vote cap (cap 20 vote events)" in text
+    assert result.status == "pass"
+
+
+def test_votes_scraper_reports_three_tallies_stated_against_named(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))))
+    lines = [d for d in result.details if "stated" in d]
+    assert len(lines) == 3 and all(d.endswith("-> match") for d in lines)
+    assert "stated no 1 yes 3 / named no 1 yes 3" in lines[0]
+
+
+def test_votes_scraper_flags_a_count_that_differs_from_the_named_voters(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))), voters=[("yes", "A")])
+    assert any(d.endswith("-> DIFFER") for d in result.details)
+
+
+def test_votes_scraper_is_not_run_when_the_bills_sample_already_has_votes(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((2, "HB1"), (1, "HB2"))))
+    assert _FakeVotesScraper.pulled == 0
+    assert not any("votes scraper" in d for d in result.details)
+
+
+def test_votes_scraper_is_not_run_for_a_state_without_one(tmp_path):
+    result, _f, _ = _gate_d(tmp_path, list(_scrape_of((0, "HB1"))), 5, 1000)
+    assert not any("votes scraper" in d for d in result.details)
+
+
+def test_votes_scraper_error_makes_gate_d_a_warning_not_a_pass(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))), raises=ValueError("boom"))
+    assert result.status == "warn" and "votes scraper raised: ValueError: boom" in result.summary
+    assert any("votes scraper raised" in d for d in result.details)
+
+
+def test_the_votes_scrapers_files_land_where_gate_i_reads_them(tmp_path):
+    _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))), listing=4)
+    assert len([f for f in os.listdir(tmp_path / "_probe" / "zz") if f.startswith("vote_event_")]) == 4
+
+
+def test_the_real_kansas_votes_scraper_on_a_mocked_listing_reports_events_with_named_voters(tmp_path, monkeypatch):
+    """The acceptance case: Kansas' own KSVoteScraper (needs the scrapers fork on the path; skipped without it), its listing and vote
+    pages mocked in the markup it reads, 100 listing rows over 5 pages, no network."""
+    ks = pytest.importorskip("scrapers.ks.votes")
+    rows = "".join(f'<tr data-href="/b2025_26/votes/{n}/"><td data-label="Measure"><a>HB {2000 + n}</a></td></tr>' for n in range(20))
+    vote_page = ('<span class="list-kicker">House</span><span class="vote-hero-shorttitle">Final Action on HB</span>'
+                 '<span class="vote-hero-meta-item">event April 10, 2026</span>'
+                 + "".join(f'<div class="vote-tally-num"><span class="vote-tally-num-label">{lab}</span><span class="vote-tally-num-value">{n}</span></div>'
+                           for lab, n in (("Yea", 2), ("Nay", 1), ("Other", 0)))
+                 + '<ul><li class="vote-member" data-status="yea"><span class="vote-member-name"><a>Rep. A</a></span></li>'
+                   '<li class="vote-member" data-status="yea"><span class="vote-member-name"><a>Rep. B</a></span></li>'
+                   '<li class="vote-member" data-status="nay"><span class="vote-member-name"><a>Rep. C</a></span></li></ul>')
+    gets = []
+
+    def fake_get(self, url, **kw):
+        gets.append(url)
+        return type("R", (), {"text": f"<table>{rows}</table>" if "fragment" in url else vote_page})()
+
+    monkeypatch.setattr(ks.KSVoteScraper, "get", fake_get)
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": ks.KSVoteScraper},
+                           "legislative_sessions": [{"identifier": "2025-2026"}]})()
+    _FakeBillScraper.output = list(_scrape_of((0, "HB1")))
+    result, _f, _ = vj.run_gate_d(juris, "ks", "2025-2026", 5, str(tmp_path))
+    text = "\n".join(result.details)
+    assert "20 vote event(s), stopped by: vote cap" in text
+    assert "stated absent 0 no 1 yes 2 / named absent 0 no 1 yes 2 -> match" in text
+    assert sum("fragment" in u for u in gets) == 1 and len(gets) == 21  # one listing page and the 20 vote pages, nothing more
+
+
+def test_the_votes_scraper_is_also_capped_in_requests_when_its_vote_pages_are_skipped(tmp_path, monkeypatch):
+    """Skipped vote pages yield no events, so the event cap alone would let a long listing be walked to its end (OPEN-1152: never more
+    requests than the cap). Kansas' own scraper, every vote page "not found"; Kansas retries inside `except Exception`, so the cap must
+    not be an ordinary exception. The listing links to a next page on every page (scrapers main stops without that link)."""
+    ks = pytest.importorskip("scrapers.ks.votes")
+    rows = "".join(f'<tr data-href="/b2025_26/votes/{n}/"><td data-label="Measure"><a>HB {n}</a></td></tr>' for n in range(20))
+    gets = []
+
+    def fake_get(self, url, **kw):
+        gets.append(url)
+        # the current scraper stops at a listing page with no link to the next one, so every page links on: the listing never ends
+        page = int(url.split("page=")[1].split("&")[0]) if "fragment" in url else 0
+        nxt = f'<a hx-get="/b2025_26/votes/fragment/?page={page + 1}&per_page=20">next</a>'
+        return type("R", (), {"text": f"<table>{rows}</table>{nxt}" if "fragment" in url else "Page Not Found"})()
+
+    monkeypatch.setattr(ks.KSVoteScraper, "get", fake_get)
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": ks.KSVoteScraper},
+                           "legislative_sessions": [{"identifier": "2025-2026"}]})()
+    _FakeBillScraper.output = list(_scrape_of((0, "HB1")))
+    result, _f, _ = vj.run_gate_d(juris, "ks", "2025-2026", 5, str(tmp_path))
+    assert len(gets) == vj.VOTES_SCRAPER_MAX_GETS == 30
+    assert "0 vote event(s), stopped by: request cap (30 GETs)" in "\n".join(result.details)
+
+
+def test_a_votes_scraper_that_cannot_even_be_built_is_a_warning_not_an_abort(tmp_path):
+    class Broken:
+        def __init__(self, *a, **kw):
+            raise RuntimeError("no such setting")
+
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": Broken}})()
+    _FakeBillScraper.output = list(_scrape_of((0, "HB1")))
+    result, _f, _ = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path))
+    assert result.status == "warn" and "votes scraper raised: RuntimeError: no such setting" in result.summary

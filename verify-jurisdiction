@@ -679,6 +679,91 @@ def cap_scrape_output(objects, max_bills, max_objects, tally):
     tally["stopped_by"] = "scraper finished"
 
 
+# OPEN-1152: a state whose votes are a separate scraper (Kansas, Arkansas) shows 0 vote events from the bills sample by construction.
+# When "votes" is registered and the bills sample produced none, the votes scraper is run too, for the same session, under its own cap
+# on vote events (each one is a request to the state's site, so the scraper is never asked for more than this many plus its listing pages).
+VOTES_SCRAPER_MAX_EVENTS = 20
+VOTES_SCRAPER_TALLY_LINES = 3  # the first events are read back: stated counts against the voters named
+VOTES_SCRAPER_MAX_GETS = 30  # and no more requests than this in all: a listing whose vote pages are skipped yields no events to count
+
+
+class RequestCapReached(BaseException):
+    """Raised from the votes scraper's `get` at the request cap. A BaseException so a scraper's own `except Exception` retry loop
+    (Kansas retries each vote page ten times) cannot swallow it and ask again."""
+
+
+def cap_vote_output(objects, max_events, tally):
+    """Pass on a votes scraper's output until `max_events` vote events have gone by, and ask it for no more (it is stopped right after
+    the last one, so the cap costs no extra request). `tally` is filled in: votes and stopped_by ("vote cap", "scraper finished")."""
+    tally.update(votes=0, stopped_by=None)
+    for obj in flatten_scrape_output(objects):
+        if getattr(obj, "_type", None) == "vote_event":
+            tally["votes"] += 1
+        yield obj
+        if tally["votes"] >= max_events:
+            tally["stopped_by"] = "vote cap"
+            return
+    tally["stopped_by"] = "scraper finished"
+
+
+def vote_tally_lines(datadir, how_many=VOTES_SCRAPER_TALLY_LINES):
+    """One line for each of the first `how_many` vote event files in `datadir`: the counts the state stated, and the voters it named."""
+    lines = []
+    for path in sorted(glob.glob(os.path.join(datadir, "vote_event_*.json")))[:how_many]:
+        try:
+            with open(path) as f:
+                vote = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            lines.append(f"votes scraper: could not read {os.path.basename(path)}")
+            continue
+        stated = {c.get("option"): c.get("value") for c in vote.get("counts") or []}
+        named = {}
+        for v in vote.get("votes") or []:
+            named[v.get("option")] = named.get(v.get("option"), 0) + 1
+        options = sorted(set(stated) | set(named), key=str)
+        same = all(stated.get(o, 0) == named.get(o, 0) for o in options)
+        fmt = lambda d: " ".join(f"{o} {d.get(o, 0)}" for o in options)  # noqa: E731
+        lines.append(f"votes scraper: {vote.get('bill_identifier')} {str(vote.get('motion_text'))[:50]!r}: stated {fmt(stated)} / named {fmt(named)} "
+                     f"-> {'match' if same else 'DIFFER'}")
+    return lines
+
+
+def run_votes_scraper(juris, session, datadir, state_settings, max_events=VOTES_SCRAPER_MAX_EVENTS):
+    """Dry-run the jurisdiction's separate "votes" scraper into `datadir` (next to the bills sample, so gate I and the sample see its
+    files). Returns (report lines, error text or ""). Built under the state's own settings like the bills scraper (OPEN-1190)."""
+    from openstates import settings as core_settings
+    from openstates.cli.update import override_settings
+
+    tally, gets = {}, []
+
+    def capped_get(*a, **kw):
+        if len(gets) >= VOTES_SCRAPER_MAX_GETS:
+            raise RequestCapReached()
+        gets.append(1)
+        return real_get(*a, **kw)
+
+    error_text = ""
+    try:  # an optional extra probe: whatever goes wrong in it (building the scraper included) is a warning, never an abort of gate D
+        with override_settings(core_settings, state_settings):
+            scraper = juris.scrapers["votes"](juris, datadir, strict_validation=False)
+        real_scrape, real_get = scraper.scrape, getattr(scraper, "get", None)
+        scraper.scrape = lambda *a, **kw: cap_vote_output(real_scrape(*a, **kw), max_events, tally)
+        if real_get:
+            scraper.get = capped_get
+        scraper.do_scrape(session=session)
+    except RequestCapReached:
+        tally["stopped_by"] = f"request cap ({VOTES_SCRAPER_MAX_GETS} GETs)"
+    except Exception as exc:
+        error_text = f"{type(exc).__name__}: {exc}"
+        log_traceback("gate D votes scraper", exc)
+    lines = [f"votes scraper (separate, the bills sample had none): {tally.get('votes', 0)} vote event(s), stopped by: "
+             f"{tally.get('stopped_by') or 'error'} (cap {max_events} vote events)"]
+    lines += vote_tally_lines(datadir)
+    if error_text:
+        lines.append(f"votes scraper raised: {error_text}")
+    return lines, error_text
+
+
 # OPEN-1011: --save-documents N keeps up to N bill-text documents per media type (HTML, DOCX, PDF) from the
 # sampled bills' version links, so a state whose website refuses the Mac can have its real markup read from the
 # Fargate sample. The media types the probe saves, and the file extension each gets.
@@ -1340,6 +1425,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         error_text = f"{type(exc).__name__}: {exc}"
         error_traceback = log_traceback("gate D dry scrape", exc)
     elapsed = time.monotonic() - start
+    votes_lines, votes_error = [], ""
+    if "votes" in juris.scrapers and not error_text and not tally.get("votes") and session:  # OPEN-1152
+        votes_lines, votes_error = run_votes_scraper(juris, session, datadir, state_settings)
     logging.getLogger().removeHandler(handler)
     if record_responses:
         stop_recording_responses(scraper)
@@ -1360,6 +1448,7 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         )
     if per_bill_latency is not None:
         details.append(f"avg per-bill latency: {per_bill_latency:.2f}s")
+    details.extend(votes_lines)
     if captured_log.strip():
         details.append(f"warnings/errors logged during scrape: {captured_log.strip()[:2000]}")
 
@@ -1431,6 +1520,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     elif n_objects == 0:
         status = "fail"
         summary = "dry scrape completed but wrote zero objects"
+    elif votes_error:
+        status = "warn"
+        summary = f"dry scrape OK: {n_objects} bill(s) in {elapsed:.1f}s, but the votes scraper raised: {votes_error}"
     else:
         status = "pass"
         summary = f"dry scrape OK: {n_objects} bill(s) in {elapsed:.1f}s"
