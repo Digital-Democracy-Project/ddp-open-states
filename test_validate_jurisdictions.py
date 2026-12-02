@@ -601,7 +601,7 @@ def test_the_real_manifest_keeps_the_values_ddp_sync_had():
     assert on(("waf", "scrapebot_fallback")) == ["mi"]
     assert on(("enrollment", "broker_bill_event_signal")) == []
     assert all(e["scrape"]["cadence_escalation"] for e in data.values())
-    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400}
+    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200}  # mn: OPEN-1182, the one-run first load (72 h alert age)
 
 
 # --- OPEN-556: chamber names and the one-house flag ----------------------------------------------------------------
@@ -652,9 +652,10 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["dc"] == ("Council of the District of Columbia", None)   # OPEN-1176: the Council of the District of Columbia is one house
     assert names["va"] == ("Senate", "House of Delegates")
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
+    assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md", "dc"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
