@@ -1232,7 +1232,7 @@ wy:
     votes_scraper: false           # probe gate B: "votes scraper registered"
     start_filter: true             # OPEN-1194: changed-bills-only; scrapers #413 (OPEN-1188) makes wy accept start=; Ramon 2026-12-02 pop-up "Switch on changed-bills-only (Recommended)"
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
-    full_walk: false               # SYNC-157: periodic forced full walk
+    full_walk: true                # OPEN-1197: Ramon 2026-12-02 "Yes, add a weekly full re-check". ddp-sync's interval is one shared value (30 days, NOT weekly) and its full_walk switch is off, so this only enrolls wy
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling

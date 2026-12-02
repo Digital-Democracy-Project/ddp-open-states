@@ -596,7 +596,7 @@ def test_the_real_manifest_keeps_the_values_ddp_sync_had():
         data = _yaml.safe_load(fh)
     on = lambda path: sorted(c for c, e in data.items() if e[path[0]][path[1]])  # noqa: E731
     assert on(("scrape", "sweep_import")) == ["fl", "ma", "mi", "va"]
-    assert on(("scrape", "full_walk")) == ["mi"]
+    assert on(("scrape", "full_walk")) == ["mi", "wy"]   # wy: OPEN-1197
     assert on(("scrape", "retry")) == ["ma"]
     assert on(("waf", "scrapebot_fallback")) == ["mi"]
     assert on(("enrollment", "broker_bill_event_signal")) == []
