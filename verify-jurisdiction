@@ -966,6 +966,9 @@ def document_report_lines(summary):
 # OPEN-1021: --save-pages URL [URL ...] fetches specific pages of the state's own bill site, once each, through the
 # state's own scraper client, for a site that refuses the Mac (Colorado: HTTP 406 without the scraper's headers).
 MAX_SAVE_PAGES = 8
+# OPEN-1201: --max-page-mb raises the size limit of --save-pages ONLY (the other save options keep MAX_DOCUMENT_BYTES): Ohio HB 96's
+# version pages are 26-31 MB. Whole megabytes, 5 (the default) to 40, so a probe cannot save unbounded data.
+MAX_PAGE_MB_LIMIT = 40
 MIN_PAGE_GAP_SECONDS = 10
 # OPEN-1096: --save-bill-pages FILE is the same fetcher for a list of bills' status pages: up to 60, 2 s apart, own folder.
 MAX_BILL_PAGES = 60
@@ -1112,7 +1115,7 @@ def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic
     # `hosts` is a set, or (OPEN-1089) a {host: source} dict so the report can say where each allowed host came from.
     sources = dict(hosts) if isinstance(hosts, dict) else {h: "sampled bill" for h in hosts}
     summary = {"requested": len(urls), "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None, "pages": [],
-               "allowed_hosts": sources}
+               "allowed_hosts": sources, "max_mb": max_bytes // (1024 * 1024)}
     # The client never follows a redirect by itself (it could reach another host): get_following_redirects() decides, hop by hop.
     kw = {"allow_redirects": False, **({"headers": headers} if headers else {})}
     cap = len(urls) if get_cap is None else get_cap
@@ -1174,7 +1177,7 @@ def allowed_hosts_text(sources):
 
 def page_report_lines(summary, headers, label="pages"):
     lines = [f"{label}: {summary['gets']} GET(s) made for {summary['requested']} URL(s) asked for, {len(summary['saved'])} saved, "
-             f"{summary['skipped_oversize']} skipped as over {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB; "
+             f"{summary['skipped_oversize']} skipped as over {summary.get('max_mb', MAX_DOCUMENT_BYTES // (1024 * 1024))} MB; "
              f"headers from the scraper's own module: {', '.join(sorted(headers)) if headers else 'none (the client defaults)'}; "
              f"allowed hosts: {allowed_hosts_text(summary.get('allowed_hosts', {}))}"]
     for e in summary["pages"]:
@@ -1371,7 +1374,7 @@ def ftp_port_report_lines(summary):
 
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
-               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None):
+               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1472,7 +1475,7 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         # OPEN-1096: the bill-pages list runs through the same save_pages(), with its own gap, folder and key= rule.
         # OPEN-1121: the GET cap of each list (hops count): 60 for the bill pages, 8 for --save-pages.
         mode = ({"min_gap": BILL_PAGE_GAP_SECONDS, "forbid_key": True, "get_cap": MAX_BILL_PAGES}, BILL_PAGES_DIRNAME, "bill-pages") if bill_pages \
-            else ({"get_cap": MAX_SAVE_PAGES}, PAGES_DIRNAME, "pages")
+            else ({"get_cap": MAX_SAVE_PAGES, **({"max_bytes": max_page_mb * 1024 * 1024} if max_page_mb else {})}, PAGES_DIRNAME, "pages")  # OPEN-1201: --save-pages only
         pages = save_pages(scraper.get, save_pages_urls, allowed_page_hosts(bill_files, juris, also_host),
                            os.path.join(datadir, mode[1]), headers=headers, **mode[0])
         if also_host:  # OPEN-1137: the report and result.json say which host was named and whether it was accepted
@@ -2259,6 +2262,11 @@ def main(argv=None):
              "headers or form data), over 5 MB skipped and counted (OPEN-1107). Also saves up to 5 raised HTTP errors (403, 429, 5xx: status, "
              "allow-listed headers, first 64 KB) as error_<nnn>_*.http, a cap apart from N (OPEN-1127). Default 0: nothing changes",
     )
+    parser.add_argument(
+        "--max-page-mb", type=int, default=None, metavar="MB",
+        help=f"with --save-pages: skip a saved page only when it is over MB megabytes (whole number, 5 to {MAX_PAGE_MB_LIMIT}; default 5). "
+             "Applies to --save-pages only: --save-documents, --save-bill-pages and --record-responses keep 5 MB (OPEN-1201)",
+    )
     parser.add_argument("--save-bill-pages-text", default=None, metavar="TEXT", help=argparse.SUPPRESS)  # the list itself: what probe-on-fargate sends the task
     parser.add_argument(
         "--save-vote-pages", action="store_true",
@@ -2278,6 +2286,11 @@ def main(argv=None):
             parser.error("--also-host needs --save-pages (it only widens which hosts those pages may be on)")
         if not ALSO_HOST_RE.fullmatch(args.also_host.strip().lower()) or re.fullmatch(r"[0-9.]+", args.also_host.strip()):
             parser.error(f"--also-host '{args.also_host}' is not a plain host name (no scheme, port, path, user or IP address); nothing was requested")
+    if args.max_page_mb is not None:  # OPEN-1201: refused above the limit, and without --save-pages (nothing else uses it)
+        if args.save_pages is None:
+            parser.error("--max-page-mb needs --save-pages (it only raises the size limit of those pages)")
+        if not MAX_DOCUMENT_BYTES // (1024 * 1024) <= args.max_page_mb <= MAX_PAGE_MB_LIMIT:
+            parser.error(f"--max-page-mb takes {MAX_DOCUMENT_BYTES // (1024 * 1024)} to {MAX_PAGE_MB_LIMIT} (got {args.max_page_mb}); nothing was requested")
     if args.save_bill_pages is not None or args.save_bill_pages_text is not None:
         if args.save_bill_pages is not None and args.save_bill_pages_text is not None:
             parser.error("--save-bill-pages and --save-bill-pages-text cannot be combined")
@@ -2464,6 +2477,8 @@ def main(argv=None):
             doc_kwargs.update(save_pages_urls=args.save_pages, page_summary=ctx["pages"])
             if args.also_host:  # OPEN-1137
                 doc_kwargs.update(also_host=args.also_host)
+            if args.max_page_mb:  # OPEN-1201
+                doc_kwargs.update(max_page_mb=args.max_page_mb)
         elif args.bill_page_urls:  # OPEN-1096
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.bill_page_urls, page_summary=ctx["pages"], bill_pages=True)

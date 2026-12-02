@@ -2353,6 +2353,8 @@ so they travel in `sample.tar.gz`). At most N x 3 GETs; the first refusal, chall
 **Do not** write a second document fetcher for probes, retry a refused document, or add a body-reading step to gate C.
 Reaching Fargate needs a new scrapers image (`verify-jurisdiction` is in the Dockerfile `COPY` line already).
 
+**Raising the size limit of `--save-pages` (OPEN-1201).** `--max-page-mb MB` (whole number, 5 to 40; default unchanged at 5) is passed to the same `save_pages(max_bytes=...)` the page saver already had (`MAX_PAGE_MB_LIMIT` in `verify-jurisdiction`; `probe-on-fargate` takes the same option, refuses it before AWS without `--save-pages` or outside 5-40, and forwards it in the task command only when given). It applies to the `--save-pages` branch only: `--save-bill-pages` (same function, own branch), `--save-documents` and `--record-responses` keep `MAX_DOCUMENT_BYTES` (5 MB). The report line says `skipped as over N MB` with the limit in force and `result.json` `pages.max_mb` records it (the bill-pages summary carries the same field, always 5; additive). Why: Ohio HB 96's version pages are 26-31 MB (OPEN-1060). **Do not** add a second save path, a per-option limit for the other save options, or a limit above 40 MB. Needs an image built after this change (an older image exits 2 on the unknown option).
+
 **Saving specific pages in the sample (OPEN-1021).** `verify-jurisdiction <st> --fargate --save-pages URL [URL ...]` (default
 none, which changes nothing; at most 8, a ninth is refused in argument parsing before anything runs) calls `save_pages()`
 from gate D with the same scraper object as the dry scrape (`scraper.get`, `retry_attempts` 0) and the `HEADERS` dict the

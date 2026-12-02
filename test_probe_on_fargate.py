@@ -658,3 +658,42 @@ def test_dry_run_shows_also_host_and_the_default_output_is_unchanged(tmp_path, c
                          "--also-host", "ftp.ilga.gov"]) == 0
         after = capsys.readouterr().out
     assert "also-host" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --also-host ftp.ilga.gov"
+
+
+# ── OPEN-1201: --max-page-mb MB is passed to the task, only with --save-pages (and 5 to 40) ──
+
+
+def test_task_command_carries_max_page_mb_only_when_asked_for():
+    base = ["oh", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    pages = ["https://www.legislature.ohio.gov/x"]
+    assert pof.task_command("oh", 10, 400, 0, pages, None, 0, False, None, None) == base + ["--save-pages", *pages]
+    assert pof.task_command("oh", 10, 400, 0, pages, None, 0, False, None, 32) == base + ["--save-pages", *pages, "--max-page-mb", "32"]
+    assert pof.task_overrides("oh", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_max_page_mb_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["oh"], "20261202", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, save_pages=["https://www.legislature.ohio.gov/x"],
+                   max_page_mb=32)
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--max-page-mb", "32"]
+
+
+def test_max_page_mb_is_refused_before_aws_without_save_pages_or_outside_five_to_forty():
+    import pytest
+
+    url = "https://www.legislature.ohio.gov/x"
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["oh", "--dry-run", "--max-page-mb", "32"], ["oh", "--dry-run", "--save-pages", url, "--max-page-mb", "41"],
+                     ["oh", "--dry-run", "--save-pages", url, "--max-page-mb", "4"]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+
+
+def test_dry_run_shows_max_page_mb_and_the_default_output_is_unchanged(tmp_path, capsys):
+    url = "https://www.legislature.ohio.gov/x"
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["oh", "--dry-run", "--date", "20261202", "--out", str(tmp_path / "o"), "--save-pages", url]) == 0
+        before = capsys.readouterr().out
+        assert pof.main(["oh", "--dry-run", "--date", "20261202", "--out", str(tmp_path / "o"), "--save-pages", url, "--max-page-mb", "40"]) == 0
+        after = capsys.readouterr().out
+    assert "max-page-mb" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --max-page-mb 40"

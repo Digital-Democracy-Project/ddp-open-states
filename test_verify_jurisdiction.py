@@ -3952,3 +3952,92 @@ def test_a_votes_scraper_that_cannot_even_be_built_is_a_warning_not_an_abort(tmp
     _FakeBillScraper.output = list(_scrape_of((0, "HB1")))
     result, _f, _ = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path))
     assert result.status == "warn" and "votes scraper raised: RuntimeError: no such setting" in result.summary
+
+
+# ── OPEN-1201: --max-page-mb raises the size limit of --save-pages only (5 MB stays the default and the other options' limit) ──
+
+_MB = 1024 * 1024
+
+
+def _big_page_source(mb):
+    return _PageSource({_CO_PAGES[0]: (b"x" * (mb * _MB), 200)})
+
+
+def _gate_d_big_page(tmp_path, monkeypatch, mb, **kw):
+    """Gate D's --save-pages path with one `mb` MB page on the sampled host; returns the page summary and the files saved."""
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    monkeypatch.setattr(vj, "save_pages", (lambda real: lambda *a, **k: real(*a, **{**k, "sleep": lambda s: None}))(vj.save_pages))
+    src = _big_page_source(mb)
+    src.need = None
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS)
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(cls, None), "st", None, 5, str(tmp_path / "data"), save_pages_urls=[_CO_PAGES[0]], page_summary=summ, **kw)
+    return summ
+
+
+def test_a_page_between_five_mb_and_max_page_mb_is_saved_with_the_option_and_skipped_without(tmp_path, monkeypatch):
+    without = _gate_d_big_page(tmp_path / "a", monkeypatch, 6)
+    assert without["skipped_oversize"] == 1 and without["saved"] == [] and "over 5 MB" in vj.page_report_lines(without, None)[0]
+    with_opt = _gate_d_big_page(tmp_path / "b", monkeypatch, 6, max_page_mb=30)
+    assert with_opt["skipped_oversize"] == 0 and len(with_opt["saved"]) == 1 and with_opt["pages"][0]["bytes"] == 6 * _MB
+    assert "over 30 MB" in vj.page_report_lines(with_opt, None)[0]
+
+
+def test_a_page_over_max_page_mb_is_still_skipped(tmp_path, monkeypatch):
+    summ = _gate_d_big_page(tmp_path, monkeypatch, 31, max_page_mb=30)
+    assert summ["skipped_oversize"] == 1 and summ["saved"] == [] and summ["pages"][0]["outcome"] == "skipped: over 30 MB"
+
+
+def test_max_page_mb_does_not_raise_the_limit_of_the_bill_pages_documents_or_recorded_responses(tmp_path, monkeypatch):
+    # bill pages share save_pages() but keep 5 MB
+    summ = _gate_d_big_page(tmp_path / "a", monkeypatch, 6, bill_pages=True, max_page_mb=30)
+    assert summ["skipped_oversize"] == 1 and summ["saved"] == [] and summ["max_mb"] == 5 and "over 5 MB" in vj.page_report_lines(summ, None, "bill-pages")[0]
+    # documents and recorded responses are called without any size argument, so they keep MAX_DOCUMENT_BYTES
+    calls = {}
+    def spy(name, result):
+        return lambda *a, **k: (calls.setdefault(name, (a, k)), result)[1]
+
+    monkeypatch.setattr(vj, "save_bill_documents", spy("docs", {"per_kind": 1, "get_cap": 3, "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None}))
+    monkeypatch.setattr(vj, "record_scraper_responses", spy("responses", vj.new_response_summary(3)))
+    _gate_d_big_page(tmp_path / "b", monkeypatch, 1, max_page_mb=30, save_documents=1, doc_summary={}, record_responses=3, response_summary={})
+    assert "max_bytes" not in calls["docs"][1] and len(calls["docs"][0]) == 4
+    assert "max_bytes" not in calls["responses"][1] and len(calls["responses"][0]) == 3
+
+
+def test_max_page_mb_is_refused_without_save_pages_and_outside_five_to_forty(capsys):
+    import pytest
+
+    with patch.object(vj, "load_and_validate", side_effect=AssertionError("must be refused before anything runs")):
+        for argv in (["co", "--fargate", "--max-page-mb", "30"],
+                     ["co", "--fargate", "--save-pages", _CO_PAGES[0], "--max-page-mb", "41"],
+                     ["co", "--fargate", "--save-pages", _CO_PAGES[0], "--max-page-mb", "4"],
+                     ["co", "--fargate", "--save-pages", _CO_PAGES[0], "--max-page-mb", "0"]):
+            with pytest.raises(SystemExit):
+                vj.main(argv)
+    err = capsys.readouterr().err
+    assert "needs --save-pages" in err and err.count("takes 5 to 40") == 3 and "nothing was requested" in err
+
+
+def test_main_gives_gate_d_max_page_mb_only_for_save_pages_and_only_when_asked(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-probe-x")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    seen = {}
+
+    def fake_d(juris, st, session, sample, scraped_data_dir, datadir=None, max_objects=None, **kw):
+        seen.clear()
+        seen.update(kw)
+        return _passing("D"), [], None
+
+    def run(args):
+        with patch("openstates.cli.update.get_jurisdiction", return_value=(type("J", (), {"name": "X"})(), None)), \
+                patch.object(vj, "run_gate_a", return_value=vj.GateResult("A", True, "pass", "ok", details=["active: 2026A"])), \
+                patch.object(vj, "run_gate_b", return_value=_passing("B")), patch.object(vj, "run_gate_d", side_effect=fake_d), \
+                patch.object(vj, "run_gate_i", return_value=_passing("I")), patch.object(vj, "_s3_client", return_value=_FakeS3()):
+            assert vj.main(["co", "--fargate"] + args) == 0
+
+    run(["--save-pages", _CO_PAGES[0], "--max-page-mb", "32"])
+    assert seen["max_page_mb"] == 32
+    run(["--save-pages", _CO_PAGES[0]])
+    assert "max_page_mb" not in seen
