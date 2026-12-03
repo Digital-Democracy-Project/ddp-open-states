@@ -2346,7 +2346,7 @@ mn:
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- the local-scrape ceiling; the cloud run is bounded by fargate_max_wait_s and the stall stop
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: true           # probe gate B: "votes scraper registered"
-    start_filter: false            # the scraper accepts start= since OPEN-1181 (the 10-31 probe said False, before it); false stays the conservative setting until Ramon turns incremental on
+    start_filter: true             # OPEN-1181 (HELD DRAFT, Ramon's go): the scraper accepts start= since OPEN-1181 (scrapers #410, in image v129; maps it to bill_has_action_since, start minus one day). The collector passes start= only when a watermark from a good run exists, so the first (3-day) load is still a full walk; every run after it walks only bills with a newer last action. Misses edits with no new action line: a periodic full walk (scrape.full_walk) needs a measured full walk first and ddp-sync's global full_walk.enabled, a later step.
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
