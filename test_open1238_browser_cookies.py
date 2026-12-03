@@ -240,3 +240,84 @@ def test_the_launcher_lets_a_fargate_unsafe_state_through_only_with_browser_cook
     with patch.object(pof, "load_and_validate", return_value=(manifest, [])), patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run")):
         assert pof.main(["ks", "--dry-run", "--browser-pages", HOME]) != 0  # refused: fargate_safe false
         assert pof.main(["ks", "--dry-run", "--browser-pages", HOME, "--browser-cookies"]) == 0
+
+
+# ── Review Tickets' two follow-ups on #605 ─────────────────────────────────────────────────
+
+def test_the_default_memory_is_built_from_this_runs_own_bucket_and_prefix(tmp_path):
+    """No memory_factory given: hydrate_browser_cookie_file builds cloud_collector's S3Memory itself. It must be given THIS run's
+    bucket and prefix (a probe's dev-probe-...), never a hard-coded or 'prod' one."""
+    import cloud_collector
+
+    built = {}
+
+    class SpyMemory:
+        def __init__(self, client, bucket, prefix):
+            built.update(client=client, bucket=bucket, prefix=prefix)
+
+        def hydrate_cache(self, source, cache_dir, glob):
+            built["asked"] = (source, glob)
+            return []
+
+    boto3 = types.ModuleType("boto3")
+    boto3.client = lambda service: ("s3-client", service)
+    with patch.dict(sys.modules, {"boto3": boto3}), patch.object(cloud_collector, "S3Memory", SpyMemory):
+        path, reason = vj.hydrate_browser_cookie_file("ks", "the-bucket", "dev-probe-ks-20261204", str(tmp_path))
+    assert (built["bucket"], built["prefix"], built["client"]) == ("the-bucket", "dev-probe-ks-20261204", ("s3-client", "s3"))
+    assert built["asked"] == ("ks", "ks_waf_cookies.json") and path is None and "dev-probe-ks-20261204/ks/_cache/" in reason
+
+
+class _GateDScraper:
+    """A bills scraper that yields nothing: gate D then goes straight to the browser step."""
+
+    def __init__(self, juris, datadir, strict_validation=False):
+        self.datadir = datadir
+        self.scrape = lambda session=None: iter([])
+
+    def do_scrape(self, **kwargs):
+        list(self.scrape(**kwargs))
+        return {}
+
+
+def _gate_d_with_browser(tmp_path, cookie_file):
+    juris = type("J", (), {"scrapers": {"bills": _GateDScraper}, "url": f"https://{HOST}/"})()
+    summary = {}
+    opened = []
+
+    class Opener:
+        def __init__(self, cookies=None):
+            opened.append(cookies)
+
+        def __enter__(self):
+            return lambda url, timeout_ms=None: {"status": 200, "final_url": url, "title": "Kansas Legislature", "html": "<html>ok</html>", "text": "ok"}
+
+        def __exit__(self, *a):
+            return False
+
+    with patch.object(vj, "playwright_page_opener", Opener), patch.object(vj, "BROWSER_PAGE_GAP_SECONDS", 0):
+        vj.run_gate_d(juris, "ks", "2025", 1, str(tmp_path), browser_pages_urls=[HOME], browser_summary=summary, browser_cookie_file=cookie_file)
+    return summary, opened
+
+
+def test_gate_d_loads_no_page_when_the_cookie_file_is_missing_or_has_nothing_usable(tmp_path):
+    """--browser-cookies asked for, and the file was not fetched (""), unreadable, or all expired: the browser is never even started."""
+    expired = tmp_path / "expired.json"
+    expired.write_text(json.dumps({"cf_clearance": {"value": "FAKE-VALUE-9", "expires": 1}, "_meta": {"user_agent": UA}}))
+    for cookie_file in ("", str(tmp_path / "absent.json"), str(expired)):
+        summary, opened = _gate_d_with_browser(tmp_path, cookie_file)
+        assert opened == [], cookie_file  # the opener (the browser) was never entered
+        assert summary["loads"] == 0 and summary["pages"] == [] and "--browser-cookies:" in summary["stopped"] and "no page was loaded" in summary["stopped"]
+        assert "FAKE-VALUE" not in json.dumps(summary)
+
+
+def test_gate_d_with_a_good_cookie_file_opens_the_browser_with_the_declared_hosts_cookies_and_loads_the_page(tmp_path):
+    good = write_cookie_file(tmp_path, {"cf_clearance": {"value": "FAKE-VALUE-1", "expires": 4_000_000_000}})
+    summary, opened = _gate_d_with_browser(tmp_path, good)
+    assert len(opened) == 1 and [(c["name"], c["url"]) for c in opened[0]] == [("cf_clearance", HOME)]
+    assert summary["loads"] == 1 and summary["stopped"] is None and summary["cookies"]["loaded"] == ["cf_clearance"]
+    assert "FAKE-VALUE" not in json.dumps(summary)
+
+
+def test_without_browser_cookies_gate_d_opens_the_browser_as_before(tmp_path):
+    summary, opened = _gate_d_with_browser(tmp_path, None)
+    assert opened == [None] and summary["loads"] == 1 and "cookies" not in summary
