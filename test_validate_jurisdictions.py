@@ -931,7 +931,7 @@ def _with_load_limit(value):
     return validate({"xx": entry})
 
 
-@pytest.mark.parametrize("ok", [None, 1, 7200, 28800])
+@pytest.mark.parametrize("ok", [None, 1, 7200, 28800, 604800])
 def test_load_timeout_s_accepts_null_and_a_positive_whole_number(ok):
     assert _with_load_limit(ok) == []
 
@@ -944,6 +944,6 @@ def test_load_timeout_s_may_be_left_out_and_only_minnesota_in_the_real_manifest_
     assert data["mn"]["scrape"]["load_timeout_s"] == 7 * 24 * 3600
 
 
-@pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800]])
+@pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800], 604801, 10**30])
 def test_load_timeout_s_rejects_what_is_not_a_positive_whole_number(bad):
     assert any("xx.scrape.load_timeout_s" in e for e in _with_load_limit(bad))
