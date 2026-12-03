@@ -102,6 +102,9 @@ SCRAPE_FIELDS = {
     "session_list_backoff_s": (int, type(None)),
 }
 
+# SYNC-228: the longest per-state load limit (7 days), the same bound ddp-sync applies; a bigger number is a typo.
+MAX_LOAD_TIMEOUT_S = 7 * 24 * 3600
+
 # OPEN-887: optional, so no state has to carry it. The sites a collection task tests a connection to at its start
 # (cloud_collector.log_connection_probe): each "https://host" (or "http://host"), a plain connect, no request.
 SCRAPE_OPTIONAL_FIELDS = {
@@ -358,8 +361,9 @@ def validate(data):
             if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout <= 0:
                 errors.append(f"{code}.scrape.timeout_s: must be positive, got {timeout}")
             load_limit = entry["scrape"].get("load_timeout_s")
-            if isinstance(load_limit, bool) or (isinstance(load_limit, int) and load_limit <= 0):  # bool is an int subclass
-                errors.append(f"{code}.scrape.load_timeout_s: must be null or a positive whole number of seconds, got {load_limit!r}")
+            if isinstance(load_limit, bool) or (isinstance(load_limit, int) and not 0 < load_limit <= MAX_LOAD_TIMEOUT_S):  # bool is an int subclass
+                errors.append(f"{code}.scrape.load_timeout_s: must be null or a whole number of seconds from 1 to {MAX_LOAD_TIMEOUT_S} "
+                              f"(7 days), got {load_limit!r}")
             wait = entry["scrape"].get("fargate_max_wait_s")
             if isinstance(wait, bool) or (isinstance(wait, int) and wait <= 0):  # bool is an int subclass
                 errors.append(f"{code}.scrape.fargate_max_wait_s: must be null or a positive whole number of seconds, got {wait!r}")
