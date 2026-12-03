@@ -3565,6 +3565,81 @@ def test_also_host_is_not_added_for_a_state_with_no_declared_site(tmp_path, monk
     assert src.gets == [] and summ["allowed_hosts"] == {} and summ["also_host"]["refused"]
 
 
+# ── OPEN-1202: a host the MANIFEST lists for the state (scrape.probe_extra_hosts) may be named with --also-host although it is not the state's own site ──
+
+_MT_SITE = "http://leg.mt.gov/"  # Montana's declared site in the openstates metadata
+_MT_SHEET = "https://sosmt.gov/elections/veto-polling-results/"
+
+
+def test_an_approved_extra_host_is_admitted_when_named_and_the_report_says_so(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET], _MT_SITE, also_host="sosmt.gov", approved_hosts={"sosmt.gov"})
+    assert src.gets == [_MT_SHEET] and len(summ["saved"]) == 1
+    assert summ["allowed_hosts"] == {"leg.mt.gov": "declared site", "sosmt.gov": "also-host (approved extra source in the manifest)"}
+    assert summ["also_host"] == {"host": "sosmt.gov", "refused": None}
+
+
+def test_an_approved_host_is_not_asked_unless_it_is_named_with_also_host(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET], _MT_SITE, approved_hosts={"sosmt.gov"})
+    assert src.gets == [] and list(summ["allowed_hosts"]) == ["leg.mt.gov"]
+    assert summ["pages"][0]["outcome"].startswith("refused before any request")
+
+
+def test_a_host_the_manifest_does_not_list_is_refused_and_the_reason_says_so(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET], _MT_SITE, also_host="sosmt.gov")  # no approved list for the state
+    assert src.gets == [] and "sosmt.gov" not in summ["allowed_hosts"]
+    assert "not an approved extra source in the manifest (none listed)" in summ["also_host"]["refused"]
+
+
+@pytest.mark.parametrize("host", ["sub.sosmt.gov", "sosmt.gov.evil.example", "notsosmt.gov", "evil.example", "10.0.0.1", "sosmt.gov:443", "https://sosmt.gov"])
+def test_the_approval_is_the_exact_host_only_no_subdomain_suffix_or_other_host(tmp_path, monkeypatch, host):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET, f"https://{host}/x"], _MT_SITE, also_host=host, approved_hosts={"sosmt.gov"})
+    assert src.gets == [] and summ["also_host"]["refused"] and host not in summ["allowed_hosts"]
+
+
+def test_the_urls_of_an_approved_host_still_need_https_and_the_exact_host(tmp_path, monkeypatch):
+    urls = ["http://x.sosmt.gov/x", "https://sosmt.gov.evil.example/x", "ftp://sosmt.gov/x", "https://evilsosmt.gov/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _MT_SITE, also_host="sosmt.gov", approved_hosts={"sosmt.gov"})
+    assert src.gets == []
+
+
+def test_an_approved_host_does_not_loosen_the_stop_or_the_cap(tmp_path, monkeypatch):
+    urls = [f"https://sosmt.gov/p{i}" for i in range(10)]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _MT_SITE, also_host="sosmt.gov", approved_hosts={"sosmt.gov"})
+    assert len(src.gets) <= vj.MAX_SAVE_PAGES
+
+
+def test_approved_extra_hosts_reads_the_states_manifest_list_and_nothing_else():
+    manifest = {"mt": {"scrape": {"probe_extra_hosts": ["SosMT.gov"]}}, "co": {"scrape": {}}, "ak": {}}
+    assert vj.approved_extra_hosts(manifest, "mt") == {"sosmt.gov"}
+    assert vj.approved_extra_hosts(manifest, "co") == set() and vj.approved_extra_hosts(manifest, "ak") == set()
+    assert vj.approved_extra_hosts(manifest, "tx") == set() and vj.approved_extra_hosts(None, "mt") == set()
+
+
+def test_main_hands_gate_d_the_real_manifests_approved_hosts_for_that_state_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-probe-x")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    seen = {}
+
+    def fake_d(juris, st, session, sample, scraped_data_dir, datadir=None, max_objects=None, **kw):
+        seen.update(kw)
+        return _passing("D"), [], None
+
+    def run(st, host):
+        seen.clear()
+        with patch("openstates.cli.update.get_jurisdiction", return_value=(type("J", (), {"name": "X"})(), None)), \
+                patch.object(vj, "run_gate_a", return_value=vj.GateResult("A", True, "pass", "ok", details=["active: 2026A"])), \
+                patch.object(vj, "run_gate_b", return_value=_passing("B")), patch.object(vj, "run_gate_d", side_effect=fake_d), \
+                patch.object(vj, "run_gate_i", return_value=_passing("I")), patch.object(vj, "_s3_client", return_value=_FakeS3()):
+            assert vj.main([st, "--fargate", "--save-pages", _MT_SHEET, "--also-host", host]) == 0
+
+    run("mt", "sosmt.gov")  # jurisdictions.yaml in this checkout lists sosmt.gov for Montana (OPEN-1202)
+    assert seen["approved_hosts"] == {"sosmt.gov"} and seen["also_host"] == "sosmt.gov"
+    run("co", "sosmt.gov")
+    assert seen["approved_hosts"] == set()
+
+
 def test_also_host_does_not_loosen_the_stop_or_the_cap(tmp_path, monkeypatch):
     src = _PageSource(answers={_IL_REPO: (b"", 503)}, need=None)
     monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
