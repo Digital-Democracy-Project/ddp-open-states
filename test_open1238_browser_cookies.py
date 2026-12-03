@@ -219,3 +219,24 @@ def test_hydration_reads_exactly_this_runs_prefix_with_the_real_s3_memory(tmp_pa
     assert reason is None and path.endswith("ks_waf_cookies.json")
     assert calls["list"] == [("the-bucket", "dev-probe-ks-20261204/ks/_cache/")]
     assert calls["download"] == [("the-bucket", "dev-probe-ks-20261204/ks/_cache/ks_waf_cookies.json")]  # not other.json, not prod/
+
+
+def test_browser_cookies_is_the_one_way_past_a_fargate_safe_false_refusal():
+    manifest = {"ks": {"waf": {"fargate_safe": False}}, "tx": {"waf": {"fargate_safe": True}}}
+    env = {"MEMORY_BUCKET": "b", "MEMORY_PREFIX": "dev-probe-ks-20261204"}
+    plain = types.SimpleNamespace(do_import=False, force_import=False, browser_cookies=False)
+    with_cookies = types.SimpleNamespace(do_import=False, force_import=False, browser_cookies=True)
+    with patch.object(vj, "load_and_validate", return_value=(manifest, [])):
+        assert "is not probed on Fargate" in vj.fargate_refusal("ks", plain, env)
+        assert vj.fargate_refusal("ks", with_cookies, env) is None
+        assert vj.fargate_refusal("tx", plain, env) is None
+        # the other refusals still hold with the flag
+        assert "MEMORY_BUCKET" in vj.fargate_refusal("ks", with_cookies, {"MEMORY_PREFIX": "dev-probe-x"})
+        assert "'prod'" in vj.fargate_refusal("ks", with_cookies, {"MEMORY_BUCKET": "b", "MEMORY_PREFIX": "prod"})
+
+
+def test_the_launcher_lets_a_fargate_unsafe_state_through_only_with_browser_cookies(tmp_path):
+    manifest = {"ks": {"waf": {"fargate_safe": False}}}
+    with patch.object(pof, "load_and_validate", return_value=(manifest, [])), patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run")):
+        assert pof.main(["ks", "--dry-run", "--browser-pages", HOME]) != 0  # refused: fargate_safe false
+        assert pof.main(["ks", "--dry-run", "--browser-pages", HOME, "--browser-cookies"]) == 0

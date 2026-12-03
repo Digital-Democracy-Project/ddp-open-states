@@ -360,6 +360,8 @@ def main(argv=None):
               f"(run validate_jurisdictions.py): {problems[0]}", file=sys.stderr)
         return 3
     refused = refused_states(manifest)
+    if args.browser_cookies:  # OPEN-1238: a fargate_safe: false state (its cookie is minted on the Mac) may be probed WITH the published cookie loaded; that is the test
+        refused = set()
 
     prefix = args.prefix or f"dev-probe-all-{args.date}"
     if args.all:

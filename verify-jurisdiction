@@ -2308,7 +2308,7 @@ def fargate_refusal(st, args, env):
         return (f"the jurisdiction manifest ({MANIFEST_PATH}) does not validate, so waf.fargate_safe "
                 f"cannot be checked for any state: {problems[0]}")
     entry = manifest.get(st)
-    if entry is not None and not entry["waf"]["fargate_safe"]:
+    if entry is not None and not entry["waf"]["fargate_safe"] and not getattr(args, "browser_cookies", False):  # OPEN-1238: --browser-cookies is the one way in
         return f"{st} is not probed on Fargate (its WAF cookie comes from the Mac's mint; a cold scrape risks the block)"
     if args.do_import or args.force_import:
         return "--import is not allowed on Fargate (there is no database there); import on the Mac with --from-dir"
