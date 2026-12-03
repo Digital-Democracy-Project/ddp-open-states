@@ -1728,6 +1728,7 @@ mt:
   ocd_id: "ocd-jurisdiction/country:us/state:mt/government"
   scrape:
     probe_urls: [https://api.legmt.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
+    probe_extra_hosts: [sosmt.gov]        # OPEN-1202: the Secretary of State's veto-poll sheets (OPEN-960); a probe's --also-host may name it. Ramon, Slack 2026-12-02 21:08:01 EST: "Yes, let's see if we can scrape the site with the probe"
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no mt-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)

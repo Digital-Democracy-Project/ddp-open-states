@@ -858,6 +858,23 @@ def test_probe_urls_must_be_a_list_and_may_be_left_out():
     assert validate({"xx": entry}) == []
 
 
+# OPEN-1202: scrape.probe_extra_hosts is optional: plain host names a probe's --also-host may name for this state
+@pytest.mark.parametrize("bad", ["https://sosmt.gov", "sosmt.gov/elections", "sosmt.gov:443", "user@sosmt.gov", "10.0.0.1", "SosMT.gov", "sosmt", "", 7, None])
+def test_probe_extra_hosts_rejects_an_entry_that_is_not_a_plain_lower_case_host_name(bad):
+    entry = _valid_entry()
+    entry["scrape"]["probe_extra_hosts"] = [bad]
+    assert any("xx.scrape.probe_extra_hosts" in e for e in validate({"xx": entry}))
+
+
+def test_probe_extra_hosts_must_be_a_list_and_may_be_left_out():
+    entry = _valid_entry()
+    assert validate({"xx": entry}) == []
+    entry["scrape"]["probe_extra_hosts"] = "sosmt.gov"
+    assert any("xx.scrape.probe_extra_hosts" in e for e in validate({"xx": entry}))
+    entry["scrape"]["probe_extra_hosts"] = ["sosmt.gov", "files.example.gov"]
+    assert validate({"xx": entry}) == []
+
+
 # OPEN-1136: scrape.task_family is optional (SYNC-217): null/absent, or a family name, optionally ":<revision>"; never the database family
 def _with_family(value):
     entry = _valid_entry()

@@ -1015,20 +1015,32 @@ def declared_site_hosts(juris):
 ALSO_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 
 
-def also_host_refusal(host, juris):
+def approved_extra_hosts(manifest, st):
+    """OPEN-1202: the hosts the manifest lists for the state as approved extra sources (`scrape.probe_extra_hosts`, a reviewed change of
+    jurisdictions.yaml; Montana: the Secretary of State's veto-poll sheets, sosmt.gov), lower-cased. None for a state with no entry, a manifest that
+    did not load, or no list."""
+    entry = ((manifest or {}).get(st) or {})
+    return {str(h).strip().lower() for h in ((entry.get("scrape") or {}).get("probe_extra_hosts") or [])}
+
+
+def also_host_refusal(host, juris, approved=()):
     """None when `host` may be added for this run, else why not: it must be a plain host name (no scheme, port, path, user, IP address)
     that is the declared site's host without a leading `www.`, or a subdomain of it ("ilga.gov" and "ftp.ilga.gov" for www.ilga.gov;
-    never "notilga.gov", never "ilga.gov.example.org")."""
+    never "notilga.gov", never "ilga.gov.example.org"), or (OPEN-1202) exactly a host in `approved`, the state's manifest list of approved
+    extra sources (exact match only: no subdomain, no suffix)."""
     host = (host or "").strip().lower()
     if not ALSO_HOST_RE.fullmatch(host) or re.fullmatch(r"[0-9.]+", host):
         return f"'{host}' is not a plain host name (no scheme, port, path, user or IP address)"
+    if host in approved:
+        return None
     parents = {d[4:] if d.startswith("www.") else d for d in declared_site_hosts(juris)}
     if not any(host == p or host.endswith("." + p) for p in parents):
-        return f"'{host}' is not the declared site's host or a subdomain of it ({', '.join(sorted(parents)) or 'no declared site'})"
+        return (f"'{host}' is not the declared site's host or a subdomain of it ({', '.join(sorted(parents)) or 'no declared site'}) "
+                f"and is not an approved extra source in the manifest ({', '.join(sorted(approved)) or 'none listed'})")
     return None
 
 
-def allowed_page_hosts(bill_files, juris, also_host=None):
+def allowed_page_hosts(bill_files, juris, also_host=None, approved=()):
     """The hosts --save-pages / --save-bill-pages may ask, each with where it came from: the sampled bills' sources
     ("sampled bill") and ALWAYS the state's declared site, juris.url from the openstates metadata ("declared site"; both labels when it is the same host), so a
     state's calendar or rules page on another host than its bills (Arizona, North Dakota, Minnesota, Oklahoma) can be saved and
@@ -1036,9 +1048,10 @@ def allowed_page_hosts(bill_files, juris, also_host=None):
     hosts = {h: "sampled bill" for h in bill_files and bill_source_hosts(bill_files)}
     for h in declared_site_hosts(juris):
         hosts[h] = f"{hosts[h]}, declared site" if h in hosts else "declared site"
-    if also_host and not also_host_refusal(also_host, juris):  # OPEN-1137: a refused one is simply not added (its URLs are then refused as any other host's)
+    if also_host and not also_host_refusal(also_host, juris, approved):  # OPEN-1137: a refused one is simply not added (its URLs are then refused as any other host's)
         h = also_host.strip().lower()
-        hosts[h] = f"{hosts[h]}, also-host (named for this run)" if h in hosts else "also-host (named for this run)"
+        label = "also-host (approved extra source in the manifest)" if h in approved else "also-host (named for this run)"  # OPEN-1202
+        hosts[h] = f"{hosts[h]}, {label}" if h in hosts else label
     return hosts
 
 
@@ -1374,7 +1387,7 @@ def ftp_port_report_lines(summary):
 
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
-               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None):
+               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=()):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1476,10 +1489,10 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         # OPEN-1121: the GET cap of each list (hops count): 60 for the bill pages, 8 for --save-pages.
         mode = ({"min_gap": BILL_PAGE_GAP_SECONDS, "forbid_key": True, "get_cap": MAX_BILL_PAGES}, BILL_PAGES_DIRNAME, "bill-pages") if bill_pages \
             else ({"get_cap": MAX_SAVE_PAGES, **({"max_bytes": max_page_mb * 1024 * 1024} if max_page_mb else {})}, PAGES_DIRNAME, "pages")  # OPEN-1201: --save-pages only
-        pages = save_pages(scraper.get, save_pages_urls, allowed_page_hosts(bill_files, juris, also_host),
+        pages = save_pages(scraper.get, save_pages_urls, allowed_page_hosts(bill_files, juris, also_host, approved_hosts),
                            os.path.join(datadir, mode[1]), headers=headers, **mode[0])
         if also_host:  # OPEN-1137: the report and result.json say which host was named and whether it was accepted
-            pages["also_host"] = {"host": also_host.strip().lower(), "refused": also_host_refusal(also_host, juris)}
+            pages["also_host"] = {"host": also_host.strip().lower(), "refused": also_host_refusal(also_host, juris, approved_hosts)}
         if page_summary is not None:
             page_summary.update(pages)
         details.extend(page_report_lines(pages, headers, mode[2]))
@@ -2276,7 +2289,8 @@ def main(argv=None):
     parser.add_argument(
         "--also-host", default=None, metavar="HOST",
         help="with --fargate and --save-pages: also allow ONE more host for this run's saved pages: the declared site's host without 'www.' or a "
-             "subdomain of it (Illinois: ftp.ilga.gov, the legislature's own file repository). Default: none, only the sampled bills' hosts and "
+             "subdomain of it (Illinois: ftp.ilga.gov, the legislature's own file repository), or a host the manifest lists for the state in "
+             "scrape.probe_extra_hosts (Montana: sosmt.gov, OPEN-1202). Default: none, only the sampled bills' hosts and "
              "the declared site's host (OPEN-1137)",
     )
     args = parser.parse_args(argv)
@@ -2476,7 +2490,7 @@ def main(argv=None):
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.save_pages, page_summary=ctx["pages"])
             if args.also_host:  # OPEN-1137
-                doc_kwargs.update(also_host=args.also_host)
+                doc_kwargs.update(also_host=args.also_host, approved_hosts=approved_extra_hosts(None if problems else manifest, st))  # OPEN-1202
             if args.max_page_mb:  # OPEN-1201
                 doc_kwargs.update(max_page_mb=args.max_page_mb)
         elif args.bill_page_urls:  # OPEN-1096
