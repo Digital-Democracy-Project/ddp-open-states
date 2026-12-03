@@ -2670,7 +2670,7 @@ vt:
     cooldown_s: null
   quality:
     diff_cleaner: none  # OPEN-1236: none. No Vermont text has been read for a measured need (gate C: application/pdf and text/html); revisit after the first scrape (checklist, text checks)
-  chambers:  # OPEN-1236: the legislature's own member pages are titled by chamber, "Senate" (https://legislature.vermont.gov/people/all/2026/Senate) and "House" (https://legislature.vermont.gov/people/all/2024/House); both found by a web search, not fetched by us. "House of Representatives" is the long form from the Secretary of State's Legislative Directory and State Manual and matches the scraper's own wording; legislature.vermont.gov was not read for that exact string, so it stays unconfirmed. Vermont is bicameral: one General Assembly (150 Representatives, 30 Senators)
+  chambers:  # OPEN-1236: confirmed 2026-12-03 on the legislature's own home page (https://legislature.vermont.gov/, one plain GET, HTTP 200): its section headings read "The House of Representatives" and "The Senate". Vermont is bicameral: one General Assembly (150 Representatives, 30 Senators)
     unicameral: false
     upper: Senate
     lower: House of Representatives
