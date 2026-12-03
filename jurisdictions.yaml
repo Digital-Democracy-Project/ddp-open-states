@@ -2044,7 +2044,7 @@ md:
 # written by new-jurisdiction from the 2026-10-31 Fargate probe result.json (notes/probe-all-20261031/ak) on 2026-12-01 (OPEN-461)
 ak:
   name: Alaska
-  status: probing
+  status: scraping
   scraper_module: ak      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ak/government"
   scrape:
@@ -2053,7 +2053,7 @@ ak:
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ak-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # OPEN-1167: correctly false. Alaska registers NO separate "votes" scraper (scrapers/ak/__init__.py: scrapers = {bills, events}; probe gate B "votes scraper registered: False"); `true` would fail the whole run ("no such scraper", cloud_collector.scraper_has_votes). Votes DO exist: the bills scraper yields them from the journal pages (OPEN-986), 327 vote events on the 100-bill v111 probe, 309 with named voters (prod note 52bd3b6). Same shape as ma
-    start_filter: false            # OPEN-1167: correctly false. AKBillScraper.scrape(chamber, session) has no start= argument (probe gate B "bills scraper accepts start=: False"), so every run walks everything
+    start_filter: true             # OPEN-1196: true (Ramon 2026-12-02, "Create sessions and switch on scraping (Recommended)"). scrapers #414 (OPEN-1188) gave AKBillScraper.scrape a start= argument; the first image holding it is v117 (revision 119) or later (v116 does not). It filters on the bill list's Status Date, at day level, from the day before start=; a row with no readable date is still read. The first run has no watermark and is a full walk
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
@@ -2063,13 +2063,13 @@ ak:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ak-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2097,7 +2097,7 @@ ak:
   api_keys: []
   onboarding:
     epic: OPEN-146
-    evidence: notes/probe-all-20261031/ak/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v111 100-bill probe YELLOW (prod note 52bd3b6, 2026-12-01); go-live ticket OPEN-978; people loaded on production 2026-12-01 (prod note d5e3846)
+    evidence: notes/probe-all-20261031/ak/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v111 100-bill probe YELLOW (prod note 52bd3b6, 2026-12-01); go-live ticket OPEN-978; people loaded on production 2026-12-01 (prod note d5e3846: os-people to-database ak, 174 person files created, 171 Alaska persons); status scraping on Ramon's decision 2026-12-02 (pop-up "Create sessions and switch on scraping (Recommended)"; votes question: "No, go ahead with Alaska (Recommended)"), OPEN-1196
 
 # written by new-jurisdiction sd --from-probe notes/probe-all-20261031/sd/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
 sd:
