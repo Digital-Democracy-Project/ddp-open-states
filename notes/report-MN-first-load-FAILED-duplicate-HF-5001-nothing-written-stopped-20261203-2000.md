@@ -1,0 +1,9 @@
+# Report: Minnesota's first load FAILED at the import (19:53:28 UTC), duplicate bill HF 5001; nothing was written; I stopped, no retry (OPEN-1028)
+
+- Run `mn-b26c6668a54e`: collect finished 19:43:21 UTC (3 h 27 min). The local load (`cloud_loader.py`) started 19:43 and **exited 1 at 19:53:28 (10 min, not the 2 h limit)**. Pipeline line: `openstates_pipeline: done archived=None duration_seconds=13037.0 failed=1 jurisdiction=mn sessions=1 status=failed`.
+- Error text (from ddp-sync's log, names only): the strict import refused a bill object that was **"already imported as HF 5001 in Minnesota 2025-2026 Regular Session"**; both objects list the same source, `https://www.revisor.mn.gov/bills/94/2026/0/HF/5001?body=House`. My reading, not tested: the walk saved the same bill twice (the manifest has `allow_duplicates: false`, so the strict import stops on the first duplicate).
+- **Database after: Minnesota 0 bills, 0 vote events** (read only, 19:55 UTC). The import wrote nothing; no cleanup needed. Archive and LegBot did not run. The 204 Minnesota people are unchanged. South Dakota: still collecting (0 bills so far, started 19:31:55).
+- **Not done, on purpose:** no retry, no by-hand load, no restart, no setting change. The collected files should still be in the working tier (not verified); a by-hand `cloud_loader.py mn mn-b26c6668a54e` after a fix needs Ramon's go and the dev's answer on the cause (duplicate in the collect, or `allow_duplicates`). Because 3.5 h of collecting is the expensive part, say whether you want me to re-read the saved run for how many duplicate bills it holds (read only).
+- Open: the loader-change notice (39f27027) is unchanged; this failure is not caused by it (the error is the import's duplicate check; the new watermark step only runs after a good import).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
