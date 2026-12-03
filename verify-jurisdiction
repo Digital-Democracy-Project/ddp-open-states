@@ -56,7 +56,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ...] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -1205,6 +1205,140 @@ def page_report_lines(summary, headers, label="pages"):
     return lines
 
 
+# OPEN-1206: --browser-pages URL [URL ...] opens a few pages of the state's own site ONCE each with the Playwright Chromium the image
+# already ships (the FL warm-up's), to learn whether a cloud-hosted real browser is served by a site that challenges the plain client
+# (Kansas, Cloudflare "Just a moment..."). Read-only and bounded: no click, no form input, no waiting out or solving a challenge, no
+# stealth or evasion setting (the same plain launch as fl_cookies.py), no retry; the first block ends the run.
+MAX_BROWSER_PAGES = 6
+BROWSER_PAGE_GAP_SECONDS = 10
+BROWSER_PAGE_TIMEOUT_MS = 60_000
+BROWSER_TOTAL_SECONDS = 360
+MAX_BROWSER_SAVED = 3  # rendered pages kept in the sample
+MAX_BROWSER_HTML_BYTES = 5 * 1024 * 1024
+BROWSER_PAGES_DIRNAME = "browser"  # under _probe/<st>/; names start "page_", so sample_manifest() never lists them
+CHALLENGE_MARKERS = ("just a moment", "verify you are human", "verify you are a human", "cf-turnstile", "challenges.cloudflare.com",
+                     "attention required", "captcha", "checking your browser")
+VOTE_COUNT_RE = re.compile(r"\b(Yea|Nay|Absent|Not Voting|Present)\b\D{0,8}(\d+)", re.I)
+
+
+def challenge_wording(*texts):
+    """The first challenge marker found in the page title or markup (case-insensitive), or None."""
+    blob = " ".join(t or "" for t in texts).lower()
+    return next((m for m in CHALLENGE_MARKERS if m in blob), None)
+
+
+def vote_counts_shown(text):
+    """{label: number} for the first Yea / Nay / Absent / Not Voting / Present figure on a page's visible text (a roll call), or {}."""
+    counts = {}
+    for label, number in VOTE_COUNT_RE.findall(text or ""):
+        counts.setdefault(label.title(), int(number))
+    return counts
+
+
+@contextlib.contextmanager
+def playwright_page_opener():
+    """Yields open_page(url) -> {status, final_url, title, html, text}: one headless Chromium page, a plain launch like fl_cookies.py's.
+    Only a navigation and reads of the page (no click, no input); the browser is closed on every path."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--headless=new"])
+        try:
+            page = browser.new_context().new_page()
+
+            def open_page(url, timeout_ms=BROWSER_PAGE_TIMEOUT_MS):
+                # one deadline for the whole page: the navigation and the body read each get what is left of timeout_ms
+                end = time.monotonic() + timeout_ms / 1000
+                response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+                left = max(1, int((end - time.monotonic()) * 1000))
+                return {"status": response.status if response else None, "final_url": page.url, "title": page.title(),
+                        "html": page.content(), "text": page.inner_text("body", timeout=left)}
+
+            yield open_page
+        finally:
+            browser.close()
+
+
+def save_browser_pages(open_page, urls, hosts, pages_dir, clock=time.monotonic, sleep=time.sleep, min_gap=BROWSER_PAGE_GAP_SECONDS,
+                       total_s=BROWSER_TOTAL_SECONDS):
+    """Open each of `urls` (at most MAX_BROWSER_PAGES) once through `open_page(url)` and record status, title, size, challenge wording
+    and the vote counts shown. A URL on a host not in `hosts` (or a duplicate) is refused before any load. Loads are at least `min_gap`
+    seconds apart. The FIRST block ends the run, with no retry and no further load: a status of 400 or more (or none), a challenge marker
+    in the title or markup, a load error or timeout, a final address on another host, or `total_s` seconds spent. The first
+    MAX_BROWSER_SAVED good pages are saved (rendered HTML, capped). Returns what the report and result.json record."""
+    sources = dict(hosts) if isinstance(hosts, dict) else {h: "sampled bill" for h in hosts}
+    summary = {"requested": len(urls), "loads": 0, "saved": [], "stopped": None, "pages": [], "allowed_hosts": sources}
+    started, last, seen = clock(), None, set()
+    for url in urls:
+        entry = {"url": url, "status": None, "title": None, "bytes": None, "challenge": None, "counts": {}, "outcome": None}
+        summary["pages"].append(entry)
+        if summary["stopped"]:
+            entry["outcome"] = "not loaded (an earlier page stopped the run)"
+            continue
+        host = (urlparse(url).hostname or "").lower()
+        if urlparse(url).scheme not in ("http", "https") or host not in sources:
+            entry["outcome"] = f"refused before any load: host '{host}' is not an allowed host ({allowed_hosts_text(sources)})"
+            continue
+        if url in seen:
+            entry["outcome"] = "refused before any load: the same URL was already asked for"
+            continue
+        seen.add(url)
+        if last is not None and clock() - last < min_gap:
+            sleep(min_gap - (clock() - last))
+        if clock() - started > total_s:
+            summary["stopped"] = f"the {total_s} s limit for the whole run was reached before {url}"
+            entry["outcome"] = "not loaded (time limit)"
+            continue
+        last = clock()
+        summary["loads"] += 1
+        # a page never gets more than the page limit, nor more than what is left of the whole run's limit
+        timeout_ms = int(min(BROWSER_PAGE_TIMEOUT_MS, (total_s - (clock() - started)) * 1000))
+        try:
+            got = open_page(url, timeout_ms=timeout_ms)
+        except Exception as exc:  # a timeout or a browser error is a stop, never a retry
+            summary["stopped"] = f"load failed: {type(exc).__name__}: {str(exc).splitlines()[0][:160] if str(exc) else ''}"
+            entry["outcome"] = f"stopped: {summary['stopped']}"
+            continue
+        html = got.get("html") or ""
+        entry.update(status=got.get("status"), title=got.get("title"), bytes=len(html.encode("utf-8")),
+                     counts=vote_counts_shown(got.get("text")), final_url=got.get("final_url"))
+        entry["challenge"] = challenge_wording(got.get("title"), html)
+        final_host = (urlparse(got.get("final_url") or url).hostname or "").lower()
+        if entry["status"] is None or entry["status"] >= 400:
+            summary["stopped"] = f"answered {entry['status']} for {url}"
+        elif entry["challenge"]:
+            summary["stopped"] = f"answer looks like a challenge page ('{entry['challenge']}') for {url}"
+        elif final_host not in sources:
+            summary["stopped"] = f"redirected to another host ('{final_host}') from {url}"
+        # the page that stopped the run is saved too (within the same cap): a challenge or error page is the evidence
+        saved = ""
+        if len(summary["saved"]) < MAX_BROWSER_SAVED and entry["bytes"] <= MAX_BROWSER_HTML_BYTES and final_host in sources:  # never another host's page
+            os.makedirs(pages_dir, exist_ok=True)
+            name = unique_name(pages_dir, page_file_name(url))
+            with open(os.path.join(pages_dir, name), "w", encoding="utf-8") as f:
+                f.write(html)
+            summary["saved"].append({"file": name, "url": url, "bytes": entry["bytes"]})
+            saved = f", saved as {name}"
+        if summary["stopped"]:
+            entry["outcome"] = f"stopped: {summary['stopped']}{saved}"
+        else:
+            entry["outcome"] = f"loaded{saved}" if saved else "loaded, not saved (cap)"
+    return summary
+
+
+def browser_report_lines(summary):
+    lines = [f"browser-pages: {summary['loads']} page load(s) made for {summary['requested']} URL(s) asked for, {len(summary['saved'])} saved; "
+             f"allowed hosts: {allowed_hosts_text(summary.get('allowed_hosts', {}))}"]
+    for e in summary["pages"]:
+        counts = ", ".join(f"{k} {v}" for k, v in e["counts"].items()) or "none shown"
+        lines.append(f"browser-pages: {e['url']}: status {e['status'] if e['status'] is not None else '-'}, title {e['title']!r}, "
+                     f"size {e['bytes'] if e['bytes'] is not None else '-'} bytes, challenge wording: {e['challenge'] or 'none'}, "
+                     f"vote counts shown: {counts}, {e['outcome']}")
+    if summary["stopped"]:
+        lines.append(f"browser-pages: stopped, no further load: {summary['stopped']}")
+    return lines
+
+
 # OPEN-1107: --record-responses N saves the raw bodies of the first N responses the dry scrape's own requests got (GET and POST), for a
 # site no URL list can address (Rhode Island's form-driven status page is reached by POSTs). scrapelib's FileCache holds GETs only.
 MAX_RECORD_RESPONSES = 40
@@ -1387,7 +1521,8 @@ def ftp_port_report_lines(summary):
 
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
-               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=()):
+               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=(),
+               browser_pages_urls=None, browser_summary=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1512,6 +1647,20 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
             details.extend(page_report_lines(votes, headers, "vote-pages"))
             if left_out:
                 details.append(f"vote-pages: {left_out} more vote page(s) were found and not asked for (cap {cap}: at most {MAX_VOTE_PAGES}, and {MAX_BILL_PAGES} GETs with the bill pages)")
+
+    if browser_pages_urls:
+        # OPEN-1206: the real browser, after the scraper's own requests, the same host rule as --save-pages (own declared site, sampled
+        # bills' hosts, one --also-host), never a page on another host. A browser that cannot start is a recorded result, not a crash.
+        hosts = allowed_page_hosts(bill_files, juris, also_host, approved_hosts)
+        try:
+            with playwright_page_opener() as open_page:
+                browser = save_browser_pages(open_page, browser_pages_urls, hosts, os.path.join(datadir, BROWSER_PAGES_DIRNAME))
+        except Exception as exc:
+            browser = {"requested": len(browser_pages_urls), "loads": 0, "saved": [], "pages": [], "allowed_hosts": hosts,
+                       "stopped": f"the browser could not run: {type(exc).__name__}: {str(exc).splitlines()[0][:160] if str(exc) else ''}"}
+        if browser_summary is not None:
+            browser_summary.update(browser)
+        details.extend(browser_report_lines(browser))
 
     if error_traceback:
         details.append(error_traceback)
@@ -2194,6 +2343,11 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
         payload["pages"] = ctx.get("pages") or None
         if getattr(args, "also_host", None):  # OPEN-1137: likewise only when asked for
             payload["also_host"] = args.also_host
+    if getattr(args, "browser_pages", None):  # OPEN-1206: likewise only when asked for
+        payload["browser_pages"] = args.browser_pages
+        payload["browser"] = ctx.get("browser") or None
+        if getattr(args, "also_host", None):
+            payload["also_host"] = args.also_host
     if getattr(args, "bill_page_urls", None):  # OPEN-1096: likewise
         payload["save_bill_pages"] = len(args.bill_page_urls)  # a count: the URLs themselves are in bill_pages (a key= one withheld)
         payload["bill_pages"] = ctx.get("pages") or None
@@ -2263,6 +2417,13 @@ def main(argv=None):
              "refusal, challenge, timeout, 406 or empty answer (OPEN-1021). Default: none",
     )
     parser.add_argument(
+        "--browser-pages", nargs="+", default=None, metavar="URL",
+        help=f"with --fargate: open these pages (at most {MAX_BROWSER_PAGES}) of the state's own site ONCE each with the image's headless Chromium, "
+             f"at least {BROWSER_PAGE_GAP_SECONDS} s apart, and record status, title, size, challenge wording and the vote counts shown (rendered pages "
+             "saved to _probe/<st>/browser/). No click, no input, no challenge solving, no stealth setting, no retry; the first block ends the run "
+             "(OPEN-1206). Not with --save-pages or --save-bill-pages. Default: none",
+    )
+    parser.add_argument(
         "--save-bill-pages", default=None, metavar="FILE",
         help="with --fargate: like --save-pages for a list of up to 60 bills' status pages read from FILE (UTF-8, one URL "
              "per line, blank and '#' lines ignored), 2 s apart, a URL with 'key=' in its query refused, saved to "
@@ -2296,8 +2457,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     args.bill_page_urls = None
     if args.also_host is not None:
-        if args.save_pages is None:
-            parser.error("--also-host needs --save-pages (it only widens which hosts those pages may be on)")
+        if args.save_pages is None and args.browser_pages is None:
+            parser.error("--also-host needs --save-pages or --browser-pages (it only widens which hosts those pages may be on)")
         if not ALSO_HOST_RE.fullmatch(args.also_host.strip().lower()) or re.fullmatch(r"[0-9.]+", args.also_host.strip()):
             parser.error(f"--also-host '{args.also_host}' is not a plain host name (no scheme, port, path, user or IP address); nothing was requested")
     if args.max_page_mb is not None:  # OPEN-1201: refused above the limit, and without --save-pages (nothing else uses it)
@@ -2332,6 +2493,13 @@ def main(argv=None):
             parser.error("--save-pages only works with --fargate (the pages come from the cloud address)")
         if len(args.save_pages) > MAX_SAVE_PAGES:
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was requested")
+    if args.browser_pages is not None:  # OPEN-1206
+        if not args.fargate:
+            parser.error("--browser-pages only works with --fargate (the pages come from the cloud address)")
+        if args.save_pages is not None or args.save_bill_pages is not None or args.save_bill_pages_text is not None:
+            parser.error("--browser-pages cannot be combined with --save-pages or --save-bill-pages (one page list per run)")
+        if len(args.browser_pages) > MAX_BROWSER_PAGES:
+            parser.error(f"--browser-pages takes at most {MAX_BROWSER_PAGES} URLs (got {len(args.browser_pages)}); nothing was requested")
     if args.record_responses:
         if not args.fargate:
             parser.error("--record-responses only works with --fargate")
@@ -2493,6 +2661,11 @@ def main(argv=None):
                 doc_kwargs.update(also_host=args.also_host, approved_hosts=approved_extra_hosts(None if problems else manifest, st))  # OPEN-1202
             if args.max_page_mb:  # OPEN-1201
                 doc_kwargs.update(max_page_mb=args.max_page_mb)
+        elif args.browser_pages:  # OPEN-1206
+            ctx["browser"] = {}
+            doc_kwargs.update(browser_pages_urls=args.browser_pages, browser_summary=ctx["browser"])
+            if args.also_host:
+                doc_kwargs.update(also_host=args.also_host, approved_hosts=approved_extra_hosts(None if problems else manifest, st))
         elif args.bill_page_urls:  # OPEN-1096
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.bill_page_urls, page_summary=ctx["pages"], bill_pages=True)
