@@ -983,7 +983,8 @@ shows no vote on ANY bill where our copy has votes (its result dict carries `bil
 After this lands, re-run `--coverage` for those states to get a real vote comparison (not run by the ticket).
 
 `GOVBOT_SESSION_GROUPS` (OPEN-847) is the one table for "govbot keeps as one session folder what
-we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -> 2026+2026s1).
+we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -> 2026+2026s1;
+`("ok", "2026")` -> 2025+2026: govbot's `2026` is Oklahoma's whole biennium, OPEN-1227).
 `--coverage` takes either side's name and compares govbot's folder against the union of ours;
 Tier 2 reads each bill from the one of our sessions that holds it. Add a row here for the next
 legislature or state; don't add a second session-name mapping elsewhere.

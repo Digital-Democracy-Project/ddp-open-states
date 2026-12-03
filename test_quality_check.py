@@ -1449,6 +1449,9 @@ from quality_check import _govbot_session_group, run_govbot_coverage_check, PASS
 def test_govbot_session_group_maps_govbot_folder_to_our_sessions():
     assert _govbot_session_group("me", "132") == ("132", ["132R1", "132S1", "132R2"])
     assert _govbot_session_group("md", "2026") == ("2026", ["2026", "2026s1"])
+    # OPEN-1227: govbot's one 2025-2026 folder is our 2025 (filed 2025) + 2026
+    assert _govbot_session_group("ok", "2026") == ("2026", ["2025", "2026"])
+    assert _govbot_session_group("ok", "2025") == ("2026", ["2025", "2026"])
 
 
 def test_govbot_session_group_accepts_one_of_our_sessions():
