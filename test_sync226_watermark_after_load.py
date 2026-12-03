@@ -8,6 +8,8 @@ and only if it is newer than the published one. A fake S3 client and a fake os-u
 """
 
 import json
+import sys
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -16,6 +18,7 @@ import cloud_collector as cc
 import cloud_loader as cl
 from test_cloud_collector import FakeS3Client, _fake_os_update
 
+_REAL_TIME = time.time  # captured before any test patches it
 TS_KEY = "dev-open201/ut/ut_2025S2/ut_2025S2.ts"
 OLD = b"2026-08-28T00:00:00"
 
@@ -145,3 +148,60 @@ def test_an_empty_no_op_run_stages_its_watermark_too(env, tmp_path, monkeypatch,
     staged = client.objects[_pending_key(client)]
     assert _load(client, run_id, returncode=0) == 0
     assert client.objects[TS_KEY] == staged
+
+
+# ── SYNC-227: the watermark is the time the collect STARTED ─────────────────────────────────
+
+def _clock(first):
+    """time.time() that starts at `first` and jumps a day on every later call: a collect that 'takes days'."""
+    state = {"n": -1}
+
+    def fake():
+        frame = sys._getframe(1)
+        while frame.f_globals.get("__name__", "").startswith("unittest.mock"):  # the mock's own frames
+            frame = frame.f_back
+        if frame.f_globals.get("__name__") != "cloud_collector":  # pytest, boto, others: the real clock
+            return _REAL_TIME()
+        state["n"] += 1
+        return first + 86400 * state["n"]
+    return fake
+
+
+T0 = 1_924_992_000  # 2031-01-01T00:00:00Z, far from today so a watermark taken 'now' cannot match by accident
+
+
+def test_the_staged_watermark_is_the_collect_start_not_the_end(env, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=2))
+    client = FakeS3Client()
+    with patch.object(cc.time, "time", side_effect=_clock(T0)):
+        assert cc.main(["ut", "session=2025S2"], s3_client=client) == 0
+    capsys.readouterr()
+    assert client.objects[_pending_key(client)] == b"2031-01-01T00:00:00"  # the first clock reading (run start), not a later day
+
+
+def test_the_no_op_watermark_is_the_collect_start_too(env, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(
+        tmp_path, exit_code=1, bill_files=0,
+        stderr_text="openstates.exceptions.ScrapeError: no objects returned from FlBillScraper scrape"))
+    client = FakeS3Client()
+    client.objects[TS_KEY] = OLD
+    with patch.object(cc.time, "time", side_effect=_clock(T0)):
+        assert cc.main(["ut", "session=2025S2"], s3_client=client) == 0
+    capsys.readouterr()
+    assert client.objects[_pending_key(client)] == b"2031-01-01T00:00:00"
+
+
+def test_an_early_bill_changed_later_in_the_walk_is_inside_the_next_window(env, tmp_path, monkeypatch, capsys):
+    """The SYNC-227 failure: the walk starts at T0 and 'ends' two days later. After a good load the next run's start= is the START minus
+    the one-hour overlap, so a change made on day 1 of the walk (after its bill was read) is not older than the cutoff."""
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=1))
+    client = FakeS3Client()
+    with patch.object(cc.time, "time", side_effect=_clock(T0)):
+        run_id = _collect(tmp_path, monkeypatch, capsys, client)
+    assert _load(client, run_id, returncode=0) == 0
+    for key in [k for k in client.objects if k.endswith("_lock")]:  # locks the fake 2031 clock stamped: gone by the 'next week' run
+        del client.objects[key]
+    argv_file = tmp_path / "argv3.txt"
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=1, argv_file=argv_file))
+    assert cc.main(["ut", "session=2025S2"], s3_client=client) == 0
+    assert any(a.startswith("start=2030-12-31T23:00:00") for a in argv_file.read_text().splitlines())  # T0 minus 1 h, not T0 + days
