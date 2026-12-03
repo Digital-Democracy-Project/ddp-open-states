@@ -2505,3 +2505,62 @@ ar:
   onboarding:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ar/report.md   # on notes/ops-handoff (10-31 RED); newer: v110 probe YELLOW (prod notes d3f5211, b0c116b) and v115 18-bill probe YELLOW; go-live ticket OPEN-1022
+
+# written by new-jurisdiction from the Texas probe's result.json (2026-10-31 run; gate B facts) on 2026-11-30 (OPEN-461, OPEN-1129)
+tx:
+  name: Texas
+  status: probing   # OPEN-1129 DRAFT, HELD: probing = nothing scrapes. Texas is not scraped until a later PR advances it (Ramon's go). 90R convenes 2027-01-12 (constitution: second Tuesday of January of an odd year; the legislature's calendar not read); the scraper's 90R end date 2027-05-31 is a placeholder
+  scraper_module: tx      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:tx/government"
+  scrape:
+    probe_urls: [https://capitol.texas.gov, https://journals.house.texas.gov, https://journals.senate.texas.gov]   # OPEN-887: the https hosts the scraper reads (capitol.texas.gov session list and bill pages; the two journals hosts are the votes scraper's). The bill-history XML comes from ftp.legis.state.tx.us (FTP, OPEN-1113), which this https-only start check cannot test
+    probe_extra_hosts: [journals.house.texas.gov, journals.senate.texas.gov]   # OPEN-1204: the House and Senate journal sites (the votes scraper's only source); a probe's --also-host may name either. Ramon, 2026-12-03 ~01:10 EST (pop-up, via the PM): "Yes, both journal sites (Recommended)". capitol.texas.gov is the declared site; the FTP host stays out (not https)
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no tx-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: true           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start="
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no tx-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:  # NEEDS HUMAN REVIEW
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: null
+    evidence: notes/probe-tx-20261130-v107-ftp   # prod read 0a58f96 - gates A, B, D, I pass; C fails on application/pdf (OPEN-1128); 0 vote events because the probe runs only the bills scraper (OPEN-1129)
