@@ -1,0 +1,369 @@
+{
+  "state": "vt",
+  "name": "Vermont",
+  "run_id": "probe-vt-20261202",
+  "run_at": "2026-12-02T05:15:48.654933+00:00",
+  "classification": "yellow",
+  "session": "2025-2026",
+  "active_sessions": [
+    "2025-2026"
+  ],
+  "sample_bills": 60,
+  "max_objects": 400,
+  "sample_files": {
+    "_probe/vt/bill_014f518a-ee10-11f1-8d57-0a58a9feac02.json": "2cfe465a8ff04cf1abd1f4e5b16f81b635ab166b7636ecbcd6a086f09e7484a7",
+    "_probe/vt/bill_04e28b6e-ee10-11f1-8d57-0a58a9feac02.json": "dfb45c7d0632769a3652a5b31a84ee04f72ded99f058ba7a5045946925ef08eb",
+    "_probe/vt/bill_087a0b8a-ee10-11f1-8d57-0a58a9feac02.json": "f5701b5bf9a9b18e7c3c41e777137ca8070b066068875e311c5c68c7e03745ab",
+    "_probe/vt/bill_0c0b1d48-ee10-11f1-8d57-0a58a9feac02.json": "e4e4b0592738cac9b1a14a79471cdfb1f72211c3a6ed570a5483e39d19f59a71",
+    "_probe/vt/bill_0f9fc72e-ee10-11f1-8d57-0a58a9feac02.json": "7cf17448ded6116ad76dc9d5163824696a5e7c537d34760b972afb82ed324842",
+    "_probe/vt/bill_133a1272-ee10-11f1-8d57-0a58a9feac02.json": "1ea8187c481678aa27a7d9d0de0b10bb578ca768e9d770f2454a22751c078712",
+    "_probe/vt/bill_16c43882-ee10-11f1-8d57-0a58a9feac02.json": "3a7125d1400bbb4c0c2087501f758b4355211f5f0c6d2b12e4459253aaeb6b7b",
+    "_probe/vt/bill_1a5a38b6-ee10-11f1-8d57-0a58a9feac02.json": "62c337c4ad95f75bda355ec9ac0277a330f3d8f811d23f0a575beb4e590af589",
+    "_probe/vt/bill_1deb9042-ee10-11f1-8d57-0a58a9feac02.json": "c995addd5bc337238f02b96e0c65eb38b99eaea36580a53d1ce3f50181ce6245",
+    "_probe/vt/bill_217ebf04-ee10-11f1-8d57-0a58a9feac02.json": "3eca4e53514eea45a097164246d1a6b2ded86d47369fb39081b1ec90cfb1e048",
+    "_probe/vt/bill_25198df6-ee10-11f1-8d57-0a58a9feac02.json": "c8f7d263a9264442eba91cffebc50747fe42a5b21ba656331e481e9c856a395a",
+    "_probe/vt/bill_28ab5e86-ee10-11f1-8d57-0a58a9feac02.json": "33645a2f382b1096e8286b0214ec1bb91b0ea74df265e08b0a93a966a840b4a0",
+    "_probe/vt/bill_2c3d5040-ee10-11f1-8d57-0a58a9feac02.json": "66c7ed7f7d06c9c63d44634e5e46d452f42a4c2f3c323da1724ca870404a74d0",
+    "_probe/vt/bill_2fcd46ca-ee10-11f1-8d57-0a58a9feac02.json": "08408a6f00163282e0d50dd1206e5c53ab53deff5717af3eb73eb242a712e456",
+    "_probe/vt/bill_336a4134-ee10-11f1-8d57-0a58a9feac02.json": "4c83955fe914f415544d0b5bfeaeb7eb1ad66c9fa94ccbe04cfb46b8d1afe154",
+    "_probe/vt/bill_36f4dd6e-ee10-11f1-8d57-0a58a9feac02.json": "d4f338894b891802dd3778cc43aeae8edceb3635ba3ae4ff80c0155f24e68e26",
+    "_probe/vt/bill_3a881662-ee10-11f1-8d57-0a58a9feac02.json": "e4713a43740daa89c9fde1fd1a8cb53975f157530a0541d0efe4a00b6fcb3497",
+    "_probe/vt/bill_3e1c0748-ee10-11f1-8d57-0a58a9feac02.json": "dc8623185622e5ed77750bdfbbfe09a6465677592216e24462f5ea183e3d536c",
+    "_probe/vt/bill_41b16e84-ee10-11f1-8d57-0a58a9feac02.json": "bbb3bf905d399ae2cc4a23cbea7602ab01fd98be2e0c93c38855bba35ba23715",
+    "_probe/vt/bill_45482376-ee10-11f1-8d57-0a58a9feac02.json": "6a6041ffa7f84c56f3bb242603190238794f99e1f8aefcb00e391830e3d8743e",
+    "_probe/vt/bill_48d74bac-ee10-11f1-8d57-0a58a9feac02.json": "d99e4f19fbfc297d6a02c98b0b447b6c79de7efeb318a59b62e2a8ae236f1518",
+    "_probe/vt/bill_7413f370-ee0f-11f1-8d57-0a58a9feac02.json": "6050b0f235388fe46a504e42052a0b29a2ad388f76e895acdddf029ab043c220",
+    "_probe/vt/bill_77a3a404-ee0f-11f1-8d57-0a58a9feac02.json": "881e90fd052661ebbbcb54df545dafab99131a293aab8e423f87b6b0f21b6a08",
+    "_probe/vt/bill_7cfe4148-ee0f-11f1-8d57-0a58a9feac02.json": "98d34b165ba8a9c7af699a0acbfe28b72cb9aa9925339a409f2fc3a2fe2a0a08",
+    "_probe/vt/bill_808ecc24-ee0f-11f1-8d57-0a58a9feac02.json": "dac91cf186eec81f2ecc279783558d82fdd2b5e6687f4cba08cf0e4c0689f7e9",
+    "_probe/vt/bill_8424dc66-ee0f-11f1-8d57-0a58a9feac02.json": "e341f0249f2a05dcba5898369c99e349a4d6cc6750017fc736da26b21bb9c879",
+    "_probe/vt/bill_87b71092-ee0f-11f1-8d57-0a58a9feac02.json": "73d346a63afce2981ae918a2be4be8383bd5a0d98b66249d323509c397e4f963",
+    "_probe/vt/bill_8b49b156-ee0f-11f1-8d57-0a58a9feac02.json": "828144c04f242b129155f7769319fd6886b50e7bbd048131175b26b330004954",
+    "_probe/vt/bill_8edd2852-ee0f-11f1-8d57-0a58a9feac02.json": "dcad6b464d6e8ca044d8101279199708a1c7ccea03d190f74b4bea18c624928a",
+    "_probe/vt/bill_9270f8a4-ee0f-11f1-8d57-0a58a9feac02.json": "3d70aaf4eb090f9078811a873f6fb607b20accf9f27653401b58df37a0679195",
+    "_probe/vt/bill_960519dc-ee0f-11f1-8d57-0a58a9feac02.json": "494b6bc31eab931c60f818d1c76cf795716e1359e1c86e2aca83d9b99f56a418",
+    "_probe/vt/bill_999b12ae-ee0f-11f1-8d57-0a58a9feac02.json": "ad721df955ef460e828051ed1c07e310f4f4a8937ba6a290ffa33c6d19bbda3a",
+    "_probe/vt/bill_9d2f3c10-ee0f-11f1-8d57-0a58a9feac02.json": "72624e9c622b9b8e28a8fba34d5c71994e8b454462af4ff0beb011bbc97de500",
+    "_probe/vt/bill_a0bf9762-ee0f-11f1-8d57-0a58a9feac02.json": "ba78b1373811a8c9706d6107bf503a8d31403a93e9105a7d651f7e43d4acce6d",
+    "_probe/vt/bill_a454e080-ee0f-11f1-8d57-0a58a9feac02.json": "d2ad9e89b0230a890caf51d8f92d8ae15d8c94a86557bd3d1f4d8b24517c1ee8",
+    "_probe/vt/bill_a7e624d4-ee0f-11f1-8d57-0a58a9feac02.json": "1696cdd4268df270ca665a567c568c1509684f8832fee36aa58405ff683d9f32",
+    "_probe/vt/bill_ab83f562-ee0f-11f1-8d57-0a58a9feac02.json": "a504d03ab43b81da314a01c184b02a4c6af8e5bc052ffe50a041495f2b94436f",
+    "_probe/vt/bill_af0eed0e-ee0f-11f1-8d57-0a58a9feac02.json": "30cdbfc62dc745229446a053868a5e5549718fb2861a84eeab727dd53212a3cb",
+    "_probe/vt/bill_b2a26306-ee0f-11f1-8d57-0a58a9feac02.json": "ccdc16f9cf45b4e224a612f1d4959b0ecd26e3354082172ee028c2a7e36cd3c7",
+    "_probe/vt/bill_b634b208-ee0f-11f1-8d57-0a58a9feac02.json": "cc97ea40925b404a573943518eb07b6265e99c92399738438eda75585c55a77a",
+    "_probe/vt/bill_b9c7aaec-ee0f-11f1-8d57-0a58a9feac02.json": "1ecd72c0f24678d0a1a59e6e416d72d3bf388cb619ba97ee42e2908b397d0460",
+    "_probe/vt/bill_bd5b799a-ee0f-11f1-8d57-0a58a9feac02.json": "c436794e68b8461d5450d115f52525f2bc794a2fb769b6ac3a195888c964a491",
+    "_probe/vt/bill_c0f08244-ee0f-11f1-8d57-0a58a9feac02.json": "979151d4f955075baba5105a5e8546516d37c01110d0550f59eab1a5044f02cb",
+    "_probe/vt/bill_c482b062-ee0f-11f1-8d57-0a58a9feac02.json": "c443f6efda60afbfc26555cb42e1dbfc86e096e7a9fa30aa794efca662fa4420",
+    "_probe/vt/bill_c81749c2-ee0f-11f1-8d57-0a58a9feac02.json": "cf0870d4983d2eeb6b6587b8cf85219483b938b6efb805febf0846569df75967",
+    "_probe/vt/bill_cbaa320c-ee0f-11f1-8d57-0a58a9feac02.json": "45d045e3610fed90e30ebc599e5999cf080c5b2ba1949233130a92c7242766ba",
+    "_probe/vt/bill_cf3efdd0-ee0f-11f1-8d57-0a58a9feac02.json": "4cbecb4005e1f768da5f361e552a8cbf09d7cd6f6baa1ae0f75a74da49dc8be5",
+    "_probe/vt/bill_d2d19d22-ee0f-11f1-8d57-0a58a9feac02.json": "72c47acf33809fc33b267762c7b814078a2e4d1520131199fbf1828539398cfd",
+    "_probe/vt/bill_d66576a2-ee0f-11f1-8d57-0a58a9feac02.json": "48f478de5aaab9bd451f8c13becab56fc06e036ae5e360271a6955a2c3268375",
+    "_probe/vt/bill_d9f99636-ee0f-11f1-8d57-0a58a9feac02.json": "6ef2c18294f48084a339a0077bd77fa42038944baab4f00582623b3353e8c83e",
+    "_probe/vt/bill_dd8c15a8-ee0f-11f1-8d57-0a58a9feac02.json": "8c33c4ba6edc0a5607282a7d2a9737f3b73df338d564c4ed0cf0bd17b0d2037a",
+    "_probe/vt/bill_e11f2458-ee0f-11f1-8d57-0a58a9feac02.json": "6711a49df326bf335be433e8b9d01970171b6449651cab47a4ed05dbbff007ad",
+    "_probe/vt/bill_e4b43676-ee0f-11f1-8d57-0a58a9feac02.json": "489e0ff0102a8813d0b648f79dcc6b3785cc82e2ed292448600a8d25b00ef2fd",
+    "_probe/vt/bill_e846a8a0-ee0f-11f1-8d57-0a58a9feac02.json": "bcedd48dd61067702f28130baf748d69e0838f749d09a14040f9cd73c4af8921",
+    "_probe/vt/bill_ebdf3144-ee0f-11f1-8d57-0a58a9feac02.json": "ba8bfc5e72a0498c70d5334e503da7872d8f7989a949c9c809ab5b8d9f5bdd93",
+    "_probe/vt/bill_ef6e2b30-ee0f-11f1-8d57-0a58a9feac02.json": "0b28684c0a948075619453606178c9a5be1acb39611e61d325fbdc382720ac24",
+    "_probe/vt/bill_f307e696-ee0f-11f1-8d57-0a58a9feac02.json": "8b721041c220c1b9a52ed0033b9b50c85ff85b2aa61262cce135082266e7df24",
+    "_probe/vt/bill_f6948e2c-ee0f-11f1-8d57-0a58a9feac02.json": "9371054e7c81fc4290cb2c63b43a54d5d11faacfec7f81ca177fb4e3eb3db10a",
+    "_probe/vt/bill_fa281248-ee0f-11f1-8d57-0a58a9feac02.json": "24f4c9395749d5d7d25b8d785d76ebf2a3a27686ede5fcaef92db712d2460f17",
+    "_probe/vt/bill_fdbcb986-ee0f-11f1-8d57-0a58a9feac02.json": "f9a646eef28033db52d307e2e6b771ee7f8795ee637211efe85605b651b600d4",
+    "_probe/vt/vote_event_7cfcc5fc-ee0f-11f1-8d57-0a58a9feac02.json": "98e724da4831269e7cd0c3bc935abf8843ffbfdd3b436dcf5ce9e247a5b65d39"
+  },
+  "gates": [
+    {
+      "gate": "A",
+      "blocking": true,
+      "status": "pass",
+      "summary": "24 scraped session(s), 1 active",
+      "details": [
+        "active: 2025-2026",
+        "site lists, our scraper's list lacks: none",
+        "our list has, the site does not list: none"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "B",
+      "blocking": true,
+      "status": "pass",
+      "summary": "module shape recorded",
+      "details": [
+        "votes scraper registered: False",
+        "bills scraper accepts start=: False",
+        "WAF resilience profile: none",
+        "no module-level RPM override found (VT_SCRAPELIB_RPM not set) -- platform default applies",
+        "no credential env-var references found in scraper source"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "C",
+      "blocking": true,
+      "status": "pass",
+      "summary": "all 2 media_type(s) seen have an extractor entry: application/pdf, text/html",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "D",
+      "blocking": true,
+      "status": "pass",
+      "summary": "dry scrape OK: 60 bill(s) in 369.1s",
+      "details": [
+        "wall clock: 369.1s, paced at 20 requests a minute",
+        "objects written: 60",
+        "sample: 60 bill(s) and 1 vote event(s) (61 objects); stopped by: bill limit (limits: 60 bills, 400 objects)",
+        "avg per-bill latency: 6.15s",
+        "responses: 20 of up to 20 saved from 124 request(s) the scraper made, 0 skipped as over 5 MB, 0 not saved (error); no request headers, form data or query values are recorded",
+        "responses: GET legislature.vermont.gov/bill/loadBillsReleased/2026/: status 200, size 11 bytes, saved as response_001_GET_bill-loadBillsReleased-2026.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillsIntroduced/2026/: status 200, size 523511 bytes, saved as response_002_GET_bill-loadBillsIntroduced-2026.body",
+        "responses: GET legislature.vermont.gov/bill/loadAllResolutionsByChamber/2026/both: status 200, size 234297 bytes, saved as response_003_GET_bill-loadAllResolutionsByChamber-2026-both.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.1: status 200, size 106628 bytes, saved as response_004_GET_bill-status-2026-H-1.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/27: status 200, size 22517 bytes, saved as response_005_GET_bill-loadBillDetailedStatus-2026-27.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.2: status 200, size 110326 bytes, saved as response_006_GET_bill-status-2026-H-2.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/109: status 200, size 19335 bytes, saved as response_007_GET_bill-loadBillDetailedStatus-2026-109.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillRollCallDetails/2026/14: status 200, size 13818 bytes, saved as response_008_GET_bill-loadBillRollCallDetails-2026-14.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.3: status 200, size 85395 bytes, saved as response_009_GET_bill-status-2026-H-3.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/62: status 200, size 850 bytes, saved as response_010_GET_bill-loadBillDetailedStatus-2026-62.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.4: status 200, size 85497 bytes, saved as response_011_GET_bill-status-2026-H-4.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/94: status 200, size 850 bytes, saved as response_012_GET_bill-loadBillDetailedStatus-2026-94.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.5: status 200, size 92288 bytes, saved as response_013_GET_bill-status-2026-H-5.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/110: status 200, size 7276 bytes, saved as response_014_GET_bill-loadBillDetailedStatus-2026-110.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.6: status 200, size 84675 bytes, saved as response_015_GET_bill-status-2026-H-6.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/127: status 200, size 794 bytes, saved as response_016_GET_bill-loadBillDetailedStatus-2026-127.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.7: status 200, size 81625 bytes, saved as response_017_GET_bill-status-2026-H-7.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/128: status 200, size 784 bytes, saved as response_018_GET_bill-loadBillDetailedStatus-2026-128.body",
+        "responses: GET legislature.vermont.gov/bill/status/2026/H.8: status 200, size 85158 bytes, saved as response_019_GET_bill-status-2026-H-8.body",
+        "responses: GET legislature.vermont.gov/bill/loadBillDetailedStatus/2026/274: status 200, size 794 bytes, saved as response_020_GET_bill-loadBillDetailedStatus-2026-274.body",
+        "responses: 0 of up to 5 refusals (raised HTTP errors) saved, 0 more not saved (cap reached); allow-listed headers and the first 64 KB of the body only"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "E",
+      "blocking": false,
+      "status": "pass",
+      "summary": "motion_classification.yaml has a 'vt' block",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "F",
+      "blocking": false,
+      "status": "skip",
+      "summary": "walk direction (informational only, NOT written to the manifest per OPEN-34's 2026-08-07 correction): unknown (0 classifiable multi-version bill(s) in this dry scrape's sample)",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "G",
+      "blocking": false,
+      "status": "skip",
+      "summary": "not run on Fargate: it needs the people checkout and the dev database",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "H",
+      "blocking": true,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "I",
+      "blocking": true,
+      "status": "pass",
+      "summary": "only one active session, so there is no other session to collide with",
+      "details": [
+        "probed session 2025-2026: 1 vote event file(s)"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "J",
+      "blocking": false,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    }
+  ],
+  "record_responses": 20,
+  "responses": {
+    "limit": 20,
+    "seen": 124,
+    "saved": [
+      {
+        "file": "response_001_GET_bill-loadBillsReleased-2026.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillsReleased/2026/",
+        "status": 200,
+        "bytes": 11
+      },
+      {
+        "file": "response_002_GET_bill-loadBillsIntroduced-2026.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillsIntroduced/2026/",
+        "status": 200,
+        "bytes": 523511
+      },
+      {
+        "file": "response_003_GET_bill-loadAllResolutionsByChamber-2026-both.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadAllResolutionsByChamber/2026/both",
+        "status": 200,
+        "bytes": 234297
+      },
+      {
+        "file": "response_004_GET_bill-status-2026-H-1.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.1",
+        "status": 200,
+        "bytes": 106628
+      },
+      {
+        "file": "response_005_GET_bill-loadBillDetailedStatus-2026-27.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/27",
+        "status": 200,
+        "bytes": 22517
+      },
+      {
+        "file": "response_006_GET_bill-status-2026-H-2.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.2",
+        "status": 200,
+        "bytes": 110326
+      },
+      {
+        "file": "response_007_GET_bill-loadBillDetailedStatus-2026-109.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/109",
+        "status": 200,
+        "bytes": 19335
+      },
+      {
+        "file": "response_008_GET_bill-loadBillRollCallDetails-2026-14.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillRollCallDetails/2026/14",
+        "status": 200,
+        "bytes": 13818
+      },
+      {
+        "file": "response_009_GET_bill-status-2026-H-3.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.3",
+        "status": 200,
+        "bytes": 85395
+      },
+      {
+        "file": "response_010_GET_bill-loadBillDetailedStatus-2026-62.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/62",
+        "status": 200,
+        "bytes": 850
+      },
+      {
+        "file": "response_011_GET_bill-status-2026-H-4.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.4",
+        "status": 200,
+        "bytes": 85497
+      },
+      {
+        "file": "response_012_GET_bill-loadBillDetailedStatus-2026-94.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/94",
+        "status": 200,
+        "bytes": 850
+      },
+      {
+        "file": "response_013_GET_bill-status-2026-H-5.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.5",
+        "status": 200,
+        "bytes": 92288
+      },
+      {
+        "file": "response_014_GET_bill-loadBillDetailedStatus-2026-110.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/110",
+        "status": 200,
+        "bytes": 7276
+      },
+      {
+        "file": "response_015_GET_bill-status-2026-H-6.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.6",
+        "status": 200,
+        "bytes": 84675
+      },
+      {
+        "file": "response_016_GET_bill-loadBillDetailedStatus-2026-127.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/127",
+        "status": 200,
+        "bytes": 794
+      },
+      {
+        "file": "response_017_GET_bill-status-2026-H-7.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.7",
+        "status": 200,
+        "bytes": 81625
+      },
+      {
+        "file": "response_018_GET_bill-loadBillDetailedStatus-2026-128.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/128",
+        "status": 200,
+        "bytes": 784
+      },
+      {
+        "file": "response_019_GET_bill-status-2026-H-8.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/status/2026/H.8",
+        "status": 200,
+        "bytes": 85158
+      },
+      {
+        "file": "response_020_GET_bill-loadBillDetailedStatus-2026-274.body",
+        "method": "GET",
+        "host": "legislature.vermont.gov",
+        "path": "/bill/loadBillDetailedStatus/2026/274",
+        "status": 200,
+        "bytes": 794
+      }
+    ],
+    "skipped_oversize": 0,
+    "save_errors": 0,
+    "error_limit": 5,
+    "errors": [],
+    "errors_over_cap": 0
+  }
+}

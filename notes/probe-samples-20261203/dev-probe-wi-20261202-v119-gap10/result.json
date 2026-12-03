@@ -1,0 +1,194 @@
+{
+  "state": "wi",
+  "name": "Wisconsin",
+  "run_id": "probe-wi-20261202",
+  "run_at": "2026-12-02T05:29:58.445123+00:00",
+  "classification": "red",
+  "session": "2026S1",
+  "active_sessions": [
+    "2025",
+    "2026S1"
+  ],
+  "sample_bills": 100,
+  "max_objects": 300,
+  "sample_files": {
+    "_probe/wi/bill_6b72738e-ee11-11f1-a3fe-0a58a9feac02.json": "5fddb468de4577c03751047012b97532bda139ca315cf63322f95314b8abd14d",
+    "_probe/wi/vote_event_6ca7b192-ee11-11f1-a3fe-0a58a9feac02.json": "f80f2b2d05370c6ce0b7b6733e790d213decbf5ad069fbaccf028c1986e7cd8b"
+  },
+  "gates": [
+    {
+      "gate": "A",
+      "blocking": true,
+      "status": "pass",
+      "summary": "47 scraped session(s), 2 active",
+      "details": [
+        "active: 2025, 2026S1",
+        "site lists, our scraper's list lacks: none",
+        "our list has, the site does not list: none"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "B",
+      "blocking": true,
+      "status": "pass",
+      "summary": "module shape recorded",
+      "details": [
+        "votes scraper registered: False",
+        "bills scraper accepts start=: False",
+        "WAF resilience profile: none",
+        "no module-level RPM override found (WI_SCRAPELIB_RPM not set) -- platform default applies",
+        "no credential env-var references found in scraper source"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "C",
+      "blocking": true,
+      "status": "pass",
+      "summary": "all 2 media_type(s) seen have an extractor entry: application/pdf, text/html",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "D",
+      "blocking": true,
+      "status": "fail",
+      "summary": "dry scrape raised: ValueError: Vote page https://docs.legis.wisconsin.gov/document/votes/2025/av0301 was refused (HTTP 429), not stored without its names",
+      "details": [
+        "wall clock: 83.2s, paced at 30 requests a minute",
+        "objects written: 1",
+        "avg per-bill latency: 83.17s",
+        "warnings/errors logged during scrape: skipping URL https://docs.legis.wisconsin.gov/2025/proposals/my6/sen/joint_resolution\nskipping URL https://docs.legis.wisconsin.gov/2025/proposals/my6/sen/resolution",
+        "responses: 4 of up to 40 saved from 7 request(s) the scraper made, 0 skipped as over 5 MB, 0 not saved (error); no request headers, form data or query values are recorded",
+        "responses: GET docs.legis.wisconsin.gov/2025/proposals/my6/sen/bill: status 200, size 15138 bytes, saved as response_001_GET_2025-proposals-my6-sen-bill.body",
+        "responses: GET docs.legis.wisconsin.gov/2025/proposals/my6/sen/bill/sb1: status 200, size 22827 bytes, saved as response_002_GET_2025-proposals-my6-sen-bill-sb1.body",
+        "responses: GET docs.legis.wisconsin.gov/2025/proposals/my6/asm/bill: status 200, size 15161 bytes, saved as response_003_GET_2025-proposals-my6-asm-bill.body",
+        "responses: GET docs.legis.wisconsin.gov/2025/proposals/my6/asm/bill/ab1: status 200, size 26808 bytes, saved as response_004_GET_2025-proposals-my6-asm-bill-ab1.body",
+        "responses: 3 of up to 5 refusals (raised HTTP errors) saved, 0 more not saved (cap reached); allow-listed headers and the first 64 KB of the body only",
+        "responses: GET docs.legis.wisconsin.gov/2025/proposals/my6/sen/joint_resolution: refused, status 404, size 12866 bytes, saved as error_001_GET_2025-proposals-my6-sen-joint-resolution.http",
+        "responses: GET docs.legis.wisconsin.gov/2025/proposals/my6/sen/resolution: refused, status 404, size 12830 bytes, saved as error_002_GET_2025-proposals-my6-sen-resolution.http",
+        "responses: GET docs.legis.wisconsin.gov/document/votes/2025/av0301: refused, status 429, size 134 bytes, saved as error_003_GET_document-votes-2025-av0301.http",
+        "traceback (gate D dry scrape), last 40 of 56 lines:\n  File \"/app/verify-jurisdiction\", line 1177, in recording_request\n    resp = real_request(method, url, *args, **kwargs)\n  File \"/opt/venv/lib/python3.13/site-packages/scrapelib/__init__.py\", line 619, in request\n    raise HTTPError(resp)\nscrapelib.HTTPError: 429 while retrieving https://docs.legis.wisconsin.gov/2025/related/votes/assembly/av0301\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/app/verify-jurisdiction\", line 1338, in run_gate_d\n    report = scraper.do_scrape(**kwargs)\n  File \"/opt/openstates-core/openstates/scrape/base.py\", line 346, in do_scrape\n    for obj in self.scrape(**kwargs) or []:\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/app/verify-jurisdiction\", line 660, in cap_scrape_output\n    for obj in flatten_scrape_output(objects):\n               ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^\n  File \"/app/verify-jurisdiction\", line 637, in flatten_scrape_output\n    for obj in objects or []:\n               ^^^^^^^^^^^^^\n  File \"/opt/openstates-scrapers/scrapers/wi/bills.py\", line 120, in scrape\n    yield from self.scrape_chamber(chamber, session)\n  File \"/opt/openstates-scrapers/scrapers/wi/bills.py\", line 143, in scrape_chamber\n    yield from self.scrape_bill_list(chamber, session, url)\n  File \"/opt/openstates-scrapers/scrapers/wi/bills.py\", line 179, in scrape_bill_list\n    yield from self.scrape_bill_history(bill, bill_url, chamber)\n  File \"/opt/openstates-scrapers/scrapers/wi/bills.py\", line 301, in scrape_bill_history\n    yield self.add_vote(bill, actor, date, action, vote_url[0])\n          ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/openstates-scrapers/scrapers/wi/bills.py\", line 393, in add_vote\n    self.add_house_votes(v, url)\n    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^\n  File \"/opt/openstates-scrapers/scrapers/wi/bills.py\", line 453, in add_house_votes\n    self.vote_page_missing(url, exc)\n    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^\n  File \"/opt/openstates-scrapers/scrapers/wi/bills.py\", line 404, in vote_page_missing\n    raise ValueError(\n    ...<2 lines>...\n    ) from exc\nValueError: Vote page https://docs.legis.wisconsin.gov/document/votes/2025/av0301 was refused (HTTP 429), not stored without its names"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "E",
+      "blocking": false,
+      "status": "warn",
+      "summary": "no motion_classification.yaml block for 'wi' yet",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "F",
+      "blocking": false,
+      "status": "skip",
+      "summary": "walk direction (informational only, NOT written to the manifest per OPEN-34's 2026-08-07 correction): unknown (0 classifiable multi-version bill(s) in this dry scrape's sample)",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "G",
+      "blocking": false,
+      "status": "skip",
+      "summary": "not run on Fargate: it needs the people checkout and the dev database",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "H",
+      "blocking": true,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "I",
+      "blocking": true,
+      "status": "skip",
+      "summary": "gate D did not pass, so there is no sample to compare",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "J",
+      "blocking": false,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    }
+  ],
+  "record_responses": 40,
+  "responses": {
+    "limit": 40,
+    "seen": 7,
+    "saved": [
+      {
+        "file": "response_001_GET_2025-proposals-my6-sen-bill.body",
+        "method": "GET",
+        "host": "docs.legis.wisconsin.gov",
+        "path": "/2025/proposals/my6/sen/bill",
+        "status": 200,
+        "bytes": 15138
+      },
+      {
+        "file": "response_002_GET_2025-proposals-my6-sen-bill-sb1.body",
+        "method": "GET",
+        "host": "docs.legis.wisconsin.gov",
+        "path": "/2025/proposals/my6/sen/bill/sb1",
+        "status": 200,
+        "bytes": 22827
+      },
+      {
+        "file": "response_003_GET_2025-proposals-my6-asm-bill.body",
+        "method": "GET",
+        "host": "docs.legis.wisconsin.gov",
+        "path": "/2025/proposals/my6/asm/bill",
+        "status": 200,
+        "bytes": 15161
+      },
+      {
+        "file": "response_004_GET_2025-proposals-my6-asm-bill-ab1.body",
+        "method": "GET",
+        "host": "docs.legis.wisconsin.gov",
+        "path": "/2025/proposals/my6/asm/bill/ab1",
+        "status": 200,
+        "bytes": 26808
+      }
+    ],
+    "skipped_oversize": 0,
+    "save_errors": 0,
+    "error_limit": 5,
+    "errors": [
+      {
+        "file": "error_001_GET_2025-proposals-my6-sen-joint-resolution.http",
+        "method": "GET",
+        "host": "docs.legis.wisconsin.gov",
+        "path": "/2025/proposals/my6/sen/joint_resolution",
+        "status": 404,
+        "bytes": 12866
+      },
+      {
+        "file": "error_002_GET_2025-proposals-my6-sen-resolution.http",
+        "method": "GET",
+        "host": "docs.legis.wisconsin.gov",
+        "path": "/2025/proposals/my6/sen/resolution",
+        "status": 404,
+        "bytes": 12830
+      },
+      {
+        "file": "error_003_GET_document-votes-2025-av0301.http",
+        "method": "GET",
+        "host": "docs.legis.wisconsin.gov",
+        "path": "/document/votes/2025/av0301",
+        "status": 429,
+        "bytes": 134
+      }
+    ],
+    "errors_over_cap": 0
+  }
+}
