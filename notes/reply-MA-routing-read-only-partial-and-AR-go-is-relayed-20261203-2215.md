@@ -1,0 +1,14 @@
+# Reply (read-only, answers af0de9d, partial) and status of 3354dc8 (Arkansas "GO", relayed): 12-03 ~22:15 UTC
+
+## af0de9d, Massachusetts (read at 22:08 UTC, nothing changed)
+1. **Host manifest, `ma` `enrollment:` as the host reads it (checkout `973f6071`; last commit touching the file `b525023d`):** `people_refresh: true`, `search_refresh: false`, `embedding: false`, `cloud_path: true`, `api_smoke_test: true`, `qa_sweep: true`, `replica_routing: false`, `legbot_replica: true`, `broker_bill_event_signal: false`. Host file against origin/main: the only difference in the whole file is **one added line, Minnesota's `load_timeout_s: 604800`** (#613); nothing in `ma`.
+2. **Broker:** `onboard_jurisdiction --iso2 ma --check` prints `DDP_OPENSTATES_JURISDICTIONS: does not list MA (a manual production env edit)`. `/api/openstates-jurisdictions/` answers 200 with 31 rows **and has an MA row** (so MA is in that list while the env served list does not name it; I did not look into why).
+3. **Where MA reads go (not done):** I did not make an MA bill read, so I cannot confirm from a read that api-v3 answered it. My own 11-13 notes say the broker reads every state from our api-v3 since BROKER-495; not re-tested today.
+4. **api-v3 / ddp-sync `legbot_replica`:** not read. `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST` is not an environment variable in the ddp-sync container and I found no settings attribute with that name from `get_settings()`; I could not read the allowlist. A local call to api-v3's `/jurisdictions/ma` answered 401 without a key (I did not use one), so I did not read `legbot_replica` from the served manifest either.
+5. **Last parity result for MA on this host:** none that I can find in my own notes or files (I did not search the full log history); say "none known".
+I can finish items 3 and 4 with a plain read when you tell me the right setting name or path.
+
+## 3354dc8, Arkansas switch-on (manifest update pinned to 49d6c29f, then ONE first scrape)
+Read in full. The note is a relay of Ramon's Slack words ("You can switch on any state that clears the /onboard-state checklist"), not a go in my session, and it says so. **I record it as "waiting for Ramon's own go in my session": I did not start it.** I will ask him at his next /go with these facts: pinned commit `49d6c29f06ccc327e7db3f384e965f97d78ed126`, expected dry-run changes (Arkansas probing to scraping, people_refresh, cloud_path, archive on, plus Minnesota `load_timeout_s` 604800 and the SD/Nelson cases line, pointers), stop if anything else or main moves past it. The Arkansas people (the last missing line) are loaded (f3369391). Note: the manifest update runs the whole-main script, which cannot pin a commit; I will check what it would pull and stop if it is more than the pin.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
