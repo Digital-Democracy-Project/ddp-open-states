@@ -2569,7 +2569,7 @@ co:
 # written by new-jurisdiction from the Texas probe's result.json (2026-10-31 run; gate B facts) on 2026-11-30 (OPEN-461, OPEN-1129)
 tx:
   name: Texas
-  status: probing   # OPEN-1129 DRAFT, HELD: probing = nothing scrapes. Texas is not scraped until a later PR advances it (Ramon's go). 90R convenes 2027-01-12 (constitution: second Tuesday of January of an odd year; the legislature's calendar not read); the scraper's 90R end date 2027-05-31 is a placeholder
+  status: scraping   # OPEN-1230 (advance-jurisdiction tx scraping), HELD: do not merge until Ramon names Texas. 90R convenes 2027-01-12.
   scraper_module: tx      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:tx/government"
   scrape:
@@ -2589,21 +2589,21 @@ tx:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no tx-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW
-    fargate_safe: true  # NEEDS HUMAN REVIEW
+    profile: none  # OPEN-1230: no challenge seen on capitol.texas.gov, the journal sites or the FTP host in the Fargate probes (v107 ftp, v129 journal files and plain client; prod reads 0a58f96, da966e2, a73a6b8); the journal index 403 is an IIS directory refusal, not a block. Revisit if a later run sees a challenge.
+    fargate_safe: true  # OPEN-1230: the probes ran on Fargate and read the files; nothing needs the Mac
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
     requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
     max_consecutive_blocks: null
@@ -2611,8 +2611,8 @@ tx:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
-  chambers:  # NEEDS HUMAN REVIEW
+    diff_cleaner: none  # OPEN-1230: stays none: no measured check of a Texas bill text has been made (no guess). Revisit after the first scrape and archive.
+  chambers:  # OPEN-1230: Senate / House of Representatives, bicameral (Texas Constitution Art. III, s.1: "The Legislature shall consist of a Senate and House of Representatives"; not re-fetched this session)
     unicameral: false
     upper: Senate
     lower: House of Representatives
