@@ -112,6 +112,10 @@ SCRAPE_OPTIONAL_FIELDS = {
     # OPEN-1202: hosts a probe's --also-host may name for this state although they are not the state's own site: each a plain host name
     # (sosmt.gov for Montana's Secretary of State veto-poll sheets). Exact match; a reviewed change of this file is the record of the approval.
     "probe_extra_hosts": list,
+    # SYNC-228: this state's own time limit for ONE load (ddp-sync's cloud_loader.py child or Fargate load task), in seconds; absent or
+    # null = ddp-sync's shared cloud_path.fargate.load_timeout_seconds (7200). Read by ddp-sync when the load starts, so a change here
+    # reaches a run already in flight (after one ddp-sync restart onto the SYNC-228 code).
+    "load_timeout_s": (int, type(None)),
 }
 
 # OPEN-1136: a plain family name, optionally `:<revision>` (ECS allows letters, digits, hyphens and underscores, up to 255).
@@ -353,6 +357,9 @@ def validate(data):
             timeout = entry["scrape"].get("timeout_s")
             if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout <= 0:
                 errors.append(f"{code}.scrape.timeout_s: must be positive, got {timeout}")
+            load_limit = entry["scrape"].get("load_timeout_s")
+            if isinstance(load_limit, bool) or (isinstance(load_limit, int) and load_limit <= 0):  # bool is an int subclass
+                errors.append(f"{code}.scrape.load_timeout_s: must be null or a positive whole number of seconds, got {load_limit!r}")
             wait = entry["scrape"].get("fargate_max_wait_s")
             if isinstance(wait, bool) or (isinstance(wait, int) and wait <= 0):  # bool is an int subclass
                 errors.append(f"{code}.scrape.fargate_max_wait_s: must be null or a positive whole number of seconds, got {wait!r}")
