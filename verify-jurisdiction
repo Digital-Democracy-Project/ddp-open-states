@@ -679,6 +679,91 @@ def cap_scrape_output(objects, max_bills, max_objects, tally):
     tally["stopped_by"] = "scraper finished"
 
 
+# OPEN-1152: a state whose votes are a separate scraper (Kansas, Arkansas) shows 0 vote events from the bills sample by construction.
+# When "votes" is registered and the bills sample produced none, the votes scraper is run too, for the same session, under its own cap
+# on vote events (each one is a request to the state's site, so the scraper is never asked for more than this many plus its listing pages).
+VOTES_SCRAPER_MAX_EVENTS = 20
+VOTES_SCRAPER_TALLY_LINES = 3  # the first events are read back: stated counts against the voters named
+VOTES_SCRAPER_MAX_GETS = 30  # and no more requests than this in all: a listing whose vote pages are skipped yields no events to count
+
+
+class RequestCapReached(BaseException):
+    """Raised from the votes scraper's `get` at the request cap. A BaseException so a scraper's own `except Exception` retry loop
+    (Kansas retries each vote page ten times) cannot swallow it and ask again."""
+
+
+def cap_vote_output(objects, max_events, tally):
+    """Pass on a votes scraper's output until `max_events` vote events have gone by, and ask it for no more (it is stopped right after
+    the last one, so the cap costs no extra request). `tally` is filled in: votes and stopped_by ("vote cap", "scraper finished")."""
+    tally.update(votes=0, stopped_by=None)
+    for obj in flatten_scrape_output(objects):
+        if getattr(obj, "_type", None) == "vote_event":
+            tally["votes"] += 1
+        yield obj
+        if tally["votes"] >= max_events:
+            tally["stopped_by"] = "vote cap"
+            return
+    tally["stopped_by"] = "scraper finished"
+
+
+def vote_tally_lines(datadir, how_many=VOTES_SCRAPER_TALLY_LINES):
+    """One line for each of the first `how_many` vote event files in `datadir`: the counts the state stated, and the voters it named."""
+    lines = []
+    for path in sorted(glob.glob(os.path.join(datadir, "vote_event_*.json")))[:how_many]:
+        try:
+            with open(path) as f:
+                vote = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            lines.append(f"votes scraper: could not read {os.path.basename(path)}")
+            continue
+        stated = {c.get("option"): c.get("value") for c in vote.get("counts") or []}
+        named = {}
+        for v in vote.get("votes") or []:
+            named[v.get("option")] = named.get(v.get("option"), 0) + 1
+        options = sorted(set(stated) | set(named), key=str)
+        same = all(stated.get(o, 0) == named.get(o, 0) for o in options)
+        fmt = lambda d: " ".join(f"{o} {d.get(o, 0)}" for o in options)  # noqa: E731
+        lines.append(f"votes scraper: {vote.get('bill_identifier')} {str(vote.get('motion_text'))[:50]!r}: stated {fmt(stated)} / named {fmt(named)} "
+                     f"-> {'match' if same else 'DIFFER'}")
+    return lines
+
+
+def run_votes_scraper(juris, session, datadir, state_settings, max_events=VOTES_SCRAPER_MAX_EVENTS):
+    """Dry-run the jurisdiction's separate "votes" scraper into `datadir` (next to the bills sample, so gate I and the sample see its
+    files). Returns (report lines, error text or ""). Built under the state's own settings like the bills scraper (OPEN-1190)."""
+    from openstates import settings as core_settings
+    from openstates.cli.update import override_settings
+
+    tally, gets = {}, []
+
+    def capped_get(*a, **kw):
+        if len(gets) >= VOTES_SCRAPER_MAX_GETS:
+            raise RequestCapReached()
+        gets.append(1)
+        return real_get(*a, **kw)
+
+    error_text = ""
+    try:  # an optional extra probe: whatever goes wrong in it (building the scraper included) is a warning, never an abort of gate D
+        with override_settings(core_settings, state_settings):
+            scraper = juris.scrapers["votes"](juris, datadir, strict_validation=False)
+        real_scrape, real_get = scraper.scrape, getattr(scraper, "get", None)
+        scraper.scrape = lambda *a, **kw: cap_vote_output(real_scrape(*a, **kw), max_events, tally)
+        if real_get:
+            scraper.get = capped_get
+        scraper.do_scrape(session=session)
+    except RequestCapReached:
+        tally["stopped_by"] = f"request cap ({VOTES_SCRAPER_MAX_GETS} GETs)"
+    except Exception as exc:
+        error_text = f"{type(exc).__name__}: {exc}"
+        log_traceback("gate D votes scraper", exc)
+    lines = [f"votes scraper (separate, the bills sample had none): {tally.get('votes', 0)} vote event(s), stopped by: "
+             f"{tally.get('stopped_by') or 'error'} (cap {max_events} vote events)"]
+    lines += vote_tally_lines(datadir)
+    if error_text:
+        lines.append(f"votes scraper raised: {error_text}")
+    return lines, error_text
+
+
 # OPEN-1011: --save-documents N keeps up to N bill-text documents per media type (HTML, DOCX, PDF) from the
 # sampled bills' version links, so a state whose website refuses the Mac can have its real markup read from the
 # Fargate sample. The media types the probe saves, and the file extension each gets.
@@ -881,6 +966,9 @@ def document_report_lines(summary):
 # OPEN-1021: --save-pages URL [URL ...] fetches specific pages of the state's own bill site, once each, through the
 # state's own scraper client, for a site that refuses the Mac (Colorado: HTTP 406 without the scraper's headers).
 MAX_SAVE_PAGES = 8
+# OPEN-1201: --max-page-mb raises the size limit of --save-pages ONLY (the other save options keep MAX_DOCUMENT_BYTES): Ohio HB 96's
+# version pages are 26-31 MB. Whole megabytes, 5 (the default) to 40, so a probe cannot save unbounded data.
+MAX_PAGE_MB_LIMIT = 40
 MIN_PAGE_GAP_SECONDS = 10
 # OPEN-1096: --save-bill-pages FILE is the same fetcher for a list of bills' status pages: up to 60, 2 s apart, own folder.
 MAX_BILL_PAGES = 60
@@ -927,20 +1015,32 @@ def declared_site_hosts(juris):
 ALSO_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 
 
-def also_host_refusal(host, juris):
+def approved_extra_hosts(manifest, st):
+    """OPEN-1202: the hosts the manifest lists for the state as approved extra sources (`scrape.probe_extra_hosts`, a reviewed change of
+    jurisdictions.yaml; Montana: the Secretary of State's veto-poll sheets, sosmt.gov), lower-cased. None for a state with no entry, a manifest that
+    did not load, or no list."""
+    entry = ((manifest or {}).get(st) or {})
+    return {str(h).strip().lower() for h in ((entry.get("scrape") or {}).get("probe_extra_hosts") or [])}
+
+
+def also_host_refusal(host, juris, approved=()):
     """None when `host` may be added for this run, else why not: it must be a plain host name (no scheme, port, path, user, IP address)
     that is the declared site's host without a leading `www.`, or a subdomain of it ("ilga.gov" and "ftp.ilga.gov" for www.ilga.gov;
-    never "notilga.gov", never "ilga.gov.example.org")."""
+    never "notilga.gov", never "ilga.gov.example.org"), or (OPEN-1202) exactly a host in `approved`, the state's manifest list of approved
+    extra sources (exact match only: no subdomain, no suffix)."""
     host = (host or "").strip().lower()
     if not ALSO_HOST_RE.fullmatch(host) or re.fullmatch(r"[0-9.]+", host):
         return f"'{host}' is not a plain host name (no scheme, port, path, user or IP address)"
+    if host in approved:
+        return None
     parents = {d[4:] if d.startswith("www.") else d for d in declared_site_hosts(juris)}
     if not any(host == p or host.endswith("." + p) for p in parents):
-        return f"'{host}' is not the declared site's host or a subdomain of it ({', '.join(sorted(parents)) or 'no declared site'})"
+        return (f"'{host}' is not the declared site's host or a subdomain of it ({', '.join(sorted(parents)) or 'no declared site'}) "
+                f"and is not an approved extra source in the manifest ({', '.join(sorted(approved)) or 'none listed'})")
     return None
 
 
-def allowed_page_hosts(bill_files, juris, also_host=None):
+def allowed_page_hosts(bill_files, juris, also_host=None, approved=()):
     """The hosts --save-pages / --save-bill-pages may ask, each with where it came from: the sampled bills' sources
     ("sampled bill") and ALWAYS the state's declared site, juris.url from the openstates metadata ("declared site"; both labels when it is the same host), so a
     state's calendar or rules page on another host than its bills (Arizona, North Dakota, Minnesota, Oklahoma) can be saved and
@@ -948,9 +1048,10 @@ def allowed_page_hosts(bill_files, juris, also_host=None):
     hosts = {h: "sampled bill" for h in bill_files and bill_source_hosts(bill_files)}
     for h in declared_site_hosts(juris):
         hosts[h] = f"{hosts[h]}, declared site" if h in hosts else "declared site"
-    if also_host and not also_host_refusal(also_host, juris):  # OPEN-1137: a refused one is simply not added (its URLs are then refused as any other host's)
+    if also_host and not also_host_refusal(also_host, juris, approved):  # OPEN-1137: a refused one is simply not added (its URLs are then refused as any other host's)
         h = also_host.strip().lower()
-        hosts[h] = f"{hosts[h]}, also-host (named for this run)" if h in hosts else "also-host (named for this run)"
+        label = "also-host (approved extra source in the manifest)" if h in approved else "also-host (named for this run)"  # OPEN-1202
+        hosts[h] = f"{hosts[h]}, {label}" if h in hosts else label
     return hosts
 
 
@@ -1027,7 +1128,7 @@ def save_pages(fetch, urls, hosts, pages_dir, headers=None, clock=time.monotonic
     # `hosts` is a set, or (OPEN-1089) a {host: source} dict so the report can say where each allowed host came from.
     sources = dict(hosts) if isinstance(hosts, dict) else {h: "sampled bill" for h in hosts}
     summary = {"requested": len(urls), "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None, "pages": [],
-               "allowed_hosts": sources}
+               "allowed_hosts": sources, "max_mb": max_bytes // (1024 * 1024)}
     # The client never follows a redirect by itself (it could reach another host): get_following_redirects() decides, hop by hop.
     kw = {"allow_redirects": False, **({"headers": headers} if headers else {})}
     cap = len(urls) if get_cap is None else get_cap
@@ -1089,7 +1190,7 @@ def allowed_hosts_text(sources):
 
 def page_report_lines(summary, headers, label="pages"):
     lines = [f"{label}: {summary['gets']} GET(s) made for {summary['requested']} URL(s) asked for, {len(summary['saved'])} saved, "
-             f"{summary['skipped_oversize']} skipped as over {MAX_DOCUMENT_BYTES // (1024 * 1024)} MB; "
+             f"{summary['skipped_oversize']} skipped as over {summary.get('max_mb', MAX_DOCUMENT_BYTES // (1024 * 1024))} MB; "
              f"headers from the scraper's own module: {', '.join(sorted(headers)) if headers else 'none (the client defaults)'}; "
              f"allowed hosts: {allowed_hosts_text(summary.get('allowed_hosts', {}))}"]
     for e in summary["pages"]:
@@ -1286,7 +1387,7 @@ def ftp_port_report_lines(summary):
 
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
-               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None):
+               vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=()):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1340,6 +1441,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         error_text = f"{type(exc).__name__}: {exc}"
         error_traceback = log_traceback("gate D dry scrape", exc)
     elapsed = time.monotonic() - start
+    votes_lines, votes_error = [], ""
+    if "votes" in juris.scrapers and not error_text and not tally.get("votes") and session:  # OPEN-1152
+        votes_lines, votes_error = run_votes_scraper(juris, session, datadir, state_settings)
     logging.getLogger().removeHandler(handler)
     if record_responses:
         stop_recording_responses(scraper)
@@ -1360,6 +1464,7 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         )
     if per_bill_latency is not None:
         details.append(f"avg per-bill latency: {per_bill_latency:.2f}s")
+    details.extend(votes_lines)
     if captured_log.strip():
         details.append(f"warnings/errors logged during scrape: {captured_log.strip()[:2000]}")
 
@@ -1383,11 +1488,11 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         # OPEN-1096: the bill-pages list runs through the same save_pages(), with its own gap, folder and key= rule.
         # OPEN-1121: the GET cap of each list (hops count): 60 for the bill pages, 8 for --save-pages.
         mode = ({"min_gap": BILL_PAGE_GAP_SECONDS, "forbid_key": True, "get_cap": MAX_BILL_PAGES}, BILL_PAGES_DIRNAME, "bill-pages") if bill_pages \
-            else ({"get_cap": MAX_SAVE_PAGES}, PAGES_DIRNAME, "pages")
-        pages = save_pages(scraper.get, save_pages_urls, allowed_page_hosts(bill_files, juris, also_host),
+            else ({"get_cap": MAX_SAVE_PAGES, **({"max_bytes": max_page_mb * 1024 * 1024} if max_page_mb else {})}, PAGES_DIRNAME, "pages")  # OPEN-1201: --save-pages only
+        pages = save_pages(scraper.get, save_pages_urls, allowed_page_hosts(bill_files, juris, also_host, approved_hosts),
                            os.path.join(datadir, mode[1]), headers=headers, **mode[0])
         if also_host:  # OPEN-1137: the report and result.json say which host was named and whether it was accepted
-            pages["also_host"] = {"host": also_host.strip().lower(), "refused": also_host_refusal(also_host, juris)}
+            pages["also_host"] = {"host": also_host.strip().lower(), "refused": also_host_refusal(also_host, juris, approved_hosts)}
         if page_summary is not None:
             page_summary.update(pages)
         details.extend(page_report_lines(pages, headers, mode[2]))
@@ -1431,6 +1536,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     elif n_objects == 0:
         status = "fail"
         summary = "dry scrape completed but wrote zero objects"
+    elif votes_error:
+        status = "warn"
+        summary = f"dry scrape OK: {n_objects} bill(s) in {elapsed:.1f}s, but the votes scraper raised: {votes_error}"
     else:
         status = "pass"
         summary = f"dry scrape OK: {n_objects} bill(s) in {elapsed:.1f}s"
@@ -2167,6 +2275,11 @@ def main(argv=None):
              "headers or form data), over 5 MB skipped and counted (OPEN-1107). Also saves up to 5 raised HTTP errors (403, 429, 5xx: status, "
              "allow-listed headers, first 64 KB) as error_<nnn>_*.http, a cap apart from N (OPEN-1127). Default 0: nothing changes",
     )
+    parser.add_argument(
+        "--max-page-mb", type=int, default=None, metavar="MB",
+        help=f"with --save-pages: skip a saved page only when it is over MB megabytes (whole number, 5 to {MAX_PAGE_MB_LIMIT}; default 5). "
+             "Applies to --save-pages only: --save-documents, --save-bill-pages and --record-responses keep 5 MB (OPEN-1201)",
+    )
     parser.add_argument("--save-bill-pages-text", default=None, metavar="TEXT", help=argparse.SUPPRESS)  # the list itself: what probe-on-fargate sends the task
     parser.add_argument(
         "--save-vote-pages", action="store_true",
@@ -2176,7 +2289,8 @@ def main(argv=None):
     parser.add_argument(
         "--also-host", default=None, metavar="HOST",
         help="with --fargate and --save-pages: also allow ONE more host for this run's saved pages: the declared site's host without 'www.' or a "
-             "subdomain of it (Illinois: ftp.ilga.gov, the legislature's own file repository). Default: none, only the sampled bills' hosts and "
+             "subdomain of it (Illinois: ftp.ilga.gov, the legislature's own file repository), or a host the manifest lists for the state in "
+             "scrape.probe_extra_hosts (Montana: sosmt.gov, OPEN-1202). Default: none, only the sampled bills' hosts and "
              "the declared site's host (OPEN-1137)",
     )
     args = parser.parse_args(argv)
@@ -2186,6 +2300,11 @@ def main(argv=None):
             parser.error("--also-host needs --save-pages (it only widens which hosts those pages may be on)")
         if not ALSO_HOST_RE.fullmatch(args.also_host.strip().lower()) or re.fullmatch(r"[0-9.]+", args.also_host.strip()):
             parser.error(f"--also-host '{args.also_host}' is not a plain host name (no scheme, port, path, user or IP address); nothing was requested")
+    if args.max_page_mb is not None:  # OPEN-1201: refused above the limit, and without --save-pages (nothing else uses it)
+        if args.save_pages is None:
+            parser.error("--max-page-mb needs --save-pages (it only raises the size limit of those pages)")
+        if not MAX_DOCUMENT_BYTES // (1024 * 1024) <= args.max_page_mb <= MAX_PAGE_MB_LIMIT:
+            parser.error(f"--max-page-mb takes {MAX_DOCUMENT_BYTES // (1024 * 1024)} to {MAX_PAGE_MB_LIMIT} (got {args.max_page_mb}); nothing was requested")
     if args.save_bill_pages is not None or args.save_bill_pages_text is not None:
         if args.save_bill_pages is not None and args.save_bill_pages_text is not None:
             parser.error("--save-bill-pages and --save-bill-pages-text cannot be combined")
@@ -2371,7 +2490,9 @@ def main(argv=None):
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.save_pages, page_summary=ctx["pages"])
             if args.also_host:  # OPEN-1137
-                doc_kwargs.update(also_host=args.also_host)
+                doc_kwargs.update(also_host=args.also_host, approved_hosts=approved_extra_hosts(None if problems else manifest, st))  # OPEN-1202
+            if args.max_page_mb:  # OPEN-1201
+                doc_kwargs.update(max_page_mb=args.max_page_mb)
         elif args.bill_page_urls:  # OPEN-1096
             ctx["pages"] = {}
             doc_kwargs.update(save_pages_urls=args.bill_page_urls, page_summary=ctx["pages"], bill_pages=True)

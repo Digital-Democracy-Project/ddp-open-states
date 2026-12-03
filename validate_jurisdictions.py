@@ -80,6 +80,8 @@ TOP_LEVEL_FIELDS = {
 }
 
 PROBE_URL_RE = re.compile(r"^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+# OPEN-1202: the same plain-host rule verify-jurisdiction applies to --also-host (lower case, at least one dot, no port, path or user).
+PROBE_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 
 SCRAPE_FIELDS = {
     "allow_duplicates": bool,
@@ -107,6 +109,9 @@ SCRAPE_OPTIONAL_FIELDS = {
     # OPEN-1136 (SYNC-217, Ramon 2026-11-30): the ECS task-definition family a state's collection runs on, `family` or `family:revision`;
     # absent or null = ddp-sync's shared family. Not checked against any state or any registered family.
     "task_family": (str, type(None)),
+    # OPEN-1202: hosts a probe's --also-host may name for this state although they are not the state's own site: each a plain host name
+    # (sosmt.gov for Montana's Secretary of State veto-poll sheets). Exact match; a reviewed change of this file is the record of the approval.
+    "probe_extra_hosts": list,
 }
 
 # OPEN-1136: a plain family name, optionally `:<revision>` (ECS allows letters, digits, hyphens and underscores, up to 255).
@@ -333,6 +338,10 @@ def validate(data):
                 if not (isinstance(url, str) and PROBE_URL_RE.match(url)):
                     errors.append(f"{code}.scrape.probe_urls: each entry must look like https://host (or http://host), "
                                   f"no path, got {url!r}")
+            for host in entry["scrape"].get("probe_extra_hosts") or []:
+                if not (isinstance(host, str) and PROBE_HOST_RE.fullmatch(host) and not re.fullmatch(r"[0-9.]+", host)):
+                    errors.append(f"{code}.scrape.probe_extra_hosts: each entry must be a plain lower-case host name (no scheme, port, path, "
+                                  f"user or IP address), got {host!r}")
             family = entry["scrape"].get("task_family")
             if isinstance(family, str):
                 if DB_TASK_FAMILY in family.lower():  # `ddp-scrapers-db`, `ddp-scrapers-db:12`, an ARN ending in it, any case
