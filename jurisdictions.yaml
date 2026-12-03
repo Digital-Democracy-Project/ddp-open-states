@@ -1787,6 +1787,7 @@ mo:
   ocd_id: "ocd-jurisdiction/country:us/state:mo/government"
   scrape:
     probe_urls: [https://www.senate.mo.gov, https://www.house.mo.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
+    probe_extra_hosts: [www.house.mo.gov, www.senate.mo.gov]   # OPEN-1209: the House and Senate bill sites the Missouri 15b scorecard-sample probe saved pages from (OPEN-671 line 15b); a probe's --also-host may name either. Same pattern as tx (OPEN-1204) and mt (OPEN-1202). The declared site is www.moga.mo.gov, so neither is a sub-host of it (v115 probe: "--also-host house.mo.gov: refused"). Read-only page saves only; the Senate answered a challenge page, which is OPEN-1206's separate browser-mode decision
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no mo-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
