@@ -2553,7 +2553,7 @@ wi:
     cooldown_s: null
   quality:
     diff_cleaner: none  # OPEN-1235: none. No Wisconsin text has been read for a measured need; revisit after the first scrape (text checks)
-  chambers:  # OPEN-1235: Senate and Assembly (not House of Representatives). Source: the Legislative Reference Bureau's Blue Book chapters on legis.wisconsin.gov and docs.legis.wisconsin.gov ("State Legislators", "Legislature": a 33-member Senate and a 99-member Assembly), found by a web search, not fetched by us (the host rate-limits; no live read); the people fork names the lower house's committees "Assembly ..." (461 files under data/wi). Wisconsin is bicameral
+  chambers:  # OPEN-1235: confirmed 2026-12-03 on the legislature's own home page (https://legis.wisconsin.gov/, one plain GET, HTTP 200): its navigation reads "Senate" and "Assembly" (it never says "House of Representatives"). The Legislative Reference Bureau's Blue Book (33-member Senate, 99-member Assembly) and the people fork's "Assembly ..." committee names agree. Wisconsin is bicameral
     unicameral: false
     upper: Senate
     lower: Assembly
