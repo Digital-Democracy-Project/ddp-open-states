@@ -243,3 +243,35 @@ def test_main_record_candidate_refuses_a_bad_record_with_exit_2(tmp_path, capsys
     rc = csd.main(["--candidates", str(tmp_path / "c.json"), "--record-candidate", "oh", "136", "2026-12-31",
                    "--source", "https://x.gov/cal", "--read-on", "2026-12-03", "--today", "2026-12-03"])
     assert rc == 0 and (tmp_path / "c.json").exists()
+
+
+# --- transient errors are failures, never "no change" and never a missing session -----------------------------------------
+
+@pytest.mark.parametrize("exc", [
+    __import__("urllib.error").error.HTTPError("https://x", 404, "Not Found", {}, None),
+    __import__("urllib.error").error.HTTPError("https://x", 429, "Too Many", {}, None),
+    __import__("urllib.error").error.HTTPError("https://x", 500, "Server Error", {}, None),
+    __import__("urllib.error").error.URLError("connection refused"),
+    TimeoutError("timed out"),
+    ConnectionResetError("reset"),
+])
+def test_http_get_turns_every_transport_error_into_a_read_error(monkeypatch, exc):
+    def boom(req, timeout=None):
+        raise exc
+
+    monkeypatch.setattr(csd.urllib.request, "urlopen", boom)
+    with pytest.raises(csd.ReadError):
+        csd.http_get("https://raw.githubusercontent.com/x/y/main/scrapers/oh/__init__.py")
+
+
+def test_a_404_on_either_file_fails_the_state_and_is_not_a_missing_session():
+    for missing in (csd.FORK_REPO, csd.UPSTREAM_REPO):
+        get = fake_get(files(), failing=(missing + "/main/scrapers/tx",))
+        out = csd.run([STATES[1]], get, TODAY, [])
+        assert out["tx"]["status"] == "failed" and "differences" not in out["tx"] and "needs_candidate" not in out["tx"]
+
+
+def test_a_body_that_is_not_python_is_a_read_error_for_the_state():
+    get = fake_get({**files(), (csd.UPSTREAM_REPO, "tx"): "<html>rate limited</html>"})
+    out = csd.run([STATES[1]], get, TODAY, [])
+    assert out["tx"]["status"] == "failed"
