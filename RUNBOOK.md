@@ -836,6 +836,16 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   reason) say what happened. Only with `--fargate`; default 0 changes nothing (same command, report and `result.json`).
   The `docs/` files are not in the `sample_files` hash list, so `--from-dir` accepts them, and gate C still reads links only.
   **Needs an image built after this change:** an older image stops the task with exit 2 (unknown option).
+* **Opening a few pages with a real browser (`--browser-pages URL ...`, OPEN-1206).** For a site whose plain client is challenged (Kansas,
+  Cloudflare "Just a moment...", 403 on request 1) but where a real browser may be let through. `probe-on-fargate <st> --browser-pages URL
+  [URL ...]` (one state, at most 6 URLs, not with `--save-pages`) makes the task open each page once with the image's headless Chromium, 10 s
+  apart, and report status, title, size, challenge wording and the vote counts shown (`browser-pages:` lines in `report.md`, `browser` in
+  `result.json`, up to 3 rendered pages in `_probe/<st>/browser/`). The first block ends the run; no click, no challenge solving, no stealth
+  setting, no retry. It runs under Ramon's blanket probe approval (probe only: no scrape, no load). Needs an image built after OPEN-1206 (an
+  older image exits 2). Example: `probe-on-fargate ks --prefix dev-probe-ks-<date>-browser --sample-bills 1 --max-objects 20
+  --browser-pages https://www.kslegislature.gov/ <bill list URL> <a bill URL> <the vote list URL> <a roll-call URL> --dry-run` first. The
+  prod agent reads `report.md` and `result.json` as for any probe. **A browser that is let through says the site serves a cloud browser; it
+  does not make the scraper work (the scraper is a plain client), and nothing here is a way around a challenge.**
 * **Fetching specific pages (`--save-pages URL ...`, OPEN-1021).** For a site that refuses this Mac but answers the cloud
   address and wants the scraper's own headers (Colorado answers HTTP 406 without its browser-like User-Agent and Accept),
   `probe-on-fargate <st> --save-pages URL [URL ...]` (one state, at most 8 URLs, default none) makes the task fetch exactly

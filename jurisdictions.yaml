@@ -2335,7 +2335,7 @@ in:
 # written by new-jurisdiction on 2026-12-01 (OPEN-461), gate B facts as in the 2026-10-31 probe-all result.json for mn on notes/ops-handoff (votes scraper registered, no credentials, WAF profile none; the scraper accepts start= since OPEN-1181, which the 10-31 probe predates) and re-checked against scrapers/mn on origin/main; the v113 probe (YELLOW) read for speed. Entry only, nothing enrolled, held until Ramon's go (OPEN-1182, OPEN-1028)
 mn:
   name: Minnesota
-  status: scraping
+  status: probing   # OPEN-1028 TEMPORARY HOLD (Ramon, GO d329721: "People first, then switch on"): back at probing so a manifest rollout (rollout-manifest.sh fast-forwards the whole manifest, for Alaska) does not start scraping Minnesota before its 200 legislators are loaded. A second held PR flips it to scraping again after the production agent confirms the people load
   scraper_module: mn      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:mn/government"
   scrape:
@@ -2354,13 +2354,13 @@ mn:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: true
+    enabled: false
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no mn-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: true
+    people_refresh: false
     search_refresh: false
     embedding: false
-    cloud_path: true
+    cloud_path: false
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2506,31 +2506,30 @@ ar:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ar/report.md   # on notes/ops-handoff (10-31 RED); newer: v110 probe YELLOW (prod notes d3f5211, b0c116b) and v115 18-bill probe YELLOW; go-live ticket OPEN-1022
 
-# written by new-jurisdiction from the Texas probe's result.json (2026-10-31 run; gate B facts) on 2026-11-30 (OPEN-461, OPEN-1129)
-tx:
-  name: Texas
-  status: probing   # OPEN-1129 DRAFT, HELD: probing = nothing scrapes. Texas is not scraped until a later PR advances it (Ramon's go). 90R convenes 2027-01-12 (constitution: second Tuesday of January of an odd year; the legislature's calendar not read); the scraper's 90R end date 2027-05-31 is a placeholder
-  scraper_module: tx      # OPEN-555: the openstates-scrapers module
-  ocd_id: "ocd-jurisdiction/country:us/state:tx/government"
+# hand-written from the 2026-11-30 v106 Fargate probe (dev-probe-co-v106: 30 bills, 368 vote events, gates A B C D E F I pass) and scrapers/co on 2026-12-01 (OPEN-1018, OPEN-1178); the Alaska OPEN-1167 pattern: entry only, nothing enrolled
+co:
+  name: Colorado
+  status: probing
+  scraper_module: co      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:co/government"
   scrape:
-    probe_urls: [https://capitol.texas.gov, https://journals.house.texas.gov, https://journals.senate.texas.gov]   # OPEN-887: the https hosts the scraper reads (capitol.texas.gov session list and bill pages; the two journals hosts are the votes scraper's). The bill-history XML comes from ftp.legis.state.tx.us (FTP, OPEN-1113), which this https-only start check cannot test
-    probe_extra_hosts: [journals.house.texas.gov, journals.senate.texas.gov]   # OPEN-1204: the House and Senate journal sites (the votes scraper's only source); a probe's --also-host may name either. Ramon, 2026-12-03 ~01:10 EST (pop-up, via the PM): "Yes, both journal sites (Recommended)". capitol.texas.gov is the declared site; the FTP host stays out (not https)
+    probe_urls: [https://leg.colorado.gov]   # OPEN-887: the one host the scraper reads (scrapers/co/bills.py CO_URL_BASE, bill-search, schedule)
     allow_duplicates: false
-    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no tx-specific entry in ddp-sync yet
+    timeout_s: 57600               # OPEN-1178: 16h, same ceiling as FL and MA, NOT the 6h default. The v106 probe took about 28.5 s a bill (the scraper throttles itself to 30 requests a minute, scrapers/co/bills.py). govbot's co-legislation clone lists 714 bills for 2026A (read 2026-12-01), so about 5.7 h by that rate: too close to 6 h for the default, and the count may be partial. Estimate only until the first scrape
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
-    votes_scraper: true           # probe gate B: "votes scraper registered"
-    start_filter: false            # probe gate B: "bills scraper accepts start="
+    votes_scraper: false           # OPEN-1178: correctly false. Colorado registers only bills and events (scrapers/co/__init__.py); votes are read inside scrapers/co/bills.py (scrape_votes), 368 vote events on 30 bills in the v106 probe
+    start_filter: false            # OPEN-1178: correctly false. COBillScraper.scrape(chamber, session) has no start= argument (gate B), so every run walks everything
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: false               # SYNC-157: periodic forced full walk
-    retry: false                   # SYNC-157: bounded retry (never with a WAF)
-    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
-    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    retry: false                   # SYNC-157: bounded retry; a 12 h or longer walk is not retried whole
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it (test_validate_jurisdictions requires true everywhere). Colorado's timing (a walk near 12 h) is decided at the first scrape; add an openstates_scrape.timing entry then if needed
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling. The 12 h wait is no longer a stop (OPEN-477: a run still logging gets one "still running" notice), and test_validate_jurisdictions pins this field to MA only. If the first walk nears 12 h, a 24 h entry like MA's is a follow-up for Ramon (not set here)
+    load_on_fargate: false         # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
     enabled: false
-    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no tx-specific entry in ddp-sync yet
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no co-specific entry in ddp-sync yet
   enrollment:
     people_refresh: false
     search_refresh: false
@@ -2542,17 +2541,17 @@ tx:
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW
-    fargate_safe: true  # NEEDS HUMAN REVIEW
+    profile: none  # OPEN-1178: none. No block, 403, 429 or challenge in the v106 30-bill probe (gate B WAF profile). The scraper needs its own HEADERS (Chrome UA and Accept) or the site answers 406: anything that reads Colorado must use the scraper's own client
+    fargate_safe: true  # OPEN-1178: true. The probes ran on Fargate and finished (10-31 10 bills; v106 30 bills); no cookie is needed (profile none)
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
-    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile (the scraper sets its own 30 a minute)
     max_consecutive_blocks: null
     max_attempts: null
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
-  chambers:  # NEEDS HUMAN REVIEW
+    diff_cleaner: none  # OPEN-1178: none. core ddp/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
+  chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1178): Senate and House of Representatives are the names OPEN-1018 records, NOT confirmed from a legislature page by this entry (no live read from the Mac, Ramon 2026-11-30). Colorado is bicameral: one General Assembly
     unicameral: false
     upper: Senate
     lower: House of Representatives
@@ -2562,5 +2561,5 @@ tx:
     bare_key_session: null
   api_keys: []
   onboarding:
-    epic: null
-    evidence: notes/probe-tx-20261130-v107-ftp   # prod read 0a58f96 - gates A, B, D, I pass; C fails on application/pdf (OPEN-1128); 0 vote events because the probe runs only the bills scraper (OPEN-1129)
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/co/report.md   # on notes/ops-handoff (Fargate half 2026-10-31); newer: v106 probe YELLOW (report-v106-probe-batch-1, 2026-11-30); go-live ticket OPEN-1018

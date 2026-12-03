@@ -58,6 +58,7 @@ MODULE_TO_STATE = {"usa": "us"}
 MAX_RECORD_RESPONSES = 40  # OPEN-1107: same cap as verify-jurisdiction's
 MAX_PAGE_MB_LIMIT = 40  # OPEN-1201: same limits as verify-jurisdiction's --max-page-mb
 MIN_PAGE_MB = 5
+MAX_BROWSER_PAGES = 6  # OPEN-1206: the same limit as verify-jurisdiction's
 MAX_SAVE_PAGES = 8  # OPEN-1021: same cap as verify-jurisdiction's
 MAX_BILL_PAGES = 60  # OPEN-1096: likewise
 VOTE_PAGE_STATES = ("ms", "nd")  # OPEN-1122: likewise (verify-jurisdiction's list of states whose vote pages the probe can follow)
@@ -116,7 +117,7 @@ def refusal(states, prefix, refused):
 
 
 def task_command(state, sample_bills, max_objects, save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False,
-                 also_host=None, max_page_mb=None):
+                 also_host=None, max_page_mb=None, browser_pages=None):
     """The probe's command line. `--save-documents` (OPEN-1011) is added only when asked for, so the default command
     is the one an image from before that option already understands."""
     command = [state, "--fargate", "--sample-bills", str(sample_bills), "--max-objects", str(max_objects)]
@@ -128,6 +129,8 @@ def task_command(state, sample_bills, max_objects, save_documents=0, save_pages=
         command += ["--also-host", also_host]
     if max_page_mb:  # OPEN-1201: one whole number, only with --save-pages
         command += ["--max-page-mb", str(max_page_mb)]
+    if browser_pages:  # OPEN-1206: up to 6 URLs, only when asked for; one argument each (ECS takes a list, no shell)
+        command += ["--browser-pages", *browser_pages]
     if bill_pages:  # OPEN-1096: the list file's text as ONE argument (verify-jurisdiction reads it with the same rules as the file)
         command += ["--save-bill-pages-text", bill_pages]
     if vote_pages:  # OPEN-1122: one flag, only with a bill-pages list
@@ -138,10 +141,10 @@ def task_command(state, sample_bills, max_objects, save_documents=0, save_pages=
 
 
 def task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents=0, save_pages=None, bill_pages=None, record_responses=0,
-                   vote_pages=False, also_host=None, max_page_mb=None):
+                   vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None):
     return {"containerOverrides": [{
         "name": CONTAINER,
-        "command": task_command(state, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses, vote_pages, also_host, max_page_mb),
+        "command": task_command(state, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses, vote_pages, also_host, max_page_mb, browser_pages),
         "environment": [
             {"name": "RUNNER_SCRIPT", "value": "verify-jurisdiction"},
             {"name": "RUN_ID", "value": run_id},
@@ -157,7 +160,7 @@ def client_token(prefix, run_id):
 
 
 def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_documents=0, save_pages=None, bill_pages=None, record_responses=0,
-               vote_pages=False, also_host=None, max_page_mb=None):
+               vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None):
     """Start one probe task. Returns (task id, None, revision) or (None, why it did not start, None)."""
     try:
         resp = ecs.run_task(
@@ -167,7 +170,7 @@ def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_docum
                 "subnets": SUBNETS, "securityGroups": SECURITY_GROUPS, "assignPublicIp": "ENABLED",
             }},
             overrides=task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses,
-                                     vote_pages, also_host, max_page_mb),
+                                     vote_pages, also_host, max_page_mb, browser_pages),
         )
     except Exception as exc:  # noqa: BLE001 -- a refused call is a result to record, not a crash of the whole launch
         return None, f"{type(exc).__name__}: {exc}", None
@@ -178,7 +181,7 @@ def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_docum
 
 
 def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_pause, sleep=time.sleep, checkpoint=None,
-               save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False, also_host=None, max_page_mb=None):
+               save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None):
     """Launch in waves of `wave` tasks. A state that could not be placed is retried once after the last wave (with
     the same idempotency token). `checkpoint(entries)` is called before the first launch and after every one, so
     an interruption leaves a record of every task that was started.
@@ -191,7 +194,7 @@ def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_
         for state in batch:
             e = entries[state]
             e["task_id"], e["error"], e["revision"] = launch_one(ecs, state, e["run_id"], prefix, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses,
-                                                                  vote_pages, also_host, max_page_mb)
+                                                                  vote_pages, also_host, max_page_mb, browser_pages)
             if checkpoint:
                 checkpoint(entries)
 
@@ -267,6 +270,7 @@ def main(argv=None):
     parser.add_argument("--save-pages", nargs="+", default=None, metavar="URL", help="one state only: also fetch these pages (at most 8) of the state's own bill site through its scraper's client and headers, once each, at least 10 s apart, into the sample (default none; needs an image built after OPEN-1021)")
     parser.add_argument("--also-host", default=None, metavar="HOST", help="with --save-pages: also allow ONE more host for the saved pages: the declared site's host without 'www.' or a subdomain of it (Illinois: ftp.ilga.gov). verify-jurisdiction checks it against the declared site inside the task. Default: none (OPEN-1137; needs an image built after it)")
     parser.add_argument("--max-page-mb", type=int, default=None, metavar="MB", help=f"with --save-pages: skip a saved page only when it is over MB megabytes (whole number, {MIN_PAGE_MB} to {MAX_PAGE_MB_LIMIT}; default 5; the other save options keep 5 MB; needs an image built after OPEN-1201)")
+    parser.add_argument("--browser-pages", nargs="+", default=None, metavar="URL", help=f"one state only: open these pages (at most {MAX_BROWSER_PAGES}) of the state's own site ONCE each with the image's headless Chromium, at least 10 s apart, and record status, title, size, challenge wording and the vote counts shown. No click, no challenge solving, no stealth setting, no retry; the first block ends the run. Not with --save-pages or --save-bill-pages (OPEN-1206; needs an image built after it)")
     parser.add_argument("--save-bill-pages", default=None, metavar="FILE", help="one state only: also fetch the bills' status pages listed in FILE (UTF-8, one URL per line, blank and '#' lines ignored, at most 60) the same way, 2 s apart, into the sample (default none; needs an image built after OPEN-1096)")
     parser.add_argument("--save-vote-pages", action="store_true", help="with --save-bill-pages, Mississippi or North Dakota only: also fetch the roll-call pages the saved bill pages point to (at most 30, and 60 GETs in all with the bill pages; 2 s apart, same host and stop rules) into the sample (_probe/<st>/vote-pages/; default off; needs an image built after OPEN-1122)")
     parser.add_argument("--record-responses", type=int, default=0, metavar="N", help="also save the raw bodies of the first N (at most 40) status-200 responses the scraper's own requests got, GET and POST, into each sample, plus up to 5 raised HTTP errors as error_*.http (OPEN-1127) (default 0: none; needs an image built after OPEN-1127)")
@@ -282,8 +286,8 @@ def main(argv=None):
     if not 0 <= args.record_responses <= MAX_RECORD_RESPONSES:
         parser.error(f"--record-responses takes 0 to {MAX_RECORD_RESPONSES} (got {args.record_responses}); nothing was launched")
     if args.also_host is not None:  # OPEN-1137: refused before AWS unless it can only be a host name and rides on --save-pages
-        if args.save_pages is None:
-            parser.error("--also-host needs --save-pages (it only widens which hosts those pages may be on)")
+        if args.save_pages is None and args.browser_pages is None:
+            parser.error("--also-host needs --save-pages or --browser-pages (it only widens which hosts those pages may be on)")
         host = args.also_host.strip().lower()  # the same shape rule as verify-jurisdiction's ALSO_HOST_RE; it decides the rest inside the task
         if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+", host) or re.fullmatch(r"[0-9.]+", host):
             parser.error(f"--also-host '{args.also_host}' is not a plain host name (no scheme, port, path, user or IP address); nothing was launched")
@@ -297,6 +301,13 @@ def main(argv=None):
             parser.error("--save-pages needs exactly one state (its URLs belong to that state's site), not --all")
         if len(args.save_pages) > MAX_SAVE_PAGES:
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was launched")
+    if args.browser_pages is not None:  # OPEN-1206: one state, at most 6 URLs, not with another page list; refused before AWS
+        if args.all or len(args.states) != 1:
+            parser.error("--browser-pages needs exactly one state (its URLs belong to that state's site), not --all")
+        if len(args.browser_pages) > MAX_BROWSER_PAGES:
+            parser.error(f"--browser-pages takes at most {MAX_BROWSER_PAGES} URLs (got {len(args.browser_pages)}); nothing was launched")
+        if args.save_pages is not None or args.save_bill_pages is not None:
+            parser.error("--browser-pages cannot be combined with --save-pages or --save-bill-pages (one page list per run)")
     bill_pages = None
     if args.save_bill_pages is not None:  # OPEN-1096: one state, one list, a size the task can be given; refused before AWS
         if args.all or len(args.states) != 1:
@@ -362,9 +373,9 @@ def main(argv=None):
     print(f"{len(states)} state(s) -> memory prefix {prefix}, {args.sample_bills} bills / {args.max_objects} objects each, "
           f"waves of {args.wave}: {' '.join(states)}")
     if args.dry_run:
-        if args.save_documents or args.save_pages or args.max_page_mb or bill_pages or args.save_vote_pages or args.record_responses:  # OPEN-1011/1021/1096/1122/1107: show the command each task would run; the default output is unchanged
+        if args.save_documents or args.save_pages or args.max_page_mb or bill_pages or args.save_vote_pages or args.record_responses or args.browser_pages:  # OPEN-1206/1011/1021/1096/1122/1107: show the command each task would run; the default output is unchanged
             command = task_command("<state>", args.sample_bills, args.max_objects, args.save_documents, args.save_pages, bill_pages, args.record_responses,
-                                   args.save_vote_pages, args.also_host, args.max_page_mb)
+                                   args.save_vote_pages, args.also_host, args.max_page_mb, args.browser_pages)
             print("task command: " + " ".join([command[0]] + [shlex.quote(c) for c in command[1:]]))
         return 0
 
@@ -386,13 +397,14 @@ def main(argv=None):
                        **({"save_documents": args.save_documents} if args.save_documents else {}),
                        **({"save_pages": args.save_pages} if args.save_pages else {}), **({"also_host": args.also_host} if args.also_host else {}), **({"max_page_mb": args.max_page_mb} if args.max_page_mb else {}),
                        **({"save_bill_pages": args.save_bill_pages} if bill_pages else {}), **({"save_vote_pages": True} if args.save_vote_pages else {}),
-                       **({"record_responses": args.record_responses} if args.record_responses else {})}, f, indent=2)
+                       **({"record_responses": args.record_responses} if args.record_responses else {}),
+                       **({"browser_pages": args.browser_pages} if args.browser_pages else {})}, f, indent=2)
         os.replace(tmp, launched_path)
 
     entries = launch_all(_ecs_client(), states, args.date, prefix, args.sample_bills, args.max_objects,
                          args.wave, args.wave_pause, checkpoint=checkpoint, save_documents=args.save_documents,
                          save_pages=args.save_pages, bill_pages=bill_pages, vote_pages=args.save_vote_pages, record_responses=args.record_responses,
-                         also_host=args.also_host, max_page_mb=args.max_page_mb)
+                         also_host=args.also_host, max_page_mb=args.max_page_mb, browser_pages=args.browser_pages)
     failed = [s for s, e in entries.items() if not e["task_id"]]
     print(f"launched {len(states) - len(failed)} task(s); written to {launched_path}")
     for s in failed:
