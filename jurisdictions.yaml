@@ -1823,7 +1823,7 @@ mo:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_mo_text  # OPEN-1207: spacing, line wraps and the space after a hyphen are not changes; one sentence per line (_clean_mo_text, openstates-core ddp_states/mo.py); needs the openstates-core change that adds it (core #223)
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); OPEN-671 2b, 2026-11-22: senate.mo.gov ("Missouri Senate", and its link to the "Missouri House of Representatives"; house.mo.gov refused the browser, 403)
     unicameral: false
     upper: Senate
