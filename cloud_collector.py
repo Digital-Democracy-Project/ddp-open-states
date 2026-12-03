@@ -877,6 +877,13 @@ def main(argv, s3_client=None):
         lock.release(source)
 
 
+def _watermark_text(started):
+    """SYNC-227: the watermark a run sets is the time its collect STARTED (UTC, the format every writer uses), not the time it ended.
+    The next incremental run covers everything from that cutoff, so a bill read early in a long walk and changed later in the same walk
+    is still inside the next window. The window is larger by the length of the collect, never smaller."""
+    return datetime.datetime.utcfromtimestamp(started).strftime("%Y-%m-%dT%H:%M:%S")
+
+
 def _collect(source, scrape_key, session, params, run_id, started, memory, force_full=False):
     with tempfile.TemporaryDirectory() as staging:
         last_run_dir = os.path.join(staging, "last-run")
@@ -1076,7 +1083,7 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
             # SYNC-226: the watermark is staged with this run and published by cloud_loader.py after a good import
             work_prefix = os.environ.get("WORKING_TIER_PREFIX", "working-tier")
             memory.stage_watermark(work_prefix, source, run_id, scrape_key,
-                                   datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S"), os.path.join(staging, "pending"))
+                                   _watermark_text(started), os.path.join(staging, "pending"))
             memory.persist_markers(source, scrape_key, last_run_dir, include_ts=False)
 
             # OPEN-245: cloud_loader.py (OPEN-190) treats the ABSENCE of a manifest as "this
@@ -1118,7 +1125,8 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
         # loads (see emit_completion_record's note on new/updated/noop).
         # SYNC-226: the watermark is NOT published here. It is staged with this run below and cloud_loader.py publishes it after a
         # good import, so a load that fails after this collect leaves the old watermark and the next run covers the same window again.
-        watermark_value = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S")
+        # SYNC-227: and its value is when this collect STARTED, not now.
+        watermark_value = _watermark_text(started)
         with open(os.path.join(last_run_dir, f"{scrape_key}.count"), "w") as f:
             f.write(f"{found}:{mode}")
 
