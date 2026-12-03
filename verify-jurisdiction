@@ -56,7 +56,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ...] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ... [--browser-cookies]] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -1236,15 +1236,24 @@ def vote_counts_shown(text):
 
 
 @contextlib.contextmanager
-def playwright_page_opener():
+def playwright_page_opener(cookies=None):
     """Yields open_page(url) -> {status, final_url, title, html, text}: one headless Chromium page, a plain launch like fl_cookies.py's.
-    Only a navigation and reads of the page (no click, no input); the browser is closed on every path."""
+    Only a navigation and reads of the page (no click, no input); the browser is closed on every path. OPEN-1238: `cookies` (Playwright
+    add_cookies dicts, from load_browser_cookies) are put in the context first. The browser's own User-Agent is NOT changed (OPEN-1206's rule:
+    no stealth setting); whether Cloudflare needs the minting browser's one is a decision for Ramon, taken only if the probe shows it."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--headless=new"])
         try:
-            page = browser.new_context().new_page()
+            context = browser.new_context()
+            if cookies:
+                try:
+                    context.add_cookies(cookies)
+                except Exception:
+                    # a rejected cookie list can quote the cookie in its message: say only that it was refused (pm-review, OPEN-1238)
+                    raise RuntimeError("the browser refused the cookie list") from None
+            page = context.new_page()
 
             def open_page(url, timeout_ms=BROWSER_PAGE_TIMEOUT_MS):
                 # one deadline for the whole page: the navigation and the body read each get what is left of timeout_ms
@@ -1257,6 +1266,68 @@ def playwright_page_opener():
             yield open_page
         finally:
             browser.close()
+
+
+def browser_cookie_filename(st):
+    """The published cookie file's name: the same `<st>_waf_cookies.json` core's CookieProvider cache uses (mi_waf_cookies.json)."""
+    return f"{st}_waf_cookies.json"
+
+
+def load_browser_cookies(path, hosts, now=None):
+    """OPEN-1238: read a published cookie file ({name: {value, expires}, "_meta": {user_agent}}, the CookieProvider cache shape) and return
+    (cookies, user_agent, summary). `cookies` are Playwright add_cookies dicts, one per unexpired cookie per host in `hosts` (the declared
+    site's hosts only, never another host). `summary` carries NAMES, counts and expiry only, never a value. An unreadable file or no usable
+    cookie gives no cookies and an `error` in the summary, so the caller can stop before any page load."""
+    now = time.time() if now is None else now
+    summary = {"hosts": sorted(hosts), "loaded": [], "expired": [], "user_agent_recorded": False, "error": None}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as exc:
+        summary["error"] = f"the cookie file could not be read ({type(exc).__name__})"
+        return [], None, summary
+    meta = data.get("_meta") if isinstance(data.get("_meta"), dict) else {}
+    user_agent = meta.get("user_agent") if isinstance(meta.get("user_agent"), str) and meta.get("user_agent") else None
+    summary["user_agent_recorded"] = user_agent is not None
+    cookies = []
+    for name, item in data.items():
+        if name == "_meta" or not isinstance(item, dict) or not item.get("value"):
+            continue
+        expires = item.get("expires") or 0
+        if expires and expires <= now:
+            summary["expired"].append(name)
+            continue
+        summary["loaded"].append(name)
+        for host in sorted(hosts):
+            cookie = {"name": name, "value": str(item["value"]), "url": f"https://{host}/"}
+            if expires:
+                cookie["expires"] = expires
+            cookies.append(cookie)
+    if not cookies:
+        summary["error"] = "the cookie file has no unexpired cookie" + (f" (expired: {', '.join(summary['expired'])})" if summary["expired"] else "")
+    return cookies, user_agent, summary
+
+
+def hydrate_browser_cookie_file(st, bucket, prefix, dest_dir, memory_factory=None):
+    """OPEN-1238: copy `<prefix>/<st>/_cache/<st>_waf_cookies.json` (the file a Mac-side mint publishes) from the memory store into
+    `dest_dir` with cloud_collector's S3Memory.hydrate_cache, the way Michigan's run reads its own. Returns (path or None, reason or None).
+    The prefix is THIS run's own (a probe's dev-probe-...), so a probe never reads another namespace's objects."""
+    name = browser_cookie_filename(st)
+    try:
+        if memory_factory is None:
+            import boto3
+            from cloud_collector import S3Memory
+
+            def memory_factory():
+                return S3Memory(boto3.client("s3"), bucket, prefix)
+        got = memory_factory().hydrate_cache(st, dest_dir, name)
+    except Exception as exc:
+        return None, f"the memory store could not be read ({type(exc).__name__})"
+    if name not in got:
+        return None, f"no published cookie file at {prefix}/{st}/_cache/{name}"
+    return os.path.join(dest_dir, name), None
 
 
 def save_browser_pages(open_page, urls, hosts, pages_dir, clock=time.monotonic, sleep=time.sleep, min_gap=BROWSER_PAGE_GAP_SECONDS,
@@ -1336,6 +1407,11 @@ def browser_report_lines(summary):
                      f"vote counts shown: {counts}, {e['outcome']}")
     if summary["stopped"]:
         lines.append(f"browser-pages: stopped, no further load: {summary['stopped']}")
+    cookies = summary.get("cookies")
+    if cookies:  # OPEN-1238: names, counts and the minting browser's identity only, never a value
+        lines.append(f"browser-pages: cookies loaded for {', '.join(cookies.get('hosts') or []) or 'no host'}: {', '.join(cookies.get('loaded') or []) or 'none'}"
+                     f"; expired and skipped: {', '.join(cookies.get('expired') or []) or 'none'}; minting browser's User-Agent "
+                     f"{'recorded in the file, not presented' if cookies.get('user_agent_recorded') else 'not recorded'}" + (f"; {cookies['error']}" if cookies.get("error") else ""))
     return lines
 
 
@@ -1522,7 +1598,7 @@ def ftp_port_report_lines(summary):
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
                vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=(),
-               browser_pages_urls=None, browser_summary=None):
+               browser_pages_urls=None, browser_summary=None, browser_cookie_file=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1652,9 +1728,20 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         # OPEN-1206: the real browser, after the scraper's own requests, the same host rule as --save-pages (own declared site, sampled
         # bills' hosts, one --also-host), never a page on another host. A browser that cannot start is a recorded result, not a crash.
         hosts = allowed_page_hosts(bill_files, juris, also_host, approved_hosts)
+        cookies, cookie_summary = None, None
+        if browser_cookie_file is not None:  # OPEN-1238: "" = --browser-cookies asked for but no file could be fetched
+            cookies, _ua, cookie_summary = ([], None, {"error": "no cookie file was fetched"}) if not browser_cookie_file else \
+                load_browser_cookies(browser_cookie_file, declared_site_hosts(juris))
         try:
-            with playwright_page_opener() as open_page:
-                browser = save_browser_pages(open_page, browser_pages_urls, hosts, os.path.join(datadir, BROWSER_PAGES_DIRNAME))
+            if cookie_summary is not None and cookie_summary.get("error"):
+                # no page is loaded without the cookies that were asked for: a cookie-less load only shows the challenge again
+                browser = {"requested": len(browser_pages_urls), "loads": 0, "saved": [], "pages": [], "allowed_hosts": hosts,
+                           "stopped": f"--browser-cookies: {cookie_summary['error']}; no page was loaded"}
+            else:
+                with playwright_page_opener(cookies) as open_page:
+                    browser = save_browser_pages(open_page, browser_pages_urls, hosts, os.path.join(datadir, BROWSER_PAGES_DIRNAME))
+            if cookie_summary is not None:
+                browser["cookies"] = cookie_summary
         except Exception as exc:
             browser = {"requested": len(browser_pages_urls), "loads": 0, "saved": [], "pages": [], "allowed_hosts": hosts,
                        "stopped": f"the browser could not run: {type(exc).__name__}: {str(exc).splitlines()[0][:160] if str(exc) else ''}"}
@@ -2345,6 +2432,8 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
             payload["also_host"] = args.also_host
     if getattr(args, "browser_pages", None):  # OPEN-1206: likewise only when asked for
         payload["browser_pages"] = args.browser_pages
+        if getattr(args, "browser_cookies", False):  # OPEN-1238
+            payload["browser_cookies"] = True
         payload["browser"] = ctx.get("browser") or None
         if getattr(args, "also_host", None):
             payload["also_host"] = args.also_host
@@ -2424,6 +2513,12 @@ def main(argv=None):
              "(OPEN-1206). Not with --save-pages or --save-bill-pages. Default: none",
     )
     parser.add_argument(
+        "--browser-cookies", action="store_true",
+        help="with --browser-pages: first load the state's published cookie file (<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json, minted on the Mac "
+             "and published like Michigan's) into the browser, for the declared site's hosts only (the browser's own User-Agent is not changed). "
+             "No file or no unexpired cookie: no page is loaded. The report names cookies, never values (OPEN-1238). Default: no cookies",
+    )
+    parser.add_argument(
         "--save-bill-pages", default=None, metavar="FILE",
         help="with --fargate: like --save-pages for a list of up to 60 bills' status pages read from FILE (UTF-8, one URL "
              "per line, blank and '#' lines ignored), 2 s apart, a URL with 'key=' in its query refused, saved to "
@@ -2493,6 +2588,8 @@ def main(argv=None):
             parser.error("--save-pages only works with --fargate (the pages come from the cloud address)")
         if len(args.save_pages) > MAX_SAVE_PAGES:
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was requested")
+    if args.browser_cookies and args.browser_pages is None:  # OPEN-1238
+        parser.error("--browser-cookies needs --browser-pages (it only changes how those pages are opened)")
     if args.browser_pages is not None:  # OPEN-1206
         if not args.fargate:
             parser.error("--browser-pages only works with --fargate (the pages come from the cloud address)")
@@ -2664,6 +2761,11 @@ def main(argv=None):
         elif args.browser_pages:  # OPEN-1206
             ctx["browser"] = {}
             doc_kwargs.update(browser_pages_urls=args.browser_pages, browser_summary=ctx["browser"])
+            if args.browser_cookies:  # OPEN-1238: fetched from this run's own memory prefix; "" = nothing found (the gate stops before any load)
+                cookie_file, cookie_reason = hydrate_browser_cookie_file(st, ctx["bucket"], ctx["memory_prefix"], os.path.join(work_root, "cookies"))
+                doc_kwargs["browser_cookie_file"] = cookie_file or ""
+                if cookie_reason:
+                    ctx["notes"].append(f"--browser-cookies: {cookie_reason}")
             if args.also_host:
                 doc_kwargs.update(also_host=args.also_host, approved_hosts=approved_extra_hosts(None if problems else manifest, st))
         elif args.bill_page_urls:  # OPEN-1096
