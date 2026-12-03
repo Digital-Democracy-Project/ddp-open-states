@@ -86,12 +86,32 @@ def _write_json(path, data):
     return str(path)
 
 
+def _copy_real_manifest(dest):
+    """Copy the checked-in jurisdictions.yaml to `dest`, minus Colorado's own entry.
+
+    These tests write Colorado's block into the copy (CO_RESULT is Colorado's probe). Once the checked-in manifest
+    carries its own `co:` entry (OPEN-1178), drop that entry from the copy so they still start from "Colorado is not
+    in the manifest" (OPEN-461's contract), whatever the real file holds."""
+    shutil.copy(os.path.join(_HERE, "jurisdictions.yaml"), dest)
+    lines = dest.read_text().split("\n")
+    if "co:" in lines:
+        key = lines.index("co:")
+        start = key
+        while start > 0 and lines[start - 1].startswith("#"):  # the comment lines written above the entry
+            start -= 1
+        end = key + 1
+        while end < len(lines) and (not lines[end] or lines[end][0] in " #"):
+            end += 1
+        while end < len(lines) and lines[end - 1] == "":  # keep the blank line before the next entry
+            end -= 1
+        dest.write_text("\n".join(lines[:start] + lines[end:]))
+    return dest
+
+
 @pytest.fixture
 def real_manifest_copy(tmp_path):
     """A temporary copy of the actual checked-in jurisdictions.yaml -- never the live file itself."""
-    dest = tmp_path / "jurisdictions.yaml"
-    shutil.copy(os.path.join(_HERE, "jurisdictions.yaml"), dest)
-    return dest
+    return _copy_real_manifest(tmp_path / "jurisdictions.yaml")
 
 
 def _run(manifest_path, state, probe_path, extra_args=()):
@@ -233,8 +253,7 @@ def test_from_probe_accepts_both_a_direct_file_and_its_containing_folder(tmp_pat
     assert rc == 0
     folder_output = real_manifest_copy.read_text()
 
-    manifest2 = tmp_path / "jurisdictions2.yaml"
-    shutil.copy(os.path.join(_HERE, "jurisdictions.yaml"), manifest2)
+    manifest2 = _copy_real_manifest(tmp_path / "jurisdictions2.yaml")
     file_path = tmp_path / "result-standalone.json"
     _write_json(file_path, CO_RESULT)
     rc2 = _run(manifest2, "co", file_path, extra_args=("--dry-run",))
