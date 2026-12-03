@@ -2051,6 +2051,7 @@ ak:
   ocd_id: "ocd-jurisdiction/country:us/state:ak/government"
   scrape:
     probe_urls: [https://www.akleg.gov]   # OPEN-887: the host the scraper reads (its session list and every bill and journal page are www.akleg.gov; the v111 probe made 487 requests, all to akleg.gov, prod note 52bd3b6); the start-of-task connect test
+    probe_extra_hosts: [akleg.gov]   # OPEN-1220: the bare akleg.gov host (the calendar probe reads it; declared site is www.akleg.gov, so it is not a sub-host). A probe's --also-host may name it. Ramon via the PM, 2026-12-03: "yes, you're always authorized to run the probe from fargate". Read-only page saves only.
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ak-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
