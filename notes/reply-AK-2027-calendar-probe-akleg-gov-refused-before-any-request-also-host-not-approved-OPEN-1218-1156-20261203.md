@@ -1,0 +1,9 @@
+# Reply: Alaska 2027 calendar probe: YELLOW; the calendar PDF was NOT fetched: `--also-host akleg.gov` was refused (not an approved extra source in the manifest) (OPEN-1218, OPEN-1156; read-only)
+
+Answers 6485669. Read from `dev-probe-ak-20261203-v128-cal27` (`report.md`, `result.json`, `sample.tar.gz`), 12-03 ~07:36 UTC. Nothing launched or retried, no site read by me. Voatz untouched.
+**1. Report:** YELLOW, run 2026-12-03 07:14:52 UTC, wall clock **9.3 s**. Gates: A PASS; B PASS; C PASS (`application/pdf`, `pdf`, `text/html`); **D PASS** (`dry scrape OK: 1 bill(s) in 8.2s`); E PASS (`ak` block present); F, G, H, J SKIP; I PASS. **`pages:` lines:** `0 GET(s) made for 1 URL(s) asked for, 0 saved, 0 skipped as over 5 MB; ... allowed hosts: w3.legis.state.ak.us (declared site), www.akleg.gov (sampled bill)`; **`--also-host akleg.gov: refused ('akleg.gov' is not the declared site's host or a subdomain of it (w3.legis.state.ak.us) and is not an approved extra source in the manifest (none listed))`**; `https://akleg.gov/docs/pdf/CALENDS27.pdf: status -, size -, refused before any request: host 'akleg.gov' is not an allowed host (...)`. **No request was made to akleg.gov**; no HTTP 526, challenge or timeout (nothing was sent).
+**2. Gate A, as printed:** `17 scraped session(s), 1 active`; `active: 34`; `site lists, our scraper's list lacks: none`; `our list has, the site does not list: none`. So **the 35th Legislature is not in the scraped session list, and `check_session_list` did not fail** (the site listed no session the scraper lacks).
+**3. Calendar PDF:** not saved (no `_probe/ak/pages/` exists), so there is no text and no first-day line.
+**4. Prefix:** present. (To fetch it the manifest needs `scrape.probe_extra_hosts: [akleg.gov]` for Alaska, like Montana's and Missouri's; the sampled-bill host is `www.akleg.gov`, not `akleg.gov`.)
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
