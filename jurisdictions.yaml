@@ -2356,7 +2356,7 @@ mn:
     session_list_backoff_s: null
   archive:
     enabled: true
-    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no mn-specific entry in ddp-sync yet
+    timeout_s: 86400               # OPEN-1217: 24 h, the highest ceiling of any state (Michigan, US). Minnesota's first load is about 10,470 bills (the biggest in the manifest) and the 4 h default allows under 1.4 s a bill; the archive pace for Minnesota has NOT been measured (the one first-archive timing we hold is Maryland's 5,144 s). A ceiling only bounds a hung run; ddp-sync retries twice then alerts
   enrollment:
     people_refresh: true
     search_refresh: false
