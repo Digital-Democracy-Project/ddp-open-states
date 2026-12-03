@@ -936,11 +936,12 @@ def test_load_timeout_s_accepts_null_and_a_positive_whole_number(ok):
     assert _with_load_limit(ok) == []
 
 
-def test_load_timeout_s_may_be_left_out_and_no_state_in_the_real_manifest_sets_it_yet():
+def test_load_timeout_s_may_be_left_out_and_only_minnesota_in_the_real_manifest_sets_it():
     assert validate({"xx": _valid_entry()}) == []
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
-    assert not [c for c, e in data.items() if "load_timeout_s" in e["scrape"]]  # Minnesota's value is a separate held PR
+    assert [c for c, e in data.items() if "load_timeout_s" in e["scrape"]] == ["mn"]  # Ramon 12-03: no practical limit for the first load
+    assert data["mn"]["scrape"]["load_timeout_s"] == 7 * 24 * 3600
 
 
 @pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800], 604801, 10**30])
