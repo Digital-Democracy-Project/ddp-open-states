@@ -275,3 +275,12 @@ def test_a_body_that_is_not_python_is_a_read_error_for_the_state():
     get = fake_get({**files(), (csd.UPSTREAM_REPO, "tx"): "<html>rate limited</html>"})
     out = csd.run([STATES[1]], get, TODAY, [])
     assert out["tx"]["status"] == "failed"
+
+
+def test_the_repos_are_parameters_so_ddp_sync_can_pass_the_ones_its_fork_check_uses():
+    files = {("example/fork", "tx"): src(sess("90", "2027-01-12", "2027-06-02")), ("example/up", "tx"): src(sess("90", "2027-01-12", "2027-05-31"))}
+    get = fake_get(files)
+    out = csd.run([STATES[1]], get, TODAY, [], fork_repo="example/fork", upstream_repo="example/up")
+    assert out["tx"]["differences"][0]["kind"] == "end_date_differs"
+    assert any("example/fork" in u for u in get.calls) and any("example/up" in u for u in get.calls)
+    assert any("api.github.com/repos/example/up/" in u for u in get.calls)

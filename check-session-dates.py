@@ -288,9 +288,9 @@ def manifest_states(path: str) -> list[dict]:
     return out
 
 
-def _upstream_commit(module: str, get: Fetch) -> dict | None:
+def _upstream_commit(module: str, get: Fetch, upstream_repo: str = UPSTREAM_REPO) -> dict | None:
     try:
-        data = json.loads(get(COMMITS.format(repo=UPSTREAM_REPO, branch=BRANCH, module=module)))
+        data = json.loads(get(COMMITS.format(repo=upstream_repo, branch=BRANCH, module=module)))
         c = data[0]
         return {"sha": c["sha"][:10], "date": c["commit"]["committer"]["date"], "title": c["commit"]["message"].splitlines()[0][:120]}
     except Exception:  # noqa: BLE001 -- best effort: an unknown commit never hides the difference
@@ -298,14 +298,14 @@ def _upstream_commit(module: str, get: Fetch) -> dict | None:
 
 
 def run(states: list[dict], get: Fetch, today: dt.date, candidates: list[dict], delay: float = 0.0,
-        sleep: Callable[[float], None] = time.sleep) -> dict:
+        sleep: Callable[[float], None] = time.sleep, fork_repo: str = FORK_REPO, upstream_repo: str = UPSTREAM_REPO) -> dict:
     result: dict[str, Any] = {}
     for st in states:
         entry: dict[str, Any] = {"module": st["module"], "site": st["site"]}
         try:
-            fork = parse_sessions(get(RAW.format(repo=FORK_REPO, branch=BRANCH, module=st["module"])))
+            fork = parse_sessions(get(RAW.format(repo=fork_repo, branch=BRANCH, module=st["module"])))
             sleep(delay)
-            up = parse_sessions(get(RAW.format(repo=UPSTREAM_REPO, branch=BRANCH, module=st["module"])))
+            up = parse_sessions(get(RAW.format(repo=upstream_repo, branch=BRANCH, module=st["module"])))
             sleep(delay)
         except ReadError as e:
             entry.update(status="failed", error=str(e)[:300])
@@ -315,7 +315,7 @@ def run(states: list[dict], get: Fetch, today: dt.date, candidates: list[dict], 
         for d in diffs:
             d["key"] = diff_key(st["code"], d)
         if any(d["kind"] in ALERT_KINDS for d in diffs):
-            entry["upstream_commit"] = _upstream_commit(st["module"], get)
+            entry["upstream_commit"] = _upstream_commit(st["module"], get, upstream_repo)
             sleep(delay)
         attach_candidates(st["code"], needs, candidates, today)
         entry.update(status="ok", differences=diffs, needs_candidate=needs)
@@ -341,6 +341,8 @@ def main(argv: list[str] | None = None, get: Fetch | None = None) -> int:
     ap.add_argument("--state", action="append", help="only this state code (repeatable)")
     ap.add_argument("--delay", type=float, default=1.0, help="seconds between requests (default 1)")
     ap.add_argument("--today", help="override today's date (YYYY-MM-DD), for tests")
+    ap.add_argument("--fork-repo", default=FORK_REPO, help="GitHub owner/name of our fork (ddp-sync passes the one its fork-upstream check uses)")
+    ap.add_argument("--upstream-repo", default=UPSTREAM_REPO, help="GitHub owner/name of the public upstream")
     ap.add_argument("--record-candidate", nargs=3, metavar=("STATE", "SESSION", "END_DATE"))
     ap.add_argument("--source")
     ap.add_argument("--read-on")
@@ -365,7 +367,7 @@ def main(argv: list[str] | None = None, get: Fetch | None = None) -> int:
             print("no such state in the manifest", file=sys.stderr)
             return 2
     candidates = load_candidates(args.candidates)
-    result = run(states, get or http_get, today, candidates, delay=args.delay)
+    result = run(states, get or http_get, today, candidates, delay=args.delay, fork_repo=args.fork_repo, upstream_repo=args.upstream_repo)
     record = {"checked_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "today": today.isoformat(),
               "summary": summarize(result), "states": result}
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
