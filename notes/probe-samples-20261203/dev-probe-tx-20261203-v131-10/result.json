@@ -1,0 +1,351 @@
+{
+  "state": "tx",
+  "name": "Texas",
+  "run_id": "probe-tx-20261203",
+  "run_at": "2026-12-03T19:50:20.408275+00:00",
+  "classification": "yellow",
+  "session": "892",
+  "active_sessions": [
+    "892"
+  ],
+  "sample_bills": 10,
+  "max_objects": 200,
+  "sample_files": {
+    "_probe/tx/bill_ca64376e-ef52-11f1-b329-0a58a9feac02.json": "3e7a1f6681f47575f9fb8a3373a6136e1fb24430249c055f4e8beb7bac6967fc",
+    "_probe/tx/bill_caeaadbc-ef52-11f1-b329-0a58a9feac02.json": "54cdb36b2a438d9bc229cb5b8718cfb1495b949acf61f30e22babfc171c4225a",
+    "_probe/tx/bill_cbf6abac-ef52-11f1-b329-0a58a9feac02.json": "fa5a3483ec82dbeb2b7bd7bad118e4661ba2dce83885633c73b38d4158e2dd22",
+    "_probe/tx/bill_cd3d53bc-ef52-11f1-b329-0a58a9feac02.json": "29cea58d1abec0cc80ebbde671188e3f6b444c445f0f4d5e3d5a146b070506bd",
+    "_probe/tx/bill_ce8056fc-ef52-11f1-b329-0a58a9feac02.json": "16b8f7f7396c88dd254355372ff724bb2cd3b22e7e139157872d480eeb32ae64",
+    "_probe/tx/bill_cf99cda2-ef52-11f1-b329-0a58a9feac02.json": "599c46a3aced6775780d5e2d743f3c27d2c2de7a9ca2daea1f26cc958f5ffdec",
+    "_probe/tx/bill_d0de1484-ef52-11f1-b329-0a58a9feac02.json": "8a951f91022a4b43170742f7422a4dc9d5682d95f43451158e65269fbcd436a5",
+    "_probe/tx/bill_d1ab2b22-ef52-11f1-b329-0a58a9feac02.json": "1e31c5688e5c09da4b0d2f7ac801736aad7b4a2762e75ffd40f0b4b8f2e0a8f0",
+    "_probe/tx/bill_d2162a44-ef52-11f1-b329-0a58a9feac02.json": "627251eef53a3914b0de6b7697e4180d5e403034af6e012c59f23e9034cd121b",
+    "_probe/tx/bill_d34e7ca4-ef52-11f1-b329-0a58a9feac02.json": "a97b250262241d3d1f8a730d4167494df319187801f13bb53820c5cf2c825e53",
+    "_probe/tx/vote_event_d42a9590-ef52-11f1-b329-0a58a9feac02.json": "a556b81c60537dca88fe023a4de92780572f15e8666819b9f324a36d25e72cef",
+    "_probe/tx/vote_event_d42b96ac-ef52-11f1-b329-0a58a9feac02.json": "2841ba33b6abf06293c85a533f77003a38a5d7e02d764aa16b790d5667b7de24",
+    "_probe/tx/vote_event_d5ee6c94-ef52-11f1-b329-0a58a9feac02.json": "bf64ccc1ad3ac625df84c8731b8766dccc08b8c92b4add70873afea79bb51078",
+    "_probe/tx/vote_event_d5eecb3a-ef52-11f1-b329-0a58a9feac02.json": "5341aec4cc7430160aaaf90d3358b5793ecebe0fb8572fe8e2458a8ff6dc0fdb",
+    "_probe/tx/vote_event_d5ef1aa4-ef52-11f1-b329-0a58a9feac02.json": "b333e59b3527db7b322e3b64d718f147d8e5e9b2ac55232ae65ef9379f33835b",
+    "_probe/tx/vote_event_d5ef681a-ef52-11f1-b329-0a58a9feac02.json": "9add9565003385c1201da73baa193b64836070d4b041b0ec98ed1f8a99a91b98",
+    "_probe/tx/vote_event_d5efb07c-ef52-11f1-b329-0a58a9feac02.json": "40f1408fb88f626d857697bbc8c7377b77c39511558c1e19dd910da234ba6dff",
+    "_probe/tx/vote_event_d5effa82-ef52-11f1-b329-0a58a9feac02.json": "a5147089e32108524d5e4d5aca281701939e0e9bc3593382f12d01be0207dc98",
+    "_probe/tx/vote_event_d5f04064-ef52-11f1-b329-0a58a9feac02.json": "a5654daaecaed83038f9cbcd267b6206c87d0b8e9ffaf7ed0f09e6772a6b5a99",
+    "_probe/tx/vote_event_d5f08d58-ef52-11f1-b329-0a58a9feac02.json": "e6a013e101377355ff6160c96e9a6fc51ec61a34c712fc6ed67b867d3aa2d3e6",
+    "_probe/tx/vote_event_d5f0b364-ef52-11f1-b329-0a58a9feac02.json": "bfa2968e4d98ab592b1417b974dbe68092778aa996860653ecaa155c991eca7e",
+    "_probe/tx/vote_event_d5f10936-ef52-11f1-b329-0a58a9feac02.json": "d1074a6f61fad2da79e1d193571b72f28fefe0bbf51f304625646b2aa08021cb",
+    "_probe/tx/vote_event_d5f12e84-ef52-11f1-b329-0a58a9feac02.json": "a159ca9f921993b2e9581d980af9fae843b973d056645798c45adaaf3538a9ea",
+    "_probe/tx/vote_event_d5f178ee-ef52-11f1-b329-0a58a9feac02.json": "aa6a605f383dcc288ddced11e914b8a4f5443e9230a364074a3d00f9edcc6a24",
+    "_probe/tx/vote_event_d5f1c006-ef52-11f1-b329-0a58a9feac02.json": "4e327f1cba5a7483216c3fd3df319d27518041bcaa9b45d5eeec31d88d9c8565",
+    "_probe/tx/vote_event_d5f208e0-ef52-11f1-b329-0a58a9feac02.json": "5c16c41858d3cae874be3e9cbba6cef1c595f6870981b9c5a4ab44cf36e4bb74",
+    "_probe/tx/vote_event_d5f26588-ef52-11f1-b329-0a58a9feac02.json": "340161b9680435fd9047548f354b52214cf6c16b822c90a4673ce72109c3e596",
+    "_probe/tx/vote_event_d5f2b358-ef52-11f1-b329-0a58a9feac02.json": "adc4c05fa89ce897599641487962ad9d5a383503730ca7af6ca2ee9cd8c9ab58",
+    "_probe/tx/vote_event_d5f32b8a-ef52-11f1-b329-0a58a9feac02.json": "66fc8af372e052a08ec836de860e39fdf965e19498fa60d029bbfe616f30122b",
+    "_probe/tx/vote_event_d5f371f8-ef52-11f1-b329-0a58a9feac02.json": "f8fcc0cdc971bba14230450bb43fba4c204f3cc41f633a35247fdd0a41784226"
+  },
+  "gates": [
+    {
+      "gate": "A",
+      "blocking": true,
+      "status": "pass",
+      "summary": "52 scraped session(s), 1 active",
+      "details": [
+        "active: 892",
+        "site lists, our scraper's list lacks: none",
+        "our list has, the site does not list: none"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "B",
+      "blocking": true,
+      "status": "pass",
+      "summary": "module shape recorded",
+      "details": [
+        "votes scraper registered: True",
+        "bills scraper accepts start=: False",
+        "WAF resilience profile: none",
+        "no module-level RPM override found (TX_SCRAPELIB_RPM not set) -- platform default applies",
+        "no credential env-var references found in scraper source"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "C",
+      "blocking": true,
+      "status": "pass",
+      "summary": "all 2 media_type(s) seen have an extractor entry: application/pdf, text/html",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "D",
+      "blocking": true,
+      "status": "pass",
+      "summary": "dry scrape OK: 10 bill(s) in 22.0s",
+      "details": [
+        "wall clock: 22.0s, paced at 60 requests a minute",
+        "objects written: 10",
+        "sample: 10 bill(s) and 0 vote event(s) (10 objects); stopped by: bill limit (limits: 10 bills, 200 objects)",
+        "avg per-bill latency: 2.20s",
+        "votes scraper (separate, the bills sample had none): 20 vote event(s), stopped by: vote cap (cap 20 vote events)",
+        "votes scraper: HB 4 'passage': stated absent 0 no 6 not voting 0 yes 87 / named absent 57 no 6 not voting 0 yes 87 -> DIFFER",
+        "votes scraper: HB 4 'instruct the Sergeant-at-Arms, or officers appoint': stated absent 0 no 7 not voting 0 yes 88 / named absent 55 no 7 not voting 0 yes 88 -> DIFFER",
+        "votes scraper: SB 5 'Senate Rule 7.18 and the Constitutional Rule requi': stated no 0 not voting 0 yes 30 / named no 0 not voting 0 yes 30 -> match",
+        "warnings/errors logged during scrape: Skipping public hearing action with no date\nSkipping public hearing action with no date\nSkipping public hearing action with no date",
+        "responses: 17 of up to 20 saved from 17 request(s) the scraper made, 0 skipped as over 5 MB, 0 not saved (error); no request headers, form data or query values are recorded",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 1.xml: status 200, size 22136 bytes, saved as response_001_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-1-xml.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 10.xml: status 200, size 2738 bytes, saved as response_002_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-10-xml.body",
+        "responses: GET capitol.texas.gov/BillLookup/Companions.aspx: status 200, size 40014 bytes, saved as response_003_GET_BillLookup-Companions-aspx.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 12.xml: status 200, size 6106 bytes, saved as response_004_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-12-xml.body",
+        "responses: GET capitol.texas.gov/BillLookup/Companions.aspx: status 200, size 39062 bytes, saved as response_005_GET_BillLookup-Companions-aspx.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 13.xml: status 200, size 2599 bytes, saved as response_006_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-13-xml.body",
+        "responses: GET capitol.texas.gov/BillLookup/Companions.aspx: status 200, size 39084 bytes, saved as response_007_GET_BillLookup-Companions-aspx.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 15.xml: status 200, size 15185 bytes, saved as response_008_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-15-xml.body",
+        "responses: GET capitol.texas.gov/BillLookup/Companions.aspx: status 200, size 39552 bytes, saved as response_009_GET_BillLookup-Companions-aspx.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 16.xml: status 200, size 17810 bytes, saved as response_010_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-16-xml.body",
+        "responses: GET capitol.texas.gov/BillLookup/Companions.aspx: status 200, size 39923 bytes, saved as response_011_GET_BillLookup-Companions-aspx.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 17.xml: status 200, size 11611 bytes, saved as response_012_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-17-xml.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 18.xml: status 200, size 18692 bytes, saved as response_013_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-18-xml.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 19.xml: status 200, size 3178 bytes, saved as response_014_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-19-xml.body",
+        "responses: GET capitol.texas.gov/BillLookup/Companions.aspx: status 200, size 39927 bytes, saved as response_015_GET_BillLookup-Companions-aspx.body",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 2.xml: status 200, size 6871 bytes, saved as response_016_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-2-xml.body",
+        "responses: GET capitol.texas.gov/BillLookup/Companions.aspx: status 200, size 39008 bytes, saved as response_017_GET_BillLookup-Companions-aspx.body",
+        "responses: 0 of up to 5 refusals (raised HTTP errors) saved, 0 more not saved (cap reached); allow-listed headers and the first 64 KB of the body only",
+        "ftp data ports (OPEN-1134): 26 data connection(s), 26 distinct port(s), min 19782, max 55333, ports [19782, 19785, 19801, 19858, 19867, 19896, 19945, 20087, 20120, 54658, 54661, 54674, 54694, 54700, 54712, 54724, 54760, 54768, 54789, 54796, 54850, 55025, 55094, 55159, 55218, 55333]; port numbers only, the server's address is never recorded"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "E",
+      "blocking": false,
+      "status": "pass",
+      "summary": "motion_classification.yaml has a 'tx' block",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "F",
+      "blocking": false,
+      "status": "skip",
+      "summary": "walk direction (informational only, NOT written to the manifest per OPEN-34's 2026-08-07 correction): unknown (0 classifiable multi-version bill(s) in this dry scrape's sample)",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "G",
+      "blocking": false,
+      "status": "skip",
+      "summary": "not run on Fargate: it needs the people checkout and the dev database",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "H",
+      "blocking": true,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "I",
+      "blocking": true,
+      "status": "pass",
+      "summary": "only one active session, so there is no other session to collide with",
+      "details": [
+        "probed session 892: 20 vote event file(s)"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "J",
+      "blocking": false,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    }
+  ],
+  "ftp_data_ports": {
+    "connections": 26,
+    "distinct": 26,
+    "min": 19782,
+    "max": 55333,
+    "ports": [
+      19782,
+      19785,
+      19801,
+      19858,
+      19867,
+      19896,
+      19945,
+      20087,
+      20120,
+      54658,
+      54661,
+      54674,
+      54694,
+      54700,
+      54712,
+      54724,
+      54760,
+      54768,
+      54789,
+      54796,
+      54850,
+      55025,
+      55094,
+      55159,
+      55218,
+      55333
+    ]
+  },
+  "record_responses": 20,
+  "responses": {
+    "limit": 20,
+    "seen": 17,
+    "saved": [
+      {
+        "file": "response_001_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-1-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 1.xml",
+        "status": 200,
+        "bytes": 22136
+      },
+      {
+        "file": "response_002_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-10-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 10.xml",
+        "status": 200,
+        "bytes": 2738
+      },
+      {
+        "file": "response_003_GET_BillLookup-Companions-aspx.body",
+        "method": "GET",
+        "host": "capitol.texas.gov",
+        "path": "/BillLookup/Companions.aspx",
+        "status": 200,
+        "bytes": 40014
+      },
+      {
+        "file": "response_004_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-12-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 12.xml",
+        "status": 200,
+        "bytes": 6106
+      },
+      {
+        "file": "response_005_GET_BillLookup-Companions-aspx.body",
+        "method": "GET",
+        "host": "capitol.texas.gov",
+        "path": "/BillLookup/Companions.aspx",
+        "status": 200,
+        "bytes": 39062
+      },
+      {
+        "file": "response_006_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-13-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 13.xml",
+        "status": 200,
+        "bytes": 2599
+      },
+      {
+        "file": "response_007_GET_BillLookup-Companions-aspx.body",
+        "method": "GET",
+        "host": "capitol.texas.gov",
+        "path": "/BillLookup/Companions.aspx",
+        "status": 200,
+        "bytes": 39084
+      },
+      {
+        "file": "response_008_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-15-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 15.xml",
+        "status": 200,
+        "bytes": 15185
+      },
+      {
+        "file": "response_009_GET_BillLookup-Companions-aspx.body",
+        "method": "GET",
+        "host": "capitol.texas.gov",
+        "path": "/BillLookup/Companions.aspx",
+        "status": 200,
+        "bytes": 39552
+      },
+      {
+        "file": "response_010_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-16-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 16.xml",
+        "status": 200,
+        "bytes": 17810
+      },
+      {
+        "file": "response_011_GET_BillLookup-Companions-aspx.body",
+        "method": "GET",
+        "host": "capitol.texas.gov",
+        "path": "/BillLookup/Companions.aspx",
+        "status": 200,
+        "bytes": 39923
+      },
+      {
+        "file": "response_012_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-17-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 17.xml",
+        "status": 200,
+        "bytes": 11611
+      },
+      {
+        "file": "response_013_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-18-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 18.xml",
+        "status": 200,
+        "bytes": 18692
+      },
+      {
+        "file": "response_014_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-19-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 19.xml",
+        "status": 200,
+        "bytes": 3178
+      },
+      {
+        "file": "response_015_GET_BillLookup-Companions-aspx.body",
+        "method": "GET",
+        "host": "capitol.texas.gov",
+        "path": "/BillLookup/Companions.aspx",
+        "status": 200,
+        "bytes": 39927
+      },
+      {
+        "file": "response_016_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-2-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 2.xml",
+        "status": 200,
+        "bytes": 6871
+      },
+      {
+        "file": "response_017_GET_BillLookup-Companions-aspx.body",
+        "method": "GET",
+        "host": "capitol.texas.gov",
+        "path": "/BillLookup/Companions.aspx",
+        "status": 200,
+        "bytes": 39008
+      }
+    ],
+    "skipped_oversize": 0,
+    "save_errors": 0,
+    "error_limit": 5,
+    "errors": [],
+    "errors_over_cap": 0
+  }
+}

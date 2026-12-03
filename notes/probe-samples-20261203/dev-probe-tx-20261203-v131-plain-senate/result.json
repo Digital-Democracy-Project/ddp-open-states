@@ -1,0 +1,226 @@
+{
+  "state": "tx",
+  "name": "Texas",
+  "run_id": "probe-tx-20261203",
+  "run_at": "2026-12-03T19:50:22.512933+00:00",
+  "classification": "yellow",
+  "session": "892",
+  "active_sessions": [
+    "892"
+  ],
+  "sample_bills": 1,
+  "max_objects": 20,
+  "sample_files": {
+    "_probe/tx/bill_cc2fc07c-ef52-11f1-8bd6-0a58a9feac02.json": "a487a49ee671ae7774cc93e561b2f6473776d11f44b1c9df9a0019d8e1ed6338",
+    "_probe/tx/vote_event_ccea30ec-ef52-11f1-8bd6-0a58a9feac02.json": "b678819c9f8c91ae29b41338f88567e125f6af9dd3263e277fbb96793335fefc",
+    "_probe/tx/vote_event_cceb88d4-ef52-11f1-8bd6-0a58a9feac02.json": "4dbf774cefa085d8f309ec2ec83660b01ce75256faafce640abcc9889b9f0d3c",
+    "_probe/tx/vote_event_cea8d708-ef52-11f1-8bd6-0a58a9feac02.json": "9290a15a086e5b18732497ab736de1abe19c3fe8a37dead236afd53a465c1252",
+    "_probe/tx/vote_event_cea95034-ef52-11f1-8bd6-0a58a9feac02.json": "97302d453e2c7b47c4f5711a6bd519a639afb9287aafadebe36e2e5eefe53159",
+    "_probe/tx/vote_event_cea9b8d0-ef52-11f1-8bd6-0a58a9feac02.json": "658c2bc8d184d37217664376428f78ca157fe7107ed193f047330eed26049afc",
+    "_probe/tx/vote_event_ceaa1dde-ef52-11f1-8bd6-0a58a9feac02.json": "3c6ba00f2fd50ad21f46d004c18fe284ff6fe95a2e3ba56fab802f7fccafce52",
+    "_probe/tx/vote_event_ceaa8008-ef52-11f1-8bd6-0a58a9feac02.json": "25a7fd8deca6ed9e6bd2af36663badf9e147038bb56c1e756348c168c4bdd100",
+    "_probe/tx/vote_event_ceaae142-ef52-11f1-8bd6-0a58a9feac02.json": "3c1fbe2d2e448116eff5fd9466b1cb0f192492dac6ccff4b60e8b97e125f62b9",
+    "_probe/tx/vote_event_ceab4114-ef52-11f1-8bd6-0a58a9feac02.json": "f8fa9f4f2515b41742573c74d6f915a06795f50ef5567ceca9e51cf5a0a238be",
+    "_probe/tx/vote_event_ceabad3e-ef52-11f1-8bd6-0a58a9feac02.json": "a8d50f6798da9916a01380494dd63b585b936090a67129c3246b50365ecb3bf8",
+    "_probe/tx/vote_event_ceabf82a-ef52-11f1-8bd6-0a58a9feac02.json": "b6b07c7b3a8f43cb51a1e7527db35cf8e27d62cf5a73637d1b79388b815839ca",
+    "_probe/tx/vote_event_ceac61d4-ef52-11f1-8bd6-0a58a9feac02.json": "154545adb58dcb9aade28afbf7ab80a813a67a93f4d5713456ff08d17043cf1d",
+    "_probe/tx/vote_event_ceac923a-ef52-11f1-8bd6-0a58a9feac02.json": "c4c29838c1b3f0c05458f68f011f4233d34984d2d300105501c0e8f52992a824",
+    "_probe/tx/vote_event_ceacef96-ef52-11f1-8bd6-0a58a9feac02.json": "2370e80b721ff076e2d89f1ad5234a0d7ba358cb17c80203216ffd101f731f00",
+    "_probe/tx/vote_event_cead5288-ef52-11f1-8bd6-0a58a9feac02.json": "4b91b28b92e01a82619a3e2ac1606f46d5c513c15d515b59d5586123e3b54355",
+    "_probe/tx/vote_event_ceadb0f2-ef52-11f1-8bd6-0a58a9feac02.json": "ace51647cce8a5331c3837a9390ab361325a81641045e08f5294cbd2565e05f4",
+    "_probe/tx/vote_event_ceae0e08-ef52-11f1-8bd6-0a58a9feac02.json": "ec1aba743cea4d0c664d5778d08dcc04193856ef786ccd6db1e44f7e48c9ccc2",
+    "_probe/tx/vote_event_ceae75a0-ef52-11f1-8bd6-0a58a9feac02.json": "8489dce43aeaf74d4ace694e2246e0edd3d78f7dc9d49fd20dcabfe6e7230971",
+    "_probe/tx/vote_event_ceaf1816-ef52-11f1-8bd6-0a58a9feac02.json": "85ca9877d806e287f13cc48c403b507589847a8c19d8ee4d92839b2418dbda25",
+    "_probe/tx/vote_event_ceaf74dc-ef52-11f1-8bd6-0a58a9feac02.json": "a2ef913127a3a41d56db5f887ad68e14038d77240b3ace6b788177ee5a91ecea"
+  },
+  "gates": [
+    {
+      "gate": "A",
+      "blocking": true,
+      "status": "pass",
+      "summary": "52 scraped session(s), 1 active",
+      "details": [
+        "active: 892",
+        "site lists, our scraper's list lacks: none",
+        "our list has, the site does not list: none"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "B",
+      "blocking": true,
+      "status": "pass",
+      "summary": "module shape recorded",
+      "details": [
+        "votes scraper registered: True",
+        "bills scraper accepts start=: False",
+        "WAF resilience profile: none",
+        "no module-level RPM override found (TX_SCRAPELIB_RPM not set) -- platform default applies",
+        "no credential env-var references found in scraper source"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "C",
+      "blocking": true,
+      "status": "pass",
+      "summary": "all 2 media_type(s) seen have an extractor entry: application/pdf, text/html",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "D",
+      "blocking": true,
+      "status": "pass",
+      "summary": "dry scrape OK: 1 bill(s) in 6.8s",
+      "details": [
+        "wall clock: 6.8s, paced at 60 requests a minute",
+        "objects written: 1",
+        "sample: 1 bill(s) and 0 vote event(s) (1 objects); stopped by: bill limit (limits: 1 bills, 20 objects)",
+        "avg per-bill latency: 6.78s",
+        "votes scraper (separate, the bills sample had none): 20 vote event(s), stopped by: vote cap (cap 20 vote events)",
+        "votes scraper: HB 4 'passage': stated absent 0 no 6 not voting 0 yes 87 / named absent 57 no 6 not voting 0 yes 87 -> DIFFER",
+        "votes scraper: HB 4 'instruct the Sergeant-at-Arms, or officers appoint': stated absent 0 no 7 not voting 0 yes 88 / named absent 55 no 7 not voting 0 yes 88 -> DIFFER",
+        "votes scraper: SB 5 'Senate Rule 7.18 and the Constitutional Rule requi': stated no 0 not voting 0 yes 30 / named no 0 not voting 0 yes 30 -> match",
+        "responses: 1 of up to 12 saved from 1 request(s) the scraper made, 0 skipped as over 5 MB, 0 not saved (error); no request headers, form data or query values are recorded",
+        "responses: GET ftp.legis.state.tx.us/bills/892/billhistory/house_bills/HB00001_HB00099/HB 1.xml: status 200, size 22136 bytes, saved as response_001_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-1-xml.body",
+        "responses: 0 of up to 5 refusals (raised HTTP errors) saved, 0 more not saved (cap reached); allow-listed headers and the first 64 KB of the body only",
+        "pages: 1 GET(s) made for 1 URL(s) asked for, 1 saved, 0 skipped as over 5 MB; headers from the scraper's own module: none (the client defaults); allowed hosts: capitol.texas.gov (sampled bill, declared site), ftp.legis.state.tx.us (sampled bill), journals.senate.texas.gov (also-host (approved extra source in the manifest))",
+        "pages: --also-host journals.senate.texas.gov: accepted for this run",
+        "pages: https://journals.senate.texas.gov/SJRNL/89R/HTML/89RSJ01-14-F.HTM: status 200, size 51231 bytes, saved as page_SJRNL-89R-HTML-89RSJ01-14-F-HTM.html",
+        "ftp data ports (OPEN-1134): 17 data connection(s), 17 distinct port(s), min 19807, max 54964, ports [19807, 19818, 19828, 19836, 19845, 19886, 19894, 19903, 19909, 54751, 54822, 54831, 54851, 54912, 54926, 54943, 54964]; port numbers only, the server's address is never recorded"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "E",
+      "blocking": false,
+      "status": "pass",
+      "summary": "motion_classification.yaml has a 'tx' block",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "F",
+      "blocking": false,
+      "status": "skip",
+      "summary": "walk direction (informational only, NOT written to the manifest per OPEN-34's 2026-08-07 correction): unknown (0 classifiable multi-version bill(s) in this dry scrape's sample)",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "G",
+      "blocking": false,
+      "status": "skip",
+      "summary": "not run on Fargate: it needs the people checkout and the dev database",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "H",
+      "blocking": true,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "I",
+      "blocking": true,
+      "status": "pass",
+      "summary": "only one active session, so there is no other session to collide with",
+      "details": [
+        "probed session 892: 20 vote event file(s)"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "J",
+      "blocking": false,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    }
+  ],
+  "save_pages": [
+    "https://journals.senate.texas.gov/SJRNL/89R/HTML/89RSJ01-14-F.HTM"
+  ],
+  "pages": {
+    "requested": 1,
+    "gets": 1,
+    "saved": [
+      {
+        "file": "page_SJRNL-89R-HTML-89RSJ01-14-F-HTM.html",
+        "url": "https://journals.senate.texas.gov/SJRNL/89R/HTML/89RSJ01-14-F.HTM",
+        "bytes": 51231
+      }
+    ],
+    "skipped_oversize": 0,
+    "stopped": null,
+    "pages": [
+      {
+        "url": "https://journals.senate.texas.gov/SJRNL/89R/HTML/89RSJ01-14-F.HTM",
+        "status": 200,
+        "bytes": 51231,
+        "outcome": "saved as page_SJRNL-89R-HTML-89RSJ01-14-F-HTM.html"
+      }
+    ],
+    "allowed_hosts": {
+      "capitol.texas.gov": "sampled bill, declared site",
+      "ftp.legis.state.tx.us": "sampled bill",
+      "journals.senate.texas.gov": "also-host (approved extra source in the manifest)"
+    },
+    "max_mb": 5,
+    "also_host": {
+      "host": "journals.senate.texas.gov",
+      "refused": null
+    }
+  },
+  "also_host": "journals.senate.texas.gov",
+  "ftp_data_ports": {
+    "connections": 17,
+    "distinct": 17,
+    "min": 19807,
+    "max": 54964,
+    "ports": [
+      19807,
+      19818,
+      19828,
+      19836,
+      19845,
+      19886,
+      19894,
+      19903,
+      19909,
+      54751,
+      54822,
+      54831,
+      54851,
+      54912,
+      54926,
+      54943,
+      54964
+    ]
+  },
+  "record_responses": 12,
+  "responses": {
+    "limit": 12,
+    "seen": 1,
+    "saved": [
+      {
+        "file": "response_001_GET_bills-892-billhistory-house-bills-HB00001-HB00099-HB-1-xml.body",
+        "method": "GET",
+        "host": "ftp.legis.state.tx.us",
+        "path": "/bills/892/billhistory/house_bills/HB00001_HB00099/HB 1.xml",
+        "status": 200,
+        "bytes": 22136
+      }
+    ],
+    "skipped_oversize": 0,
+    "save_errors": 0,
+    "error_limit": 5,
+    "errors": [],
+    "errors_over_cap": 0
+  }
+}
