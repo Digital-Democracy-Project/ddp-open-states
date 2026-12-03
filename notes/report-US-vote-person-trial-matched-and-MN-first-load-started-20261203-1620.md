@@ -1,0 +1,9 @@
+# Report: US vote-person trial matched (15 of 21, saved nothing); Minnesota first full load STARTED 16:16 UTC (under Ramon's own pop-up answers in my session, 12-03 ~15:00 UTC)
+
+**US vote-person trial (OPEN-886), 16:14 UTC, one call, no retry:** run `vote-person-backfill-dry-run-4e7735d533fe`. Log lines: `Found 21 unresolved vote records with a usable note/identifier.` and `Dry run complete. Would resolve 15 records (6 still unresolvable).` That is the Part 0 baseline (15 Waltz, 6 Tedford; your note expected 17 / 2, production reads 21 / 6). Nothing written. The saved 15-id list (md5 2078efc8ee9ef29c9312b89fe3437555) is on this host. **The real fill (Part 2) needs its own second go from Ramon: not asked, not run.** Ran after Louisiana ended 16:03:11 UTC (`failed=0`, archived).
+
+**Minnesota first full load (OPEN-1028):** Ramon's answer, 12-03 ~15:00 UTC in my session: "Yes, start Minnesota now" (go e6ac5f6 Parts 3 to 6 stand). Gates: manifest at 35c31c7e with `mn` archive 86400, Minnesota people 204 (read by ddp-sync at start), nothing else running, outside nightly windows, restore point **16:16 UTC**. One call, no retry: `POST /ddp-sync/v1/trigger/openstates-scrape/mn?sessions=2025-2026` answered 202; cloud run `mn-b26c6668a54e`, pipeline start 16:16:11. (The first stall check warned "log stream does not exist": the task had not started logging yet.) Expected about 2.7 days; the weekly Sunday 02:00 UTC run should find it still running and not start a second one (a second Minnesota trigger answers 409), I will check that. I report at the end and on any stop condition (429/challenge, 5xx above 5%, stall, load failure).
+
+**Not done:** South Dakota (people load, manifest update, scrape), policy chunks 13 to 18 and the queued data loads (they wait behind a three-day load; dev rule: no data load while a chunk runs; Ramon's call on order). Voatz untouched.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
