@@ -278,7 +278,9 @@ def test_main_full_true_runs_full_with_no_start_and_keeps_the_sessions_own_key(t
     assert (record["status"], record["mode"], record["found"]) == ("ok", "full", 2)
     argv = argv_file.read_text().splitlines()
     assert argv == ["ut", "--scrape", "bills", "session=2025S2", "--cachedir", argv[5], "--datadir", argv[7]], argv
-    assert "dev-open201/ut/ut_2025S2/ut_2025S2.ts" in client.put_calls  # the session's own watermark, rewritten
+    # SYNC-226: the session's own watermark is staged with the run; cloud_loader.py publishes it after a good import
+    assert "dev-open201/ut/ut_2025S2/ut_2025S2.ts" not in client.put_calls
+    assert any(k.startswith("working-tier/ut/") and k.endswith("/_pending/ut_2025S2.ts") for k in client.put_calls)
 
 
 def test_main_full_with_any_other_value_is_refused_before_scraping(tmp_path, monkeypatch, capsys):
@@ -959,8 +961,9 @@ def test_main_incremental_no_op_is_ok_not_failed(tmp_path, monkeypatch, capsys):
     assert record["mode"] == "incremental"
     assert record["found"] == 0
 
-    watermark_keys = [k for k in client.put_calls if k.endswith(".ts")]
-    assert watermark_keys, "a no-op must still advance the watermark (OPEN-181)"
+    # SYNC-226: a no-op still has a watermark to advance (OPEN-181), staged with its (empty) run; the loader publishes it
+    assert "dev-open201/ut/ut_2025S2/ut_2025S2.ts" not in client.put_calls
+    assert any(k.endswith("/_pending/ut_2025S2.ts") for k in client.put_calls), "a no-op must still stage its watermark"
     count_keys = [k for k in client.put_calls if k.endswith(".count")]
     assert count_keys, "a no-op must still publish its count marker"
     assert client.objects[count_keys[0]] == b"0:incremental"
@@ -1368,7 +1371,8 @@ def test_the_catch_up_record_is_handed_to_the_scraper_and_the_new_one_kept(tmp_p
     assert client.objects[CATCHUP_KEY].strip() == b'{"bills": ["H 2"]}'
     # saved LAST: after the watermark and after the completion marker (review 21038)
     marker = next(k for k in client.put_calls if k.endswith("/_manifest.json"))
-    assert client.put_calls.index(CATCHUP_KEY) > client.put_calls.index("dev-open201/ma/ma_194th/ma_194th.ts")
+    pending = next(k for k in client.put_calls if k.endswith("/_pending/ma_194th.ts"))  # SYNC-226: staged, published by the loader
+    assert client.put_calls.index(CATCHUP_KEY) > client.put_calls.index(pending)
     assert client.put_calls.index(CATCHUP_KEY) > client.put_calls.index(marker)
     # only the lock's release comes after it
     assert [k for k in client.put_calls[client.put_calls.index(CATCHUP_KEY) + 1:]] in ([], ["dev-open201/ma/_lock"])
