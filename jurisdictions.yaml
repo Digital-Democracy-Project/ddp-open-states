@@ -2508,6 +2508,64 @@ ar:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ar/report.md   # on notes/ops-handoff (10-31 RED); newer: v110 probe YELLOW (prod notes d3f5211, b0c116b) and v115 18-bill probe YELLOW; go-live ticket OPEN-1022
 
+# Wisconsin (OPEN-1235, go-live OPEN-1025): entry only, nothing enrolled, NO timing. Facts from the Fargate probes (v115 100 bills YELLOW, v117 RED, v119 gap10 read still owed: prod notes f5ffee8, 10939bf, 5d8ae81, 967e6fb, ca7bfb6) and scrapers/wi on origin/main
+wi:
+  name: Wisconsin
+  status: probing
+  scraper_module: wi      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:wi/government"
+  scrape:
+    probe_urls: [https://docs.legis.wisconsin.gov, https://committeeschedule.legis.wisconsin.gov]   # OPEN-887: the hosts the scraper reads (scrapers/wi/bills.py, common.py: docs.legis.wisconsin.gov; events.py: committeeschedule.legis.wisconsin.gov)
+    allow_duplicates: false
+    timeout_s: 21600               # OPEN-1235: left at the 6h default on purpose, NOT a measured value. The vote pages are fetched 10 s apart (VOTE_PAGE_GAP_SECONDS, OPEN-1191) and the scraper pauses 60 s every 50 requests, so a full walk of a session with hundreds of vote pages may need more; no probe has completed a full session. Measure the first run against the 12 h task limit before any timing or larger limit is set (a follow-up for Ramon, not set here)
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # OPEN-1235: correctly false. Wisconsin registers only bills and events (scrapers/wi/__init__.py); votes are read inside bills.py
+    start_filter: false            # OPEN-1235: correctly false. WIBillScraper.scrape(self, chamber=None, session=None) has no start= argument, so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wi-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1235: none. The refusals are HTTP 429 rate limits on docs.legis.wisconsin.gov (no Retry-After, no challenge page), answered by the scraper's own pacing (30 a minute, 10 s between vote pages, a 60 s pause every 50 requests), not a WAF cookie
+    fargate_safe: true  # OPEN-1235: true. The probes ran on Fargate and finished their gates; no cookie needed (profile none)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1235: none. No Wisconsin text has been read for a measured need; revisit after the first scrape (text checks)
+  chambers:  # OPEN-1235: confirmed 2026-12-03 on the legislature's own home page (https://legis.wisconsin.gov/, one plain GET, HTTP 200): its navigation reads "Senate" and "Assembly" (it never says "House of Representatives"). The Legislative Reference Bureau's Blue Book (33-member Senate, 99-member Assembly) and the people fork's "Assembly ..." committee names agree. Wisconsin is bicameral
+    unicameral: false
+    upper: Senate
+    lower: Assembly
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/wi/report.md   # on notes/ops-handoff (10-31 RED, 429 after about 260 requests); newer: v115 100-bill probe YELLOW (prod f5ffee8, 10939bf), v117 RED (5d8ae81), 10 s vote-page gap (OPEN-1191 #421); the v119 gap10 read is still owed; go-live ticket OPEN-1025
+
 # hand-written from the 2026-11-30 v106 Fargate probe (dev-probe-co-v106: 30 bills, 368 vote events, gates A B C D E F I pass) and scrapers/co on 2026-12-01 (OPEN-1018, OPEN-1178); the Alaska OPEN-1167 pattern: entry only, nothing enrolled
 co:
   name: Colorado
