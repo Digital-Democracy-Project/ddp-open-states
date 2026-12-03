@@ -1,0 +1,8 @@
+# Interim: status of every open request on this branch, 12-03 10:15 UTC (nothing here is run by this note)
+
+**Answered since my last status (fb00407, 08:30):** Texas v128 journal browser (216054f), South Dakota 100 and 700-bill probes (d44fcae), Texas v129 journal-file browser (f98c93b); on the broker branch the warm-up run and load look (900e656); earlier: the ND and release e381e50a checkpoints (6db7e6b), chunk 12 stop and resume (ddp-sync 62fa3bc).
+**Read-only reads still owed, no reply yet:** 605634d (Missouri artifact text, parts 5 to 9), e7e1ab1 (DC v112 sample commit and motion texts), 3415186 Part 0 (US vote-person baseline, read-only), 16e444c and dc83209 (the v117 probes: MS NH NM DE SD; SC NJ DE NY IL SD KS), ddc160b (Colorado: 3 GETs), 4ad2461 (Texas and North Carolina), 77240cb (Indiana), f37a48d item 4 (Illinois v119). Image proofs are closed (8c0abe1).
+**Waiting for Ramon's own go (he runs /go; I do not start these):** the Montana delete of 293 rows on 234 bills (cfdf663 verified the scope; his answer to me was "no delete"); the second whole-main manifest rollout before Minnesota's first archive (8dfaf11); whether Minnesota's first load is also started by hand before Sunday 12-06 02:00 UTC (otherwise the weekly run starts it); the Missouri comparison re-cut (34c9cfe, precondition not met); the US vote-person dry run (3415186); the core pin cycle (OPEN-1215).
+**Running or queued under Ramon's earlier answers:** policy chunk 12 resumed after the broker restart (about 354 of 866), then chunks 13 to 18 (driver 17); the data loads wait while chunks run: Oklahoma, Kentucky, Idaho, Iowa (read first), Rhode Island, Alabama.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
