@@ -265,13 +265,59 @@ class S3Memory:
         for path in globmod.glob(os.path.join(cache_dir, glob)):
             self.store(path, self.cache_key(source, os.path.basename(path)))
 
-    def persist_markers(self, source, scrape_key, local_dir):
+    def persist_markers(self, source, scrape_key, local_dir, include_ts=True):
         """Watermark (.ts) LAST, after the reporting markers -- see scraper-memory.sh's own
-        comment for why this ordering, not atomicity, is the safety property here."""
-        for name in (f"{scrape_key}.count", f"{scrape_key}.imported", f"{scrape_key}.ts"):
+        comment for why this ordering, not atomicity, is the safety property here.
+
+        SYNC-226: the cloud collector passes include_ts=False. Its new watermark is staged with the run
+        (stage_watermark) and only cloud_loader.py publishes it, after a good import (promote_watermark)."""
+        names = (f"{scrape_key}.count", f"{scrape_key}.imported") + ((f"{scrape_key}.ts",) if include_ts else ())
+        for name in names:
             path = os.path.join(local_dir, name)
             if os.path.isfile(path):
                 self.store(path, self.key(source, scrape_key, name))
+
+    def pending_watermark_key(self, work_prefix, source, run_id, scrape_key):
+        """Where one run keeps the watermark it would set. Outside the manifest's objects, so the loader never imports it."""
+        return f"{work_prefix}/{source}/{run_id}/_pending/{scrape_key}.ts"
+
+    def stage_watermark(self, work_prefix, source, run_id, scrape_key, value, tmp_dir):
+        """SYNC-226: store the watermark this run WOULD set, with the run, instead of publishing it as `.ts`. Raises on failure
+        (the caller treats that like any failed publish). Called before the run's manifest, so a run that has a manifest has this."""
+        os.makedirs(tmp_dir, exist_ok=True)
+        path = os.path.join(tmp_dir, f"{scrape_key}.ts")
+        with open(path, "w") as f:
+            f.write(value)
+        self.store(path, self.pending_watermark_key(work_prefix, source, run_id, scrape_key))
+
+    def promote_watermark(self, work_prefix, source, run_id, scrape_key, tmp_dir):
+        """SYNC-226: after a GOOD import of `run_id`, publish its staged watermark as the real `.ts`, unless the published one is
+        already the same or newer (a late manual load of an older run never moves the watermark back; the format sorts as text).
+        Returns "promoted", "none" (this run staged none: a run from before SYNC-226, whose collector already published `.ts`),
+        "not_newer", or "unknown" (the store did not answer: the watermark stays where it was, which only means a larger
+        window next run, never a skipped bill). Never raises for a missing object."""
+        os.makedirs(tmp_dir, exist_ok=True)
+        pending = os.path.join(tmp_dir, f"{scrape_key}.ts.pending")
+        got = self.fetch(self.pending_watermark_key(work_prefix, source, run_id, scrape_key), pending)
+        if got == "absent":
+            return "none"
+        if got != "found":
+            return "unknown"
+        current = os.path.join(tmp_dir, f"{scrape_key}.ts.current")
+        have = self.fetch(self.key(source, scrape_key, f"{scrape_key}.ts"), current)
+        if have == "unknown":
+            return "unknown"
+        with open(pending) as f:
+            new_value = f.read().strip()
+        if have == "found":
+            with open(current) as f:
+                if f.read().strip() >= new_value:
+                    return "not_newer"
+        final = os.path.join(tmp_dir, f"{scrape_key}.ts")
+        with open(final, "w") as f:
+            f.write(new_value)
+        self.store(final, self.key(source, scrape_key, f"{scrape_key}.ts"))
+        return "promoted"
 
 
 class LockUnavailable(Exception):
@@ -1025,11 +1071,13 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
                 and _scrape_output_shows_no_op(scrape_output)
                 and not _scrape_wrote_data(out_dir)):
             print(f"{source}: no new objects since cutoff (no-op)", file=sys.stderr)
-            with open(os.path.join(last_run_dir, f"{scrape_key}.ts"), "w") as f:
-                f.write(datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S"))
             with open(os.path.join(last_run_dir, f"{scrape_key}.count"), "w") as f:
                 f.write(f"0:{mode}")
-            memory.persist_markers(source, scrape_key, last_run_dir)
+            # SYNC-226: the watermark is staged with this run and published by cloud_loader.py after a good import
+            work_prefix = os.environ.get("WORKING_TIER_PREFIX", "working-tier")
+            memory.stage_watermark(work_prefix, source, run_id, scrape_key,
+                                   datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S"), os.path.join(staging, "pending"))
+            memory.persist_markers(source, scrape_key, last_run_dir, include_ts=False)
 
             # OPEN-245: cloud_loader.py (OPEN-190) treats the ABSENCE of a manifest as "this
             # run never finished" and refuses to load -- correct for a genuinely missing run,
@@ -1042,7 +1090,6 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
             # cleanly, and os-update --import against an empty --datadir already imports zero
             # bills and exits 0 (confirmed against openstates-core: import_directory() globs
             # for files and import_data() with an empty iterable just returns a zeroed report).
-            work_prefix = os.environ.get("WORKING_TIER_PREFIX", "working-tier")
             marker_path = os.path.join(staging, "manifest.json")
             with open(marker_path, "w") as f:
                 json.dump({"run_id": run_id, "source": source, "objects": []}, f)
@@ -1069,8 +1116,9 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
         # exists on disk, and nothing else in this collect-only run creates these files.
         # No `.imported` marker: that describes an IMPORT outcome, and this runner never
         # loads (see emit_completion_record's note on new/updated/noop).
-        with open(os.path.join(last_run_dir, f"{scrape_key}.ts"), "w") as f:
-            f.write(datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S"))
+        # SYNC-226: the watermark is NOT published here. It is staged with this run below and cloud_loader.py publishes it after a
+        # good import, so a load that fails after this collect leaves the old watermark and the next run covers the same window again.
+        watermark_value = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S")
         with open(os.path.join(last_run_dir, f"{scrape_key}.count"), "w") as f:
             f.write(f"{found}:{mode}")
 
@@ -1091,7 +1139,8 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
         # incremental) -- disagreeing with what was actually loaded. Cache-resident memory
         # first, watermark last, exactly as scraper-memory.sh established.
         memory.persist_cache(source, cache_dir, _MI_BASELINE_GLOB)
-        memory.persist_markers(source, scrape_key, last_run_dir)
+        memory.stage_watermark(work_prefix, source, run_id, scrape_key, watermark_value, os.path.join(staging, "pending"))
+        memory.persist_markers(source, scrape_key, last_run_dir, include_ts=False)
 
         # The completion marker, written LAST of all, after every object it names -- including
         # memory -- is durable (PLAN-scraper-execution-migration.md SS3, "the handoff
