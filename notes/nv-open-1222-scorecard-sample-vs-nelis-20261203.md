@@ -4,7 +4,7 @@ Read-only. Mac replica `openstates_rds_repl_20260911`, read 2026-12-03 ~15:20 UT
 NELIS read with plain same-origin GETs from one page of leg.state.nv.us, 10 s apart, no retries, all answered 200 (no 403, no challenge).
 
 ## Scope
-Nevada has votes in one session only: 2025Special36 (27 bills, 33 vote events). Session 84 has 190 bills and 0 vote events; older sessions are empty. So the sample is all 27 bills, not 20 of a larger set. 16 bills have floor votes (9 enacted, 2 where one chamber voted it down... see table), 11 are resolutions or SB 9 with no recorded vote.
+Nevada has votes in one session only: 2025Special36 (27 bills, 33 vote events). Session 84 has 190 bills and 0 vote events; older sessions are empty. So the sample is all 27 bills, not 20 of a larger set. 16 bills have floor votes (13 enacted as chapters 1-13, 2 lost in one chamber, 1 constitutional resolution passed both), 11 are resolutions or SB 9 with no recorded vote.
 
 ## The rule being checked (as live: migration 0116, BROKER-594)
 Judged by vote events: each chamber's most recent vote the scraper labels `passage` counts, passed or failed. Committee, procedural, amendment, rescinded and second-reading votes are not labelled. Nevada's scraper labels only the NELIS "Final Passage" list rows, so unseen kinds (veto override, concurrence) stay unlabelled.
