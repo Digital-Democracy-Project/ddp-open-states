@@ -2163,7 +2163,7 @@ sd:
 # written by new-jurisdiction wv --from-probe notes/probe-all-20261031/wv/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
 wv:
   name: West Virginia
-  status: probing
+  status: scraping
   scraper_module: wv      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:wv/government"
   scrape:
@@ -2182,13 +2182,13 @@ wv:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wv-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
