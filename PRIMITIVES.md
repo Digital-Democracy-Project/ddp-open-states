@@ -885,7 +885,7 @@ step matters — a newer pip breaks one of the pinned deps' build.
   family) naming the ECS task-definition family a state's collection runs on, `family` or `family:revision`; ddp-sync reads it. `validate_jurisdictions.py` accepts
   null or `[A-Za-z0-9_-]{1,255}` with an optional `:<revision number>` and refuses any value containing `ddp-scrapers-db` (the database family, OPEN-639) under every
   spelling (name, `name:rev`, an ARN, any case); it is not checked against any state, and nothing checks that the named family is registered: the release registers
-  `ddp-scrapers-ca` (OPEN-1131). No state's entry names one yet (California's is a later step); `new-jurisdiction` writes none. Release order (Votebot Upgrades):
+  `ddp-scrapers-ca` (OPEN-1131). Only California's entry names one (`ddp-scrapers-ca`, OPEN-1192, status probing, held until ddp-sync with SYNC-217 is live); `new-jurisdiction` writes none, so add it Release order (Votebot Upgrades):
   ddp-sync deployed, then this validator and the image build with the California family registered, then California's entry names `ddp-scrapers-ca`.
   The shared image check also stops when `check-california-in-container.sh` is missing, unreadable or blank (an empty `bash -c ""` succeeds, so the database check would
   pass without running), and a test fails if `set -e` is removed from it.

@@ -2683,3 +2683,62 @@ tx:
   onboarding:
     epic: null
     evidence: notes/probe-tx-20261130-v107-ftp   # prod read 0a58f96 - gates A, B, D, I pass; C fails on application/pdf (OPEN-1128); 0 vote events because the probe runs only the bills scraper (OPEN-1129)
+
+# written by new-jurisdiction from /private/tmp/claude-502/-Users-agentsmith-Developer-repos-ddp-open-states/0eba40dc-d59f-431b-8712-c7104d68b45b/scratchpad/ca/probe/result.json on 2026-12-02 (OPEN-461)
+ca:
+  name: California
+  status: probing
+  scraper_module: ca      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:ca/government"
+  scrape:
+    allow_duplicates: false
+    task_family: ddp-scrapers-ca   # OPEN-1136/OPEN-1131: own task family (MariaDB inside the task). HOLD: ddp-sync with SYNC-217 (ac90bcf) must be live first
+    probe_urls: [https://downloads.leginfo.legislature.ca.gov]   # OPEN-887: the host the scraper reads (scrapers/ca/download.py BASE_URL: the PUBINFO dump); leginfo.legislature.ca.gov is only linked, never fetched
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ca-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start="
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ca-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:  # OPEN-556: Senate / Assembly. NOT read from the legislature's site (no live reads from the Mac, 2026-12-02): rests on the scraper's own chamber wording ("Assembly" in the California legislative database / scrapers/ca). Recheck against leginfo.legislature.ca.gov on Fargate or via the prod agent.
+    unicameral: false
+    upper: Senate
+    lower: Assembly
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []   # the probe listed MYSQL_*: docker-entrypoint-california.sh sets them for the in-task database, so none is a platform secret
+  onboarding:
+    epic: OPEN-1066
+    evidence: notes/probe-samples-20261201/ca-trial-2/report.md   # on notes/ops-handoff
