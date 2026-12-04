@@ -654,8 +654,9 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
     assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
+    assert names["nj"] == ("Senate", "Assembly")  # OPEN-1295: the legislature's site navigation; "General Assembly" is the formal name only
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
@@ -922,3 +923,28 @@ def test_the_database_family_is_refused_under_every_spelling(spelling):
 def test_other_families_that_merely_look_similar_are_not_the_database_family(fine):
     # only a name that CONTAINS the database family's whole name is refused; these do not ("ddp-scrapers-database-x" contains "ddp-scrapers-d" only)
     assert _with_family(fine) == []
+
+
+# SYNC-228: scrape.load_timeout_s is optional: absent/null = ddp-sync's shared load limit; else a positive whole number of seconds
+def _with_load_limit(value):
+    entry = _valid_entry()
+    entry["scrape"]["load_timeout_s"] = value
+    return validate({"xx": entry})
+
+
+@pytest.mark.parametrize("ok", [None, 1, 7200, 28800, 604800])
+def test_load_timeout_s_accepts_null_and_a_positive_whole_number(ok):
+    assert _with_load_limit(ok) == []
+
+
+def test_load_timeout_s_may_be_left_out_and_only_minnesota_in_the_real_manifest_sets_it():
+    assert validate({"xx": _valid_entry()}) == []
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert [c for c, e in data.items() if "load_timeout_s" in e["scrape"]] == ["mn"]  # Ramon 12-03: no practical limit for the first load
+    assert data["mn"]["scrape"]["load_timeout_s"] == 7 * 24 * 3600
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800], 604801, 10**30])
+def test_load_timeout_s_rejects_what_is_not_a_positive_whole_number(bad):
+    assert any("xx.scrape.load_timeout_s" in e for e in _with_load_limit(bad))

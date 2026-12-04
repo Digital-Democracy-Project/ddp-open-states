@@ -3163,11 +3163,11 @@ def test_gate_d_records_the_dry_scrapes_own_requests_and_not_later_ones(tmp_path
     summ = {}
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=3, response_summary=summ)
     folder = tmp_path / "data" / "_probe" / "ri" / "responses"
-    assert sorted(os.listdir(folder)) == ["response_001_GET_index.body", "response_002_POST_search.body", "response_003_POST_search.body"]
+    assert sorted(os.listdir(folder)) == ["request-log.jsonl", "response_001_GET_index.body", "response_002_POST_search.body", "response_003_POST_search.body"]
     assert result.status == "pass" and len(summ["saved"]) == 3 and summ["seen"] == 4
     assert any(d.startswith("responses: 3 of up to 3 saved from 4 request(s)") for d in result.details)
     assert any(d.startswith("responses: POST status.rilegislature.gov/search: status 200") for d in result.details)
-    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "ri", "bill_1.json")]  # responses are not sample files
+    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "ri", "bill_1.json"), os.path.join("_probe", "ri", "responses", "request-log.jsonl")]  # saved bodies are not sample files; the request log is (OPEN-1287)
 
 
 def test_gate_d_default_records_nothing_and_changes_nothing(tmp_path, monkeypatch):
@@ -3215,7 +3215,7 @@ def test_gate_d_stops_recording_before_the_page_saver_runs(tmp_path, monkeypatch
     vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=5, response_summary=summ,
                   save_pages_urls=[f"{_RI}/page"], page_summary=pages)
     assert pages["gets"] == 1 and len(pages["saved"]) == 1  # the page saver did fetch
-    assert os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses") == ["response_001_POST_search.body"] and summ["seen"] == 1
+    assert sorted(os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses")) == ["request-log.jsonl", "response_001_POST_search.body"] and summ["seen"] == 1
 
 
 # ── OPEN-1127: a raised HTTPError (the refusal) is saved too, so Illinois' 403 can be read ──
@@ -3351,7 +3351,7 @@ def test_gate_d_a_refused_request_is_saved_reported_and_gate_a_style_error_text_
     summ = {}
     rec, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(tmp_path / "b"), record_responses=2, response_summary=summ)
     assert plain.status == rec.status == "fail" and plain.summary == rec.summary  # the error line is identical to today
-    assert os.listdir(tmp_path / "b" / "_probe" / "il" / "responses") == ["error_001_GET_GetGeneralAssemblies.http"]
+    assert sorted(os.listdir(tmp_path / "b" / "_probe" / "il" / "responses")) == ["error_001_GET_GetGeneralAssemblies.http", "request-log.jsonl"]
     assert any("refused, status 403" in d for d in rec.details) and len(summ["errors"]) == 1
     assert not (tmp_path / "a" / "_probe" / "il" / "responses").exists()
 
@@ -3467,7 +3467,7 @@ def test_gate_a_and_gate_d_share_the_cap_of_five_refusals(tmp_path, monkeypatch)
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(data), record_responses=2, response_summary=summary)
 
     assert len(summary["errors"]) == 5 and summary["errors_over_cap"] == 2
-    assert sorted(os.listdir(out)) == [f"error_{n:03d}_GET_{slug}.http" for n, slug in
+    assert sorted(f for f in os.listdir(out) if f != "request-log.jsonl") == [f"error_{n:03d}_GET_{slug}.http" for n, slug in
                                        enumerate(["API-Legislation-GetGeneralAssemblies"] * 3 + ["e0", "e1"], start=1)]
     assert any("2 more not saved (cap reached)" in d for d in result.details)
 
@@ -4116,3 +4116,139 @@ def test_main_gives_gate_d_max_page_mb_only_for_save_pages_and_only_when_asked(t
     assert seen["max_page_mb"] == 32
     run(["--save-pages", _CO_PAGES[0]])
     assert "max_page_mb" not in seen
+
+
+# ── OPEN-1287: --record-responses also writes request-log.jsonl (every request, in order) and gate D reads it ──
+
+_WI = "https://docs.legis.wisconsin.gov"
+
+
+class _Hop:
+    def __init__(self, url):
+        self.url = url
+
+
+class _LogResp(_Resp):
+    def __init__(self, body, status=200, history=0, url=None):
+        super().__init__(body, status)
+        self.history, self.url = [_Hop("x")] * history, url
+
+
+class _LogHTTPError(Exception):
+    def __init__(self, response):
+        super().__init__("refused")
+        self.response = response
+
+
+class _LogClock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+class _LogScraper(_RecScraper):
+    """A scraper whose answers are a script: url -> (status, hops, final url, raises). `clock` moves by `step` before each request."""
+
+    def __init__(self, script, clock, step=10):
+        super().__init__()
+        self.script, self.clock, self.step = script, clock, step
+
+    def request(self, method, url, **kw):
+        self.clock.now += self.step
+        status, hops, final, raises = self.script.get(url, (200, 0, None, False))
+        resp = _LogResp(b"<html>x</html>", status, hops, final or url)
+        if raises:
+            raise _LogHTTPError(resp)
+        return resp
+
+
+def _logged(tmp_path, script, urls, step=10, **kw):
+    clock = _LogClock()
+    log = vj.RequestLog(clock=clock, **kw)
+    sc = _LogScraper(script, clock, step)
+    summary = vj.record_scraper_responses(sc, 5, str(tmp_path / "responses"), request_log=log)
+    for u in urls:
+        try:
+            sc.get(u)
+        except _LogHTTPError:
+            pass
+    stats = log.write(str(tmp_path / "responses"))
+    lines = [json.loads(x) for x in (tmp_path / "responses" / "request-log.jsonl").read_text().splitlines()]
+    return summary, stats, lines
+
+
+def test_request_log_has_a_line_per_request_in_order_for_200_302_then_200_and_429(tmp_path):
+    bill = f"{_WI}/2025/related/bills/assembly/ab1?key=SECRET&q=1"
+    vote1, vote2 = f"{_WI}/document/votes/2025/av0300", f"{_WI}/document/votes/2025/av0301"
+    script = {
+        bill: (200, 0, None, False),
+        vote1: (200, 1, f"{_WI}/2025/related/votes/assembly/av0300", False),   # 302 then 200
+        vote2: (429, 1, f"{_WI}/2025/related/votes/assembly/av0301?token=SECRET2", True),    # refused on the redirect target
+    }
+    _, stats, lines = _logged(tmp_path, script, [bill, vote1, vote2])
+    body, end = lines[:-1], lines[-1]
+    assert [(e["n"], e["t"], e["method"], e["status"], e["hops"], e["saved"]) for e in body] == [
+        (1, 0.0, "GET", 200, 0, True), (2, 10.0, "GET", 200, 1, True), (3, 20.0, "GET", 429, 1, True)]
+    assert body[0]["url"] == f"{_WI}/2025/related/bills/assembly/ab1" and "SECRET" not in json.dumps(lines)  # the query is dropped, also from the redirect target
+    assert body[1]["kind"] == body[2]["kind"] == "docs.legis.wisconsin.gov/document/votes/N/avN"
+    assert body[1]["since_same_kind"] is None and body[2]["since_same_kind"] == 10.0  # the first of its kind says so
+    assert body[2]["final_url"] == f"{_WI}/2025/related/votes/assembly/av0301" and "final_url" not in body[0]
+    assert end["end"] and end["requests"] == 3 and end["lines_written"] == 3 and end["cut"] is False
+    assert stats["refusals"] == [{"n": 3, "t": 20.0, "status": 429, "kind": body[2]["kind"], "hops": 1, "since_same_kind": 10.0,
+                                  "final_url": body[2]["final_url"]}]
+
+
+def test_request_log_notes_a_request_that_failed_without_an_answer(tmp_path):
+    class Boom(_RecScraper):
+        def request(self, *a, **kw):
+            raise TimeoutError("read timed out")
+
+    log = vj.RequestLog(clock=_LogClock())
+    sc = Boom()
+    vj.record_scraper_responses(sc, 5, str(tmp_path / "r"), request_log=log)
+    with pytest.raises(TimeoutError):
+        sc.get(f"{_WI}/x")
+    assert [(e["status"], e["hops"], e["error"]) for e in log.lines] == [(None, 0, "TimeoutError")]
+
+
+def test_request_log_is_cut_at_the_cap_says_so_and_still_counts_refusals(tmp_path):
+    urls = [f"{_WI}/p/{i}" for i in range(6)]
+    script = {urls[5]: (429, 0, None, True)}
+    _, stats, lines = _logged(tmp_path, script, urls, max_lines=3)
+    assert len(lines) == 4 and lines[-1] == {**lines[-1], "end": True, "requests": 6, "lines_written": 3, "cut": True, "line_cap": 3}
+    assert stats["cut"] and stats["requests"] == 6 and [r["n"] for r in stats["refusals"]] == [6]  # the refusal is past the cap, still listed
+    assert vj.MAX_REQUEST_LOG_LINES == 2000
+
+
+def test_gate_d_prints_the_request_count_refusals_and_gap_and_keeps_the_log_in_the_manifest(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("GET", "/"), ("GET", "/votes/1"), ("GET", "/votes/2")])
+    real = cls.request
+
+    def request(self, method, url, **kw):
+        if url.endswith("/votes/2"):
+            raise _LogHTTPError(_LogResp(b"slow down", 429, 1, url + "/final"))
+        return real(self, method, url, **kw)
+
+    cls.request = request
+    summ = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=3, response_summary=summ)
+    d = result.details
+    assert any(x.startswith("request log: 3 request(s) made by the scraper, 3 line(s) in request-log.jsonl (not cut)") for x in d)
+    assert any(x.startswith("request log: 1 refusal(s) (403/429) at request number(s) 3") for x in d)
+    assert any("request 3: status 429" in x and "1 redirect hop(s)" in x and "s after the previous request of its kind" in x
+               and "/votes/N" in x for x in d)
+    assert summ["request_log"]["refusals"][0]["n"] == 3
+    folder = tmp_path / "data" / "_probe" / "ri" / "responses"
+    assert (folder / "request-log.jsonl").exists()
+    assert os.path.join("_probe", "ri", "responses", "request-log.jsonl") in vj.sample_manifest(str(tmp_path / "data"))
+
+
+def test_a_probe_without_record_responses_writes_no_request_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("GET", "/")])
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"))
+    assert not (tmp_path / "data" / "_probe" / "ri" / "responses").exists()
+    assert not any(x.startswith("request log:") for x in result.details)

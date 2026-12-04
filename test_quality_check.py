@@ -1203,14 +1203,18 @@ def test_govbot_bill_end_to_end_through_compare_bills(tmp_path):
 # a fake cursor with real, recognizable note strings instead of a monkeypatched return value.
 
 class _FakeVersionCursor:
+    """Rows are (note, not_a_version): `notes` items are a note, or a (note, True) pair for a paper
+    whose document is flagged not-a-version. The SQL itself (the flag join) is measured against the
+    replica, not here; `sql` is kept so a test can assert the query reads the flag."""
     def __init__(self, notes):
         self._notes = notes
+        self.sql = None
 
     def execute(self, sql, params):
-        pass
+        self.sql = sql
 
     def fetchall(self):
-        return [(note,) for note in self._notes]
+        return [n if isinstance(n, tuple) else (n, False) for n in self._notes]
 
 
 class _FakeVersionConn:
@@ -1313,6 +1317,43 @@ def test_version_stage_coverage_gate_passes_below_ceiling():
     report = Report()
     run_version_stage_coverage_gate(report, conn, "xx")
     assert [s for s, _, _ in report.checks] == [PASS]
+
+
+def test_version_stage_coverage_gate_excludes_flagged_not_a_version_papers():
+    # OPEN-1293: 4 flagged no-stage papers must not count; 1 real version with a stage remains.
+    conn = _FakeVersionConn([("133B", True), ("218A", True), ("HCR6011A", True),
+                             ("Unrecognized", True), "Ratified"])
+    report = Report()
+    result = run_version_stage_coverage_gate(report, conn, "sd")
+    symbol, _, detail = report.checks[0]
+    assert (symbol, result) == (PASS, {"total": 1, "no_stage": 0})
+    assert "4 flagged not-a-version excluded" in detail
+
+
+def test_version_stage_coverage_gate_still_counts_unflagged_no_stage_version():
+    conn = _FakeVersionConn([("Unrecognized A", True), "Unrecognized B", "Unrecognized C", "Ratified"])
+    report = Report()
+    result = run_version_stage_coverage_gate(report, conn, "sd")
+    assert report.checks[0][0] == FAIL
+    assert result == {"total": 3, "no_stage": 2}
+
+
+def test_version_stage_coverage_gate_all_flagged_is_not_applicable():
+    conn = _FakeVersionConn([("133B", True), ("218A", True)])
+    report = Report()
+    run_version_stage_coverage_gate(report, conn, "sd")
+    symbol, _, detail = report.checks[0]
+    assert symbol == SKIP and "2 flagged not-a-version excluded" in detail
+
+
+def test_version_stage_coverage_gate_query_keeps_versions_without_a_document_row():
+    # A version with no document row, or a null flag, must still be counted: the query may only
+    # drop a version that HAS a document with is_bill_version false.
+    conn = _FakeVersionConn(["Ratified"])
+    run_version_stage_coverage_gate(Report(), conn, "sd")
+    sql = " ".join(conn._cursor.sql.split())
+    assert "d.is_bill_version IS FALSE" in sql and "EXISTS" in sql
+    assert "JOIN ddp_bill_version_document" not in sql  # no inner join that drops rows
 
 
 # ── Gate 1: attribution resolution ──────────────────────────────────────────────
@@ -1449,6 +1490,9 @@ from quality_check import _govbot_session_group, run_govbot_coverage_check, PASS
 def test_govbot_session_group_maps_govbot_folder_to_our_sessions():
     assert _govbot_session_group("me", "132") == ("132", ["132R1", "132S1", "132R2"])
     assert _govbot_session_group("md", "2026") == ("2026", ["2026", "2026s1"])
+    # OPEN-1227: govbot's one 2025-2026 folder is our 2025 (filed 2025) + 2026
+    assert _govbot_session_group("ok", "2026") == ("2026", ["2025", "2026"])
+    assert _govbot_session_group("ok", "2025") == ("2026", ["2025", "2026"])
 
 
 def test_govbot_session_group_accepts_one_of_our_sessions():
