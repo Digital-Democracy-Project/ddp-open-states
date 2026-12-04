@@ -27,6 +27,19 @@ Cases (OPEN-611, read on the production replica 2026-11-17):
                                   2025's stored end date (2026-07-01) is before his start; the source fix is that
                                   date (OPEN-765). Commit only after OPEN-765 is live: a re-import under the old date
                                   blanks them again. Added 2026-11-22 (Ramon: "Yes, build it", "Yes, fix the end date")
+  sd upper "Nelson (Lauren)" 356  Lauren Nelson (Senate district 18, since 2025-01-14); needs people #74 (OPEN-1259,
+                                  the "Nelson (Lauren)" other name) loaded first, else 0 fill. SD's first scrape stored
+                                  the 356 rows blank because her file lacked that form (the legislature prints
+                                  "Surname (First)" where a surname is shared; four Nelsons). Added 2026-12-03
+Journal events (OPEN-1183, `--state ma --events FILE`): the 8 Massachusetts House journal vote events written on 2026-08-23
+by the journal scraper hold 34 blank rows whose names are spelled as the House roll sheet prints them ("Finn *",
+"Moran M.", "Mr. Speaker"). The scraper now spells them as the people data does (scrapers/ma/voter_names.py,
+OPEN-474), but only the journal scraper writes these events and the manifest keeps it off, so nothing re-imports them. The
+FILE lists the vote-event ids (one per line, `#` comments allowed; the ids come from a read-only SELECT, never from code),
+each must be a House vote event of that state. For each blank row the stored name is respelled by the same three rules
+(drop a trailing " *" and "--" marks; "Surname I." -> "Surname, I."; "Mr. Speaker" -> the manifest's
+votes.house_speaker_by_session for the event's session), then the normal rule above applies: exactly one person who held a
+seat that day, never twice on one roll call. Nothing outside the listed events is read or written.
 US Congress votes are not here: they carry the member's id, and backfill-vote-person-resolution.py fills them.
 
 Scorecards: a filled row starts counting on that legislator's scorecard. Each state's commit needs the scorecard gate
@@ -34,13 +47,14 @@ Scorecards: a filled row starts counting on that legislator's scorecard. Each st
 reconcile_scorecards before and after, a sample checked against the legislature's journal, and Ramon's go.
 
 Usage:
-    python3 relink-blank-voters.py [--state wa] [--list FILE] [--commit]
+    python3 relink-blank-voters.py [--state wa] [--events FILE] [--list FILE] [--commit]
 Without --commit it is a dry run and writes nothing. Connects via DATABASE_URL if set, otherwise the OPENSTATES_DB_*
 variables (defaults: the Mac's local Postgres on :5433).
 """
 import argparse
 import csv
 import os
+import re
 import sys
 
 import psycopg2
@@ -62,6 +76,7 @@ CASES = [
     ("fl", "lower", "Garcia"),
     ("nc", "lower", "Helfrich"),
     ("nc", "upper", "Tillett"),
+    ("sd", "upper", "Nelson (Lauren)"),
 ]
 
 
@@ -125,48 +140,131 @@ LIST_COLUMNS = [
 ]
 
 
+FETCH_EVENT_BLANK_ROWS_SQL = """
+    SELECT pv.id, ve.id, ve.start_date::date, left(ve.motion_text, 120), coalesce(b.identifier, ''),
+           ls.identifier, pv.option, pv.voter_name
+    FROM opencivicdata_personvote pv
+    JOIN opencivicdata_voteevent ve ON ve.id = pv.vote_event_id
+    JOIN opencivicdata_legislativesession ls ON ls.id = ve.legislative_session_id
+    LEFT JOIN opencivicdata_bill b ON b.id = ve.bill_id
+    WHERE ve.id = ANY(%(events)s) AND pv.voter_id IS NULL
+    ORDER BY ve.start_date, ve.id, pv.id
+"""
+
+CHECK_EVENTS_SQL = """
+    SELECT ve.id FROM opencivicdata_voteevent ve
+    JOIN opencivicdata_organization o ON o.id = ve.organization_id
+    JOIN opencivicdata_legislativesession ls ON ls.id = ve.legislative_session_id
+    WHERE ve.id = ANY(%(events)s) AND ls.jurisdiction_id = %(jid)s AND o.classification = 'lower'
+"""
+
+_SURNAME_INITIAL_RE = re.compile(r"^(?P<surname>[^,]+?) (?P<initial>[A-Z]\.)$")
+
+
+def journal_house_name(raw, speaker):
+    """The Massachusetts House roll sheet's spelling of a voter, as the people data spells it. The same three rules as
+    openstates-scrapers scrapers/ma/voter_names.py house_voter_name() (OPEN-474); `speaker` is what "Mr. Speaker"
+    stands for in the vote's session (None: left as printed, so it stays blank)."""
+    name = raw.rstrip(" *").replace("--", "").strip()
+    if name == "Mr. Speaker":
+        return speaker or name
+    match = _SURNAME_INITIAL_RE.match(name)
+    if match:
+        return "{}, {}".format(match.group("surname"), match.group("initial"))
+    return name
+
+
+def _plan_row(cur, state, chamber, lookup_name, stored_name, row):
+    """One blank row: (list-file dict, None) when exactly one person can be filled in, else (None, reason)."""
+    pv_id, ve_id, day, motion, bill, session, option = row
+    cur.execute(CANDIDATES_ON_DATE_SQL, dict(name=lookup_name, chamber=chamber, jid=jurisdiction_id(state), day=str(day)))
+    candidates = cur.fetchall()
+    if len(candidates) != 1:
+        return None, f"{len(candidates)} people of that name held a seat on {day}"
+    person_id, person_name = candidates[0]
+    cur.execute(DUPLICATE_CHECK_SQL, (ve_id, person_id))
+    if cur.fetchone():
+        return None, f"{person_name} is already a voter on that roll call"
+    return (
+        dict(
+            pv_id=pv_id,
+            state=state,
+            session=session,
+            vote_event=ve_id,
+            motion=motion,
+            bill=bill,
+            date=str(day),
+            option=option,
+            voter_name=stored_name,
+            person_id=person_id,
+            person_name=person_name,
+        ),
+        None,
+    )
+
+
 def plan_case(cur, state, chamber, name):
     """(fillable rows as list-file dicts with the personvote id, rows left blank with the reason)."""
-    jid = jurisdiction_id(state)
-    cur.execute(FETCH_BLANK_ROWS_SQL, (jid, chamber, name))
+    cur.execute(FETCH_BLANK_ROWS_SQL, (jurisdiction_id(state), chamber, name))
     fill, left = [], []
-    for pv_id, ve_id, day, motion, bill, session, option in cur.fetchall():
-        cur.execute(CANDIDATES_ON_DATE_SQL, dict(name=name, chamber=chamber, jid=jid, day=str(day)))
-        candidates = cur.fetchall()
-        if len(candidates) != 1:
-            left.append((pv_id, f"{len(candidates)} people of that name held a seat on {day}"))
-            continue
-        person_id, person_name = candidates[0]
-        cur.execute(DUPLICATE_CHECK_SQL, (ve_id, person_id))
-        if cur.fetchone():
-            left.append((pv_id, f"{person_name} is already a voter on that roll call"))
-            continue
-        fill.append(
-            dict(
-                pv_id=pv_id,
-                state=state,
-                session=session,
-                vote_event=ve_id,
-                motion=motion,
-                bill=bill,
-                date=str(day),
-                option=option,
-                voter_name=name,
-                person_id=person_id,
-                person_name=person_name,
-            )
-        )
+    for row in cur.fetchall():
+        planned, why = _plan_row(cur, state, chamber, name, name, row)
+        if planned:
+            fill.append(planned)
+        else:
+            left.append((row[0], why))
+    return fill, left
+
+
+def read_event_ids(path):
+    with open(path) as f:
+        ids = sorted({line.split("#")[0].strip() for line in f if line.split("#")[0].strip()})
+    if not ids:
+        sys.exit(f"{path} lists no vote-event ids")
+    return ids
+
+
+def speakers_by_session(state):
+    """The manifest's votes.house_speaker_by_session for the state (jurisdictions.yaml next to this script)."""
+    import yaml
+
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "jurisdictions.yaml")) as f:
+        return ((yaml.safe_load(f).get(state) or {}).get("votes") or {}).get("house_speaker_by_session") or {}
+
+
+def plan_events(cur, state, event_ids):
+    """Like plan_case, for the blank rows of exactly these House vote events, each name respelled first."""
+    cur.execute(CHECK_EVENTS_SQL, dict(events=event_ids, jid=jurisdiction_id(state)))
+    found = {r[0] for r in cur.fetchall()}
+    if found != set(event_ids):
+        sys.exit(f"not {state} House vote events (or not found): {sorted(set(event_ids) - found)}; nothing planned")
+    speakers = speakers_by_session(state)
+    cur.execute(FETCH_EVENT_BLANK_ROWS_SQL, dict(events=event_ids))
+    fill, left = [], []
+    for *row, stored in cur.fetchall():
+        lookup = journal_house_name(stored, speakers.get(row[5]))
+        planned, why = _plan_row(cur, state, "lower", lookup, stored, tuple(row))
+        if planned:
+            fill.append(planned)
+        else:
+            left.append((row[0], why))
     return fill, left
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--state", help="only this state's case (wa, ma, mi, fl, nc)")
+    parser.add_argument("--events", help="FILE of House vote-event ids whose blank rows carry the roll sheet's spelling "
+                        "(needs --state ma; the CASES are not run)")
     parser.add_argument("--list", dest="list_path", help="write one CSV row per vote that is (or would be) filled")
     parser.add_argument("--commit", action="store_true", help="write; without it this is a dry run")
     args = parser.parse_args(argv)
 
     cases = [c for c in CASES if not args.state or c[0] == args.state.lower()]
+    if args.events:
+        if (args.state or "").lower() != "ma":
+            parser.error("--events needs --state ma (the respelling rules are Massachusetts's)")
+        cases = [("ma", "lower", None)]
     if not cases:
         parser.error(f"no case for state {args.state!r}")
     if args.commit and not args.list_path:
@@ -181,7 +279,11 @@ def main(argv=None):
     try:
         with conn.cursor() as cur:
             for state, chamber, name in cases:
-                fill, left = plan_case(cur, state, chamber, name)
+                if args.events:
+                    fill, left = plan_events(cur, state, read_event_ids(args.events))
+                    name = "journal events"
+                else:
+                    fill, left = plan_case(cur, state, chamber, name)
                 all_fill.extend(fill)
                 print(f"{state} {chamber} {name!r}: [{mode}] fill={len(fill)} left_blank={len(left)}")
                 reasons = {}

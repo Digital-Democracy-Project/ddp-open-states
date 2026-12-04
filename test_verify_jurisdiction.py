@@ -3163,11 +3163,11 @@ def test_gate_d_records_the_dry_scrapes_own_requests_and_not_later_ones(tmp_path
     summ = {}
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=3, response_summary=summ)
     folder = tmp_path / "data" / "_probe" / "ri" / "responses"
-    assert sorted(os.listdir(folder)) == ["response_001_GET_index.body", "response_002_POST_search.body", "response_003_POST_search.body"]
+    assert sorted(os.listdir(folder)) == ["request-log.jsonl", "response_001_GET_index.body", "response_002_POST_search.body", "response_003_POST_search.body"]
     assert result.status == "pass" and len(summ["saved"]) == 3 and summ["seen"] == 4
     assert any(d.startswith("responses: 3 of up to 3 saved from 4 request(s)") for d in result.details)
     assert any(d.startswith("responses: POST status.rilegislature.gov/search: status 200") for d in result.details)
-    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "ri", "bill_1.json")]  # responses are not sample files
+    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "ri", "bill_1.json"), os.path.join("_probe", "ri", "responses", "request-log.jsonl")]  # saved bodies are not sample files; the request log is (OPEN-1287)
 
 
 def test_gate_d_default_records_nothing_and_changes_nothing(tmp_path, monkeypatch):
@@ -3215,7 +3215,7 @@ def test_gate_d_stops_recording_before_the_page_saver_runs(tmp_path, monkeypatch
     vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=5, response_summary=summ,
                   save_pages_urls=[f"{_RI}/page"], page_summary=pages)
     assert pages["gets"] == 1 and len(pages["saved"]) == 1  # the page saver did fetch
-    assert os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses") == ["response_001_POST_search.body"] and summ["seen"] == 1
+    assert sorted(os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses")) == ["request-log.jsonl", "response_001_POST_search.body"] and summ["seen"] == 1
 
 
 # ── OPEN-1127: a raised HTTPError (the refusal) is saved too, so Illinois' 403 can be read ──
@@ -3351,7 +3351,7 @@ def test_gate_d_a_refused_request_is_saved_reported_and_gate_a_style_error_text_
     summ = {}
     rec, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(tmp_path / "b"), record_responses=2, response_summary=summ)
     assert plain.status == rec.status == "fail" and plain.summary == rec.summary  # the error line is identical to today
-    assert os.listdir(tmp_path / "b" / "_probe" / "il" / "responses") == ["error_001_GET_GetGeneralAssemblies.http"]
+    assert sorted(os.listdir(tmp_path / "b" / "_probe" / "il" / "responses")) == ["error_001_GET_GetGeneralAssemblies.http", "request-log.jsonl"]
     assert any("refused, status 403" in d for d in rec.details) and len(summ["errors"]) == 1
     assert not (tmp_path / "a" / "_probe" / "il" / "responses").exists()
 
@@ -3467,7 +3467,7 @@ def test_gate_a_and_gate_d_share_the_cap_of_five_refusals(tmp_path, monkeypatch)
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(data), record_responses=2, response_summary=summary)
 
     assert len(summary["errors"]) == 5 and summary["errors_over_cap"] == 2
-    assert sorted(os.listdir(out)) == [f"error_{n:03d}_GET_{slug}.http" for n, slug in
+    assert sorted(f for f in os.listdir(out) if f != "request-log.jsonl") == [f"error_{n:03d}_GET_{slug}.http" for n, slug in
                                        enumerate(["API-Legislation-GetGeneralAssemblies"] * 3 + ["e0", "e1"], start=1)]
     assert any("2 more not saved (cap reached)" in d for d in result.details)
 
@@ -3563,6 +3563,81 @@ def test_the_named_host_is_exact_not_a_suffix_and_the_look_alikes_stay_refused(t
 def test_also_host_is_not_added_for_a_state_with_no_declared_site(tmp_path, monkeypatch):
     summ, src = _gate_d_pages(tmp_path, monkeypatch, [_IL_REPO], None, also_host="ftp.ilga.gov")
     assert src.gets == [] and summ["allowed_hosts"] == {} and summ["also_host"]["refused"]
+
+
+# ── OPEN-1202: a host the MANIFEST lists for the state (scrape.probe_extra_hosts) may be named with --also-host although it is not the state's own site ──
+
+_MT_SITE = "http://leg.mt.gov/"  # Montana's declared site in the openstates metadata
+_MT_SHEET = "https://sosmt.gov/elections/veto-polling-results/"
+
+
+def test_an_approved_extra_host_is_admitted_when_named_and_the_report_says_so(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET], _MT_SITE, also_host="sosmt.gov", approved_hosts={"sosmt.gov"})
+    assert src.gets == [_MT_SHEET] and len(summ["saved"]) == 1
+    assert summ["allowed_hosts"] == {"leg.mt.gov": "declared site", "sosmt.gov": "also-host (approved extra source in the manifest)"}
+    assert summ["also_host"] == {"host": "sosmt.gov", "refused": None}
+
+
+def test_an_approved_host_is_not_asked_unless_it_is_named_with_also_host(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET], _MT_SITE, approved_hosts={"sosmt.gov"})
+    assert src.gets == [] and list(summ["allowed_hosts"]) == ["leg.mt.gov"]
+    assert summ["pages"][0]["outcome"].startswith("refused before any request")
+
+
+def test_a_host_the_manifest_does_not_list_is_refused_and_the_reason_says_so(tmp_path, monkeypatch):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET], _MT_SITE, also_host="sosmt.gov")  # no approved list for the state
+    assert src.gets == [] and "sosmt.gov" not in summ["allowed_hosts"]
+    assert "not an approved extra source in the manifest (none listed)" in summ["also_host"]["refused"]
+
+
+@pytest.mark.parametrize("host", ["sub.sosmt.gov", "sosmt.gov.evil.example", "notsosmt.gov", "evil.example", "10.0.0.1", "sosmt.gov:443", "https://sosmt.gov"])
+def test_the_approval_is_the_exact_host_only_no_subdomain_suffix_or_other_host(tmp_path, monkeypatch, host):
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, [_MT_SHEET, f"https://{host}/x"], _MT_SITE, also_host=host, approved_hosts={"sosmt.gov"})
+    assert src.gets == [] and summ["also_host"]["refused"] and host not in summ["allowed_hosts"]
+
+
+def test_the_urls_of_an_approved_host_still_need_https_and_the_exact_host(tmp_path, monkeypatch):
+    urls = ["http://x.sosmt.gov/x", "https://sosmt.gov.evil.example/x", "ftp://sosmt.gov/x", "https://evilsosmt.gov/x"]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _MT_SITE, also_host="sosmt.gov", approved_hosts={"sosmt.gov"})
+    assert src.gets == []
+
+
+def test_an_approved_host_does_not_loosen_the_stop_or_the_cap(tmp_path, monkeypatch):
+    urls = [f"https://sosmt.gov/p{i}" for i in range(10)]
+    summ, src = _gate_d_pages(tmp_path, monkeypatch, urls, _MT_SITE, also_host="sosmt.gov", approved_hosts={"sosmt.gov"})
+    assert len(src.gets) <= vj.MAX_SAVE_PAGES
+
+
+def test_approved_extra_hosts_reads_the_states_manifest_list_and_nothing_else():
+    manifest = {"mt": {"scrape": {"probe_extra_hosts": ["SosMT.gov"]}}, "co": {"scrape": {}}, "ak": {}}
+    assert vj.approved_extra_hosts(manifest, "mt") == {"sosmt.gov"}
+    assert vj.approved_extra_hosts(manifest, "co") == set() and vj.approved_extra_hosts(manifest, "ak") == set()
+    assert vj.approved_extra_hosts(manifest, "tx") == set() and vj.approved_extra_hosts(None, "mt") == set()
+
+
+def test_main_hands_gate_d_the_real_manifests_approved_hosts_for_that_state_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-probe-x")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    seen = {}
+
+    def fake_d(juris, st, session, sample, scraped_data_dir, datadir=None, max_objects=None, **kw):
+        seen.update(kw)
+        return _passing("D"), [], None
+
+    def run(st, host):
+        seen.clear()
+        with patch("openstates.cli.update.get_jurisdiction", return_value=(type("J", (), {"name": "X"})(), None)), \
+                patch.object(vj, "run_gate_a", return_value=vj.GateResult("A", True, "pass", "ok", details=["active: 2026A"])), \
+                patch.object(vj, "run_gate_b", return_value=_passing("B")), patch.object(vj, "run_gate_d", side_effect=fake_d), \
+                patch.object(vj, "run_gate_i", return_value=_passing("I")), patch.object(vj, "_s3_client", return_value=_FakeS3()):
+            assert vj.main([st, "--fargate", "--save-pages", _MT_SHEET, "--also-host", host]) == 0
+
+    run("mt", "sosmt.gov")  # jurisdictions.yaml in this checkout lists sosmt.gov for Montana (OPEN-1202)
+    assert seen["approved_hosts"] == {"sosmt.gov"} and seen["also_host"] == "sosmt.gov"
+    run("co", "sosmt.gov")
+    assert seen["approved_hosts"] == set()
 
 
 def test_also_host_does_not_loosen_the_stop_or_the_cap(tmp_path, monkeypatch):
@@ -3748,3 +3823,432 @@ def test_a_fargate_probe_records_the_ports_in_the_report_and_result_json_only_wh
 def test_the_wrapper_is_installed_only_under_fargate_in_the_source():
     code = "\n".join(l for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify-jurisdiction")).read().splitlines() if not l.lstrip().startswith("#"))
     assert "record_ftp_data_ports(ctx[\"ftp_ports\"]) if args.fargate else contextlib.nullcontext()" in code
+
+
+# ── OPEN-1190: gate D builds the scraper under the state package's own settings, as os-update does ───────────────────────────────
+
+class _PacedFakeScraper(_FakeBillScraper):
+    def __init__(self, juris, datadir, strict_validation=False):
+        from openstates import settings as core_settings
+
+        super().__init__(juris, datadir, strict_validation)
+        self.requests_per_minute = core_settings.SCRAPELIB_RPM  # what scrapelib's Scraper reads at construction
+
+
+def _gate_d_paced(tmp_path, juris):
+    _FakeBillScraper.output = []
+    return vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path), max_objects=10)
+
+
+def _paced_juris(module_name, settings_dict):
+    import sys
+    import types
+
+    mod = types.ModuleType(module_name)
+    if settings_dict is not None:
+        mod.settings = settings_dict
+    sys.modules[module_name] = mod
+    return type("J", (), {"scrapers": {"bills": _PacedFakeScraper}, "__module__": module_name})()
+
+
+def test_gate_d_builds_the_scraper_at_the_states_own_pace_and_says_so(tmp_path):
+    from openstates import settings as core_settings
+
+    juris = _paced_juris("zz_paced_state", {"SCRAPELIB_RPM": 30})
+    before = core_settings.SCRAPELIB_RPM
+    result, _files, _report = _gate_d_paced(tmp_path, juris)
+    assert any("paced at 30 requests a minute" in d for d in result.details)
+    assert core_settings.SCRAPELIB_RPM == before  # undone after the scraper is built
+
+
+def test_gate_d_keeps_the_platform_pace_for_a_state_without_settings(tmp_path):
+    from openstates import settings as core_settings
+
+    juris = _paced_juris("zz_unpaced_state", None)
+    result, _files, _report = _gate_d_paced(tmp_path, juris)
+    assert any(f"paced at {core_settings.SCRAPELIB_RPM} requests a minute" in d for d in result.details)
+
+
+# ── OPEN-1152: a separate "votes" scraper is probed under its own cap when the bills sample has no votes ──
+
+
+def _vote_obj(i, yes=3, no=1, named=None):
+    """A vote event the way a scraper yields one: the stated counts and the named voters."""
+    voters = [("yes", f"Y{i}-{n}") for n in range(yes)] + [("no", f"N{i}-{n}") for n in range(no)] if named is None else named
+    return type("V", (), {"_type": "vote_event", "bill": f"HB {i}", "motion": f"Passed {i}", "counts": [("yes", yes), ("no", no)], "voters": voters})()
+
+
+class _FakeVotesScraper:
+    """Stands in for a separate votes scraper: a long listing, one request noted per vote event pulled from it."""
+
+    pulled = 0
+    listing = 100
+    voters = None  # override the named voters (to make a count differ)
+    raises = None
+
+    def __init__(self, juris, datadir, strict_validation=False):
+        self.datadir = datadir
+
+    def scrape(self, session=None):
+        if _FakeVotesScraper.raises:
+            raise _FakeVotesScraper.raises
+        for i in range(_FakeVotesScraper.listing):
+            _FakeVotesScraper.pulled += 1
+            yield _vote_obj(i, named=_FakeVotesScraper.voters)
+
+    def do_scrape(self, **kwargs):
+        import json
+
+        count = 0
+        for i, obj in enumerate(self.scrape(**kwargs)):
+            count += 1
+            with open(os.path.join(self.datadir, f"vote_event_{i:03d}.json"), "w") as f:
+                json.dump({"bill_identifier": obj.bill, "motion_text": obj.motion,
+                           "counts": [{"option": o, "value": v} for o, v in obj.counts],
+                           "votes": [{"option": o, "voter_name": n} for o, n in obj.voters]}, f)
+        if not count:
+            raise RuntimeError("no objects returned")
+        return {}
+
+
+def _gate_d_with_votes(tmp_path, bills_output, **votes):
+    _FakeBillScraper.output = bills_output
+    _FakeVotesScraper.pulled, _FakeVotesScraper.listing = 0, 100
+    _FakeVotesScraper.voters, _FakeVotesScraper.raises = None, None
+    for k, v in votes.items():
+        setattr(_FakeVotesScraper, k, v)
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": _FakeVotesScraper}})()
+    return vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path))
+
+
+def test_votes_scraper_runs_when_the_bills_sample_has_no_votes_and_stops_at_its_cap(tmp_path):
+    result, _files, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"), (0, "HB2"))))
+    files = sorted(os.listdir(tmp_path / "_probe" / "zz"))
+    assert len([f for f in files if f.startswith("vote_event_")]) == vj.VOTES_SCRAPER_MAX_EVENTS == 20
+    assert _FakeVotesScraper.pulled == 20  # a listing of 100 rows: never asked for the 21st
+    text = "\n".join(result.details)
+    assert "votes scraper (separate, the bills sample had none): 20 vote event(s), stopped by: vote cap (cap 20 vote events)" in text
+    assert result.status == "pass"
+
+
+def test_votes_scraper_reports_three_tallies_stated_against_named(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))))
+    lines = [d for d in result.details if "stated" in d]
+    assert len(lines) == 3 and all(d.endswith("-> match") for d in lines)
+    assert "stated no 1 yes 3 / named no 1 yes 3" in lines[0]
+
+
+def test_votes_scraper_flags_a_count_that_differs_from_the_named_voters(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))), voters=[("yes", "A")])
+    assert any(d.endswith("-> DIFFER") for d in result.details)
+
+
+def test_votes_scraper_is_not_run_when_the_bills_sample_already_has_votes(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((2, "HB1"), (1, "HB2"))))
+    assert _FakeVotesScraper.pulled == 0
+    assert not any("votes scraper" in d for d in result.details)
+
+
+def test_votes_scraper_is_not_run_for_a_state_without_one(tmp_path):
+    result, _f, _ = _gate_d(tmp_path, list(_scrape_of((0, "HB1"))), 5, 1000)
+    assert not any("votes scraper" in d for d in result.details)
+
+
+def test_votes_scraper_error_makes_gate_d_a_warning_not_a_pass(tmp_path):
+    result, _f, _ = _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))), raises=ValueError("boom"))
+    assert result.status == "warn" and "votes scraper raised: ValueError: boom" in result.summary
+    assert any("votes scraper raised" in d for d in result.details)
+
+
+def test_the_votes_scrapers_files_land_where_gate_i_reads_them(tmp_path):
+    _gate_d_with_votes(tmp_path, list(_scrape_of((0, "HB1"))), listing=4)
+    assert len([f for f in os.listdir(tmp_path / "_probe" / "zz") if f.startswith("vote_event_")]) == 4
+
+
+def test_the_real_kansas_votes_scraper_on_a_mocked_listing_reports_events_with_named_voters(tmp_path, monkeypatch):
+    """The acceptance case: Kansas' own KSVoteScraper (needs the scrapers fork on the path; skipped without it), its listing and vote
+    pages mocked in the markup it reads, 100 listing rows over 5 pages, no network."""
+    ks = pytest.importorskip("scrapers.ks.votes")
+    rows = "".join(f'<tr data-href="/b2025_26/votes/{n}/"><td data-label="Measure"><a>HB {2000 + n}</a></td></tr>' for n in range(20))
+    vote_page = ('<span class="list-kicker">House</span><span class="vote-hero-shorttitle">Final Action on HB</span>'
+                 '<span class="vote-hero-meta-item">event April 10, 2026</span>'
+                 + "".join(f'<div class="vote-tally-num"><span class="vote-tally-num-label">{lab}</span><span class="vote-tally-num-value">{n}</span></div>'
+                           for lab, n in (("Yea", 2), ("Nay", 1), ("Other", 0)))
+                 + '<ul><li class="vote-member" data-status="yea"><span class="vote-member-name"><a>Rep. A</a></span></li>'
+                   '<li class="vote-member" data-status="yea"><span class="vote-member-name"><a>Rep. B</a></span></li>'
+                   '<li class="vote-member" data-status="nay"><span class="vote-member-name"><a>Rep. C</a></span></li></ul>')
+    gets = []
+
+    def fake_get(self, url, **kw):
+        gets.append(url)
+        return type("R", (), {"text": f"<table>{rows}</table>" if "fragment" in url else vote_page})()
+
+    monkeypatch.setattr(ks.KSVoteScraper, "get", fake_get)
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": ks.KSVoteScraper},
+                           "legislative_sessions": [{"identifier": "2025-2026"}]})()
+    _FakeBillScraper.output = list(_scrape_of((0, "HB1")))
+    result, _f, _ = vj.run_gate_d(juris, "ks", "2025-2026", 5, str(tmp_path))
+    text = "\n".join(result.details)
+    assert "20 vote event(s), stopped by: vote cap" in text
+    assert "stated absent 0 no 1 yes 2 / named absent 0 no 1 yes 2 -> match" in text
+    assert sum("fragment" in u for u in gets) == 1 and len(gets) == 21  # one listing page and the 20 vote pages, nothing more
+
+
+def test_the_votes_scraper_is_also_capped_in_requests_when_its_vote_pages_are_skipped(tmp_path, monkeypatch):
+    """Skipped vote pages yield no events, so the event cap alone would let a long listing be walked to its end (OPEN-1152: never more
+    requests than the cap). Kansas' own scraper, every vote page "not found"; Kansas retries inside `except Exception`, so the cap must
+    not be an ordinary exception. The listing links to a next page on every page (scrapers main stops without that link)."""
+    ks = pytest.importorskip("scrapers.ks.votes")
+    rows = "".join(f'<tr data-href="/b2025_26/votes/{n}/"><td data-label="Measure"><a>HB {n}</a></td></tr>' for n in range(20))
+    gets = []
+
+    def fake_get(self, url, **kw):
+        gets.append(url)
+        # the current scraper stops at a listing page with no link to the next one, so every page links on: the listing never ends
+        page = int(url.split("page=")[1].split("&")[0]) if "fragment" in url else 0
+        nxt = f'<a hx-get="/b2025_26/votes/fragment/?page={page + 1}&per_page=20">next</a>'
+        return type("R", (), {"text": f"<table>{rows}</table>{nxt}" if "fragment" in url else "Page Not Found"})()
+
+    monkeypatch.setattr(ks.KSVoteScraper, "get", fake_get)
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": ks.KSVoteScraper},
+                           "legislative_sessions": [{"identifier": "2025-2026"}]})()
+    _FakeBillScraper.output = list(_scrape_of((0, "HB1")))
+    result, _f, _ = vj.run_gate_d(juris, "ks", "2025-2026", 5, str(tmp_path))
+    assert len(gets) == vj.VOTES_SCRAPER_MAX_GETS == 30
+    assert "0 vote event(s), stopped by: request cap (30 GETs)" in "\n".join(result.details)
+
+
+def test_a_votes_scraper_that_cannot_even_be_built_is_a_warning_not_an_abort(tmp_path):
+    class Broken:
+        def __init__(self, *a, **kw):
+            raise RuntimeError("no such setting")
+
+    juris = type("J", (), {"scrapers": {"bills": _FakeBillScraper, "votes": Broken}})()
+    _FakeBillScraper.output = list(_scrape_of((0, "HB1")))
+    result, _f, _ = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path))
+    assert result.status == "warn" and "votes scraper raised: RuntimeError: no such setting" in result.summary
+
+
+# ── OPEN-1201: --max-page-mb raises the size limit of --save-pages only (5 MB stays the default and the other options' limit) ──
+
+_MB = 1024 * 1024
+
+
+def _big_page_source(mb):
+    return _PageSource({_CO_PAGES[0]: (b"x" * (mb * _MB), 200)})
+
+
+def _gate_d_big_page(tmp_path, monkeypatch, mb, **kw):
+    """Gate D's --save-pages path with one `mb` MB page on the sampled host; returns the page summary and the files saved."""
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    monkeypatch.setattr(vj, "save_pages", (lambda real: lambda *a, **k: real(*a, **{**k, "sleep": lambda s: None}))(vj.save_pages))
+    src = _big_page_source(mb)
+    src.need = None
+    cls = _scraper_with_module_headers(src, tmp_path, _SCRAPER_HEADERS)
+    summ = {}
+    vj.run_gate_d(_DeclaredSiteJuris(cls, None), "st", None, 5, str(tmp_path / "data"), save_pages_urls=[_CO_PAGES[0]], page_summary=summ, **kw)
+    return summ
+
+
+def test_a_page_between_five_mb_and_max_page_mb_is_saved_with_the_option_and_skipped_without(tmp_path, monkeypatch):
+    without = _gate_d_big_page(tmp_path / "a", monkeypatch, 6)
+    assert without["skipped_oversize"] == 1 and without["saved"] == [] and "over 5 MB" in vj.page_report_lines(without, None)[0]
+    with_opt = _gate_d_big_page(tmp_path / "b", monkeypatch, 6, max_page_mb=30)
+    assert with_opt["skipped_oversize"] == 0 and len(with_opt["saved"]) == 1 and with_opt["pages"][0]["bytes"] == 6 * _MB
+    assert "over 30 MB" in vj.page_report_lines(with_opt, None)[0]
+
+
+def test_a_page_over_max_page_mb_is_still_skipped(tmp_path, monkeypatch):
+    summ = _gate_d_big_page(tmp_path, monkeypatch, 31, max_page_mb=30)
+    assert summ["skipped_oversize"] == 1 and summ["saved"] == [] and summ["pages"][0]["outcome"] == "skipped: over 30 MB"
+
+
+def test_max_page_mb_does_not_raise_the_limit_of_the_bill_pages_documents_or_recorded_responses(tmp_path, monkeypatch):
+    # bill pages share save_pages() but keep 5 MB
+    summ = _gate_d_big_page(tmp_path / "a", monkeypatch, 6, bill_pages=True, max_page_mb=30)
+    assert summ["skipped_oversize"] == 1 and summ["saved"] == [] and summ["max_mb"] == 5 and "over 5 MB" in vj.page_report_lines(summ, None, "bill-pages")[0]
+    # documents and recorded responses are called without any size argument, so they keep MAX_DOCUMENT_BYTES
+    calls = {}
+    def spy(name, result):
+        return lambda *a, **k: (calls.setdefault(name, (a, k)), result)[1]
+
+    monkeypatch.setattr(vj, "save_bill_documents", spy("docs", {"per_kind": 1, "get_cap": 3, "gets": 0, "saved": [], "skipped_oversize": 0, "stopped": None}))
+    monkeypatch.setattr(vj, "record_scraper_responses", spy("responses", vj.new_response_summary(3)))
+    _gate_d_big_page(tmp_path / "b", monkeypatch, 1, max_page_mb=30, save_documents=1, doc_summary={}, record_responses=3, response_summary={})
+    assert "max_bytes" not in calls["docs"][1] and len(calls["docs"][0]) == 4
+    assert "max_bytes" not in calls["responses"][1] and len(calls["responses"][0]) == 3
+
+
+def test_max_page_mb_is_refused_without_save_pages_and_outside_five_to_forty(capsys):
+    import pytest
+
+    with patch.object(vj, "load_and_validate", side_effect=AssertionError("must be refused before anything runs")):
+        for argv in (["co", "--fargate", "--max-page-mb", "30"],
+                     ["co", "--fargate", "--save-pages", _CO_PAGES[0], "--max-page-mb", "41"],
+                     ["co", "--fargate", "--save-pages", _CO_PAGES[0], "--max-page-mb", "4"],
+                     ["co", "--fargate", "--save-pages", _CO_PAGES[0], "--max-page-mb", "0"]):
+            with pytest.raises(SystemExit):
+                vj.main(argv)
+    err = capsys.readouterr().err
+    assert "needs --save-pages" in err and err.count("takes 5 to 40") == 3 and "nothing was requested" in err
+
+
+def test_main_gives_gate_d_max_page_mb_only_for_save_pages_and_only_when_asked(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-probe-x")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    seen = {}
+
+    def fake_d(juris, st, session, sample, scraped_data_dir, datadir=None, max_objects=None, **kw):
+        seen.clear()
+        seen.update(kw)
+        return _passing("D"), [], None
+
+    def run(args):
+        with patch("openstates.cli.update.get_jurisdiction", return_value=(type("J", (), {"name": "X"})(), None)), \
+                patch.object(vj, "run_gate_a", return_value=vj.GateResult("A", True, "pass", "ok", details=["active: 2026A"])), \
+                patch.object(vj, "run_gate_b", return_value=_passing("B")), patch.object(vj, "run_gate_d", side_effect=fake_d), \
+                patch.object(vj, "run_gate_i", return_value=_passing("I")), patch.object(vj, "_s3_client", return_value=_FakeS3()):
+            assert vj.main(["co", "--fargate"] + args) == 0
+
+    run(["--save-pages", _CO_PAGES[0], "--max-page-mb", "32"])
+    assert seen["max_page_mb"] == 32
+    run(["--save-pages", _CO_PAGES[0]])
+    assert "max_page_mb" not in seen
+
+
+# ── OPEN-1287: --record-responses also writes request-log.jsonl (every request, in order) and gate D reads it ──
+
+_WI = "https://docs.legis.wisconsin.gov"
+
+
+class _Hop:
+    def __init__(self, url):
+        self.url = url
+
+
+class _LogResp(_Resp):
+    def __init__(self, body, status=200, history=0, url=None):
+        super().__init__(body, status)
+        self.history, self.url = [_Hop("x")] * history, url
+
+
+class _LogHTTPError(Exception):
+    def __init__(self, response):
+        super().__init__("refused")
+        self.response = response
+
+
+class _LogClock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+class _LogScraper(_RecScraper):
+    """A scraper whose answers are a script: url -> (status, hops, final url, raises). `clock` moves by `step` before each request."""
+
+    def __init__(self, script, clock, step=10):
+        super().__init__()
+        self.script, self.clock, self.step = script, clock, step
+
+    def request(self, method, url, **kw):
+        self.clock.now += self.step
+        status, hops, final, raises = self.script.get(url, (200, 0, None, False))
+        resp = _LogResp(b"<html>x</html>", status, hops, final or url)
+        if raises:
+            raise _LogHTTPError(resp)
+        return resp
+
+
+def _logged(tmp_path, script, urls, step=10, **kw):
+    clock = _LogClock()
+    log = vj.RequestLog(clock=clock, **kw)
+    sc = _LogScraper(script, clock, step)
+    summary = vj.record_scraper_responses(sc, 5, str(tmp_path / "responses"), request_log=log)
+    for u in urls:
+        try:
+            sc.get(u)
+        except _LogHTTPError:
+            pass
+    stats = log.write(str(tmp_path / "responses"))
+    lines = [json.loads(x) for x in (tmp_path / "responses" / "request-log.jsonl").read_text().splitlines()]
+    return summary, stats, lines
+
+
+def test_request_log_has_a_line_per_request_in_order_for_200_302_then_200_and_429(tmp_path):
+    bill = f"{_WI}/2025/related/bills/assembly/ab1?key=SECRET&q=1"
+    vote1, vote2 = f"{_WI}/document/votes/2025/av0300", f"{_WI}/document/votes/2025/av0301"
+    script = {
+        bill: (200, 0, None, False),
+        vote1: (200, 1, f"{_WI}/2025/related/votes/assembly/av0300", False),   # 302 then 200
+        vote2: (429, 1, f"{_WI}/2025/related/votes/assembly/av0301?token=SECRET2", True),    # refused on the redirect target
+    }
+    _, stats, lines = _logged(tmp_path, script, [bill, vote1, vote2])
+    body, end = lines[:-1], lines[-1]
+    assert [(e["n"], e["t"], e["method"], e["status"], e["hops"], e["saved"]) for e in body] == [
+        (1, 0.0, "GET", 200, 0, True), (2, 10.0, "GET", 200, 1, True), (3, 20.0, "GET", 429, 1, True)]
+    assert body[0]["url"] == f"{_WI}/2025/related/bills/assembly/ab1" and "SECRET" not in json.dumps(lines)  # the query is dropped, also from the redirect target
+    assert body[1]["kind"] == body[2]["kind"] == "docs.legis.wisconsin.gov/document/votes/N/avN"
+    assert body[1]["since_same_kind"] is None and body[2]["since_same_kind"] == 10.0  # the first of its kind says so
+    assert body[2]["final_url"] == f"{_WI}/2025/related/votes/assembly/av0301" and "final_url" not in body[0]
+    assert end["end"] and end["requests"] == 3 and end["lines_written"] == 3 and end["cut"] is False
+    assert stats["refusals"] == [{"n": 3, "t": 20.0, "status": 429, "kind": body[2]["kind"], "hops": 1, "since_same_kind": 10.0,
+                                  "final_url": body[2]["final_url"]}]
+
+
+def test_request_log_notes_a_request_that_failed_without_an_answer(tmp_path):
+    class Boom(_RecScraper):
+        def request(self, *a, **kw):
+            raise TimeoutError("read timed out")
+
+    log = vj.RequestLog(clock=_LogClock())
+    sc = Boom()
+    vj.record_scraper_responses(sc, 5, str(tmp_path / "r"), request_log=log)
+    with pytest.raises(TimeoutError):
+        sc.get(f"{_WI}/x")
+    assert [(e["status"], e["hops"], e["error"]) for e in log.lines] == [(None, 0, "TimeoutError")]
+
+
+def test_request_log_is_cut_at_the_cap_says_so_and_still_counts_refusals(tmp_path):
+    urls = [f"{_WI}/p/{i}" for i in range(6)]
+    script = {urls[5]: (429, 0, None, True)}
+    _, stats, lines = _logged(tmp_path, script, urls, max_lines=3)
+    assert len(lines) == 4 and lines[-1] == {**lines[-1], "end": True, "requests": 6, "lines_written": 3, "cut": True, "line_cap": 3}
+    assert stats["cut"] and stats["requests"] == 6 and [r["n"] for r in stats["refusals"]] == [6]  # the refusal is past the cap, still listed
+    assert vj.MAX_REQUEST_LOG_LINES == 2000
+
+
+def test_gate_d_prints_the_request_count_refusals_and_gap_and_keeps_the_log_in_the_manifest(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("GET", "/"), ("GET", "/votes/1"), ("GET", "/votes/2")])
+    real = cls.request
+
+    def request(self, method, url, **kw):
+        if url.endswith("/votes/2"):
+            raise _LogHTTPError(_LogResp(b"slow down", 429, 1, url + "/final"))
+        return real(self, method, url, **kw)
+
+    cls.request = request
+    summ = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=3, response_summary=summ)
+    d = result.details
+    assert any(x.startswith("request log: 3 request(s) made by the scraper, 3 line(s) in request-log.jsonl (not cut)") for x in d)
+    assert any(x.startswith("request log: 1 refusal(s) (403/429) at request number(s) 3") for x in d)
+    assert any("request 3: status 429" in x and "1 redirect hop(s)" in x and "s after the previous request of its kind" in x
+               and "/votes/N" in x for x in d)
+    assert summ["request_log"]["refusals"][0]["n"] == 3
+    folder = tmp_path / "data" / "_probe" / "ri" / "responses"
+    assert (folder / "request-log.jsonl").exists()
+    assert os.path.join("_probe", "ri", "responses", "request-log.jsonl") in vj.sample_manifest(str(tmp_path / "data"))
+
+
+def test_a_probe_without_record_responses_writes_no_request_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("GET", "/")])
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"))
+    assert not (tmp_path / "data" / "_probe" / "ri" / "responses").exists()
+    assert not any(x.startswith("request log:") for x in result.details)

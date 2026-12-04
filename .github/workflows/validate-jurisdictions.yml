@@ -68,7 +68,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install PyYAML (validate_jurisdictions.py's only dependency), and boto3 for cloud_collector.py
-        run: pip install pyyaml pytest boto3 cryptography
+        run: pip install pyyaml pytest boto3 cryptography certifi
       - name: Run the manifest validator
         run: python3 validate_jurisdictions.py
       - name: Run the validator's own test suite
