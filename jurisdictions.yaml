@@ -1514,7 +1514,7 @@ ok:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_ok_text  # OPEN-1215: core main has _clean_ok_text (ddp_states/ok.py); set once api-v3, ddp-sync and the scrapers image run that core
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); OPEN-666 2b, 2026-11-21: okhouse.gov ("Oklahoma House of Representatives") and oklegislature.gov ("Senate")
     unicameral: false
     upper: Senate
@@ -1824,7 +1824,7 @@ mo:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1207 TEMPORARY: clean_mo_text (core #223, ddp_states/mo.py) returns with the core pin cycle (api-v3 + ddp-sync rebuilt on core >= d2c2da4c, needs Ramon's go); the running core pin 1a9c2728 has no such cleaner, so the drift check fails and a whole-main rollout stops (OPEN-978, OPEN-1028)
+    diff_cleaner: clean_mo_text  # OPEN-1215: core main has _clean_mo_text (ddp_states/mo.py); set once api-v3, ddp-sync and the scrapers image run that core
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); OPEN-671 2b, 2026-11-22: senate.mo.gov ("Missouri Senate", and its link to the "Missouri House of Representatives"; house.mo.gov refused the browser, 403)
     unicameral: false
     upper: Senate
@@ -1896,7 +1896,7 @@ me:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_me_text  # OPEN-1215: core main has _clean_me_text (ddp_states/me.py); set once api-v3, ddp-sync and the scrapers image run that core
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); OPEN-672 2b, 2026-11-21: legislature.maine.gov/senate/ ("Maine Senate") and /house/ ("Maine House of Representatives")
     unicameral: false
     upper: Senate
@@ -2014,7 +2014,7 @@ md:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_md_text  # OPEN-1215: core main has _clean_md_text (ddp_states/md.py); set once api-v3, ddp-sync and the scrapers image run that core
   chambers:                    # OPEN-556: the legislature's own chamber names (display only); OPEN-674 2b, 2026-11-21: the lower chamber is the House of Delegates (Maryland Manual, msa.maryland.gov/msa/mdmanual/06hse: "Maryland House of Delegates"; 05sen: "Maryland Senate"; mgaleg.maryland.gov search menu: "House of Delegates")
     unicameral: false
     upper: Senate
