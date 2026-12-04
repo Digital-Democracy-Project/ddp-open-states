@@ -2438,7 +2438,7 @@ dc:
     cooldown_s: null
   quality:
     diff_cleaner: none  # core ddp/main has no clean_text for dc. Text noise is not yet measured on DC data
-  chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1176): the Council is one house (unicameral). Its name "Council of the District of Columbia" is taken from the Council's own LIMS API host and the known official name, NOT from a legislature page read here; confirm from dccouncil.gov before the entry leaves probing
+  chambers:  # OPEN-556: read from the Council's own page https://dccouncil.gov/about-the-council/ (2026-12-02): "Council of the District of Columbia", 13 members (8 ward, 4 at-large, 1 Chairman at-large); one house (unicameral)
     unicameral: true            # one house: its one name is in upper (BROKER-456 reads OpenStates' `legislature` as upper)
     upper: Council of the District of Columbia
     lower: null
