@@ -1970,6 +1970,64 @@ ia:
     epic: OPEN-673
     evidence: notes/probe-all-20261031/ia/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-673
 
+# Illinois (OPEN-1303, go-live OPEN-1027): entry only, nothing enrolled, NO timing, NO cloud-list entry. PARKED on named votes (Ramon 2026-12-02: "Wait for named votes", OPEN-1135): this entry does NOT make Illinois scrapable or approved. A first scrape or any rollout stays held until named roll-call data exists and Ramon gives a go naming Illinois. Made from `new-jurisdiction il --from-probe` on the 2026-10-31 probe (notes/probe-all-20261031/il on notes/ops-handoff; RED), placed here by hand, then the fields it flags checked against the scraper on openstates-scrapers origin/main be2b2d74 (scrapers/il, repository reader OPEN-1138). The v112 (dev-probe-il-20261201-v112-small) and v119 (dev-probe-il-20261202-v119-100) probe reads are NOT answered by prod on ops-handoff, so nothing here comes from them
+il:
+  name: Illinois
+  status: probing
+  scraper_module: il      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:il/government"
+  scrape:
+    probe_urls: [https://ftp.ilga.gov]   # OPEN-887: the one host the scraper reads (scrapers/il/repository.py REPOSITORY; session list and bills). ilga.gov is NOT listed: it answers automated clients 403 on purpose (OPEN-1135) and nothing registered reads it any more
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no il-specific entry in ddp-sync yet; NOT a measured value (no Illinois probe has completed a dry scrape: 10-31 gate D failed, v112/v119 unread)
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # probe gate B (10-31): "votes scraper registered" False; still true of the code: scrapers/il/__init__.py registers bills only. The repository has no votes folder (listings read 12-03) and carries vote counts only in action text, no named voters (OPEN-1135)
+    start_filter: false            # probe gate B (10-31): False for the old ilga.gov reader. The repository reader's scrape() now takes start= (repository_bills.py), but no probe has measured it; left false, an opt-in for a later step
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no il-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1303: none, from probe gate B ("WAF resilience profile: none"). The refusal at ilga.gov is a deliberate block of automated clients, not a cookie or rate rule we can meet; the repository (ftp.ilga.gov) is the route the legislature names and answered 200 to every probe save (v110 saves 1 to 3). No fetch limits set: none measured
+    fargate_safe: true  # OPEN-1303: true for ftp.ilga.gov only. The v110 saves probes ran on Fargate and got 200s with no refusal; ilga.gov itself 403s Fargate (10-31, 11-30) and is not read. The repository reader itself has had no read-back from Fargate (v112/v119 unread)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1303: none. No Illinois text has been scraped or measured for a cleaner (the .htm bill-text fixtures are saved, not surveyed); revisit after a first scrape (text checks)
+  chambers:  # OPEN-1303: Senate / House of Representatives is the new-jurisdiction default for a two-house legislature and was NOT confirmed from ilga.gov (no read of ilga.gov is authorized; the repository files say "House", "Senate", "Representative"). Illinois is bicameral (House and Senate member and committee files). Confirm the lower house's display name before go-live (OPEN-1027 checklist 2b)
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []  # OPEN-1303: none. The probe's gate B listed USER_AGENT, but the scraper reads it with a default (os.getenv("USER_AGENT", "openstates"), scrapers/il/__init__.py): a header string, not a credential
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/il/report.md   # on notes/ops-handoff (10-31 RED: gate A 403 at ilga.gov "Automated Request Blocked", gate D KeyError None, 0 objects); repository: no votes folder (Mac listings 12-03, update 92acfb8), fixtures notes/fixtures-illinois-repository; v110 saves 1 to 3 all 200; v112/v119 probes unread; go-live ticket OPEN-1027; parked on OPEN-1135
+
 # written by new-jurisdiction from notes/probe-all-20261031/md/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 md:
   name: Maryland
