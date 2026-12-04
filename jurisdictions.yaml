@@ -1014,8 +1014,8 @@ ga:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
+    replica_routing: true    # OPEN-1294 (Ramon 2026-12-04: "switch georgia on now"): reads served from DDP replica
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the dry scrape ran clean (10 bills, 30 vote events)
