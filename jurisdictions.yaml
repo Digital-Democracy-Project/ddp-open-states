@@ -2072,7 +2072,7 @@ il:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1303: none. No Illinois text has been scraped or measured for a cleaner (the .htm bill-text fixtures are saved, not surveyed); revisit after a first scrape (text checks)
+    diff_cleaner: clean_il_text  # OPEN-1304: change marks out (deleted words and the ** marks dropped, so versions compare as the law reads) (_clean_il_text, ddp_states/il.py); not yet measured on real Illinois text
   chambers:  # OPEN-1303: Senate / House of Representatives is the new-jurisdiction default for a two-house legislature and was NOT confirmed from ilga.gov (no read of ilga.gov is authorized; the repository files say "House", "Senate", "Representative"). Illinois is bicameral (House and Senate member and committee files). Confirm the lower house's display name before go-live (OPEN-1027 checklist 2b)
     unicameral: false
     upper: Senate
