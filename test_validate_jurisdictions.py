@@ -642,6 +642,14 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
     assert any(e.startswith("xx.chambers.lower: a two-house legislature") for e in validate({"xx": entry}))
 
 
+def test_california_names_its_own_task_family_and_enrolls_nothing():
+    ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
+    assert ca["status"] == "probing"
+    assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
+    assert not any(ca["enrollment"].values())
+    assert ca["archive"]["enabled"] is False
+
+
 def test_the_real_manifest_names_each_legislatures_chambers():
     """OPEN-556: the values checked against each legislature's own site (see the PR). Pinned so a wrong edit is seen."""
     with open(DEFAULT_MANIFEST_PATH) as fh:
@@ -654,8 +662,9 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
     assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
+    assert names["ca"] == ("Senate", "Assembly")  # OPEN-1192: from the scraper's own code, recheck pending
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "ca"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
@@ -887,11 +896,11 @@ def test_task_family_accepts_null_and_a_plain_family_name_with_an_optional_revis
     assert _with_family(ok) == []
 
 
-def test_task_family_may_be_left_out_and_no_state_in_the_real_manifest_names_one_yet():
+def test_task_family_may_be_left_out_and_only_california_in_the_real_manifest_names_one():
     assert validate({"xx": _valid_entry()}) == []
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
-    assert not [c for c, e in data.items() if "task_family" in e["scrape"]]      # California's entry is a later step
+    assert {c: e["scrape"]["task_family"] for c, e in data.items() if "task_family" in e["scrape"]} == {"ca": "ddp-scrapers-ca"}  # OPEN-1192
 
 
 @pytest.mark.parametrize("bad", ["", " ", "has space", "a:b", "a:", ":7", "a:7:8", "a:x", "ddp scrapers", "a/b", "ä", "x" * 256, "a.b", "ddp-scrapers-ca\n", "ddp-scrapers-ca:7\n", "\nddp-scrapers-ca", "ddp-scrapers-ca:1234567"])
