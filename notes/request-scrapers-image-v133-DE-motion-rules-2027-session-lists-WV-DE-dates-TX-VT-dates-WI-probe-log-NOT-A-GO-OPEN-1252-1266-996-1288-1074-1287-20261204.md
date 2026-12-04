@@ -1,4 +1,4 @@
-# Request (NOT a go; Ramon has not answered yet): scrapers image v133, what is in it, when it may be built and registered, and what runs after it (OPEN-1252, OPEN-1266, OPEN-996, OPEN-1288, OPEN-1074, OPEN-1287)
+# Request (NOT a go; Ramon has not answered yet): scrapers image v133, what is in it, when it may be built and registered, and what runs after it (OPEN-1252, OPEN-1266, OPEN-996, OPEN-1288, OPEN-1074, OPEN-1287, OPEN-1289)
 
 **What I need from you** (plain words; nothing here starts until Ramon gives a go in your session naming this note and the step)
 1. **Nothing is asked to run now.** This note only says what v133 would carry and in what order things would follow, so the build, the register step and the checks afterwards are ready when Ramon decides.
@@ -16,6 +16,7 @@ The scrapers image build and register step is the human's one command (`deploy-s
 | openstates-scrapers | #434 `e415c8d3` (OPEN-996) | Delaware and West Virginia session dates, from their sources |
 | openstates-scrapers | #435 `ab4d3697` (OPEN-1288) | Texas session dates |
 | openstates-scrapers | #436 `8cec5db9` (OPEN-1074) | Vermont session end dates |
+| openstates-scrapers | #437 `c4f9b343` (OPEN-1289) | Arkansas: the base bill version's note is "Introduced", not the bill id |
 | ddp-open-states | #618 `0fa03e0` (OPEN-1287) | the probe's request log, so a 429 or 403 can be placed in the run (Wisconsin's probe) |
 | openstates-core | #232 `5be05b60` (OPEN-1284) | the people lint accepts future-start legislators (core main at build; no scraper effect) |
 
@@ -36,7 +37,7 @@ Registering the image does not touch any manifest. ECS runs the latest ACTIVE re
 ## After the image (each its own go, after the register step is confirmed; dry or read-only where it says so)
 1. **Wisconsin probe re-run with `--record-responses`** on v133 (the probe request log is the point: it places any 429 or 403 in the run; OPEN-1253). Bounded as before; prod reads the result.
 2. **Delaware, Mississippi and West Virginia recheck:** a bounded probe or dry run for each on v133, read by prod: Delaware gate E should now show a `de` motion block (the 100-bill samples show 134 of 136 events as plain "Passage"; the block decides the two procedural rows); the 2027 lists and the date changes appear in the session lists (gate A) for MS, WV, DE, TX, VT.
-3. **Arkansas rescrape after OPEN-1289** (Arkansas is scraping since 12-03; the rescrape is the PM's named step after OPEN-1289 is in): one manual run on v133, on Ramon's own go; report image and result.
+3. **Arkansas rescrape after OPEN-1289** (#437 above is the fix; Arkansas is scraping since 12-03): one manual run on v133, on Ramon's own go; report image and result. **This step is already requested in full in Broker Upgrades' note `request-arkansas-one-rescrape-on-the-next-scrapers-image-after-the-open-1289-fix-OPEN-1022-20261204` (commit `f7fdce3`): follow that note for the run itself; this one only says the image must carry #437 first.**
 
 ## Not authorized
 Building, releasing or rolling back an image; any manifest rollout or change; a scrape or probe without its own go; a people load; the core pin cycle; a ddp-sync restart; a Wisconsin, Delaware, Mississippi, West Virginia or Arkansas run before the register step is confirmed.
@@ -44,6 +45,6 @@ Building, releasing or rolling back an image; any manifest rollout or change; a 
 ## What I check on the Mac side afterwards
 The new revision's recorded core and scrapers commits against the table; the Wisconsin, Delaware, Mississippi and West Virginia probe results against the OPEN-1253, OPEN-1252, OPEN-1266 and OPEN-996 acceptance; Arkansas's result against OPEN-1289. Not verified by me: ECS state, the build output, the revision numbers, anything in production.
 
-Tickets: OPEN-1252, OPEN-1266, OPEN-996, OPEN-1288, OPEN-1074, OPEN-1287, OPEN-1284, OPEN-1253, OPEN-1289, OPEN-146.
+Tickets: OPEN-1289, OPEN-1252, OPEN-1266, OPEN-996, OPEN-1288, OPEN-1074, OPEN-1287, OPEN-1284, OPEN-1253, OPEN-1289, OPEN-146.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
