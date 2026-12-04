@@ -986,7 +986,7 @@ la:
 # written by new-jurisdiction from notes/probe-all-20261031/ga/result.json on 2026-11-16 (OPEN-461)
 ga:
   name: Georgia
-  status: scraping
+  status: live
   scraper_module: ga   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:ga/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
