@@ -2451,6 +2451,64 @@ nj:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/nj/report.md   # on notes/ops-handoff (10-31 RED: gate D 0 objects, "No such file" / "could not find" for 2026-27 vote files, gate C inconclusive); sessions 213 to 222 are primary (OPEN-1157, scrapers #394); scraper fixes OPEN-1039 (#403), OPEN-1175 (#406), core OPEN-1171 (#220) merged; no newer probe read here; go-live ticket OPEN-1029
 
+# written by new-jurisdiction from the 10-31 probe result (notes/probe-all-20261031/nh/result.json on notes/ops-handoff; RED: gate D connection closed) on 2026-12-04 (OPEN-461, OPEN-1300); the v117 probe (dev-probe-nh-20261202-v117) is unread, so nothing from it is in this entry. No timing entry: the first scrape must start inside 21:00 to 06:00 Eastern (a later production go)
+nh:
+  name: New Hampshire
+  status: probing
+  scraper_module: nh      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:nh/government"
+  scrape:
+    probe_urls: [https://gc.nh.gov]   # OPEN-887: the host the scraper reads (openstates-scrapers scrapers/nh at main 2026-12-04: bills.py and events.py fetch only gc.nh.gov paths; gencourt.state.nh.us appears only in comments and in event link text). TCP connect test only, no request is sent
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no nh-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # probe gate B: "votes scraper registered"
+    start_filter: false            # probe gate B: "bills scraper accepts start="
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nh-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW (OPEN-1300): from the 10-31 probe gate B ("WAF resilience profile: none"); the site does ban scraping from 06:00 to 21:00 Eastern (the scraper warns) and answered 403 then closed the connection in the 10-31 and 11-30 probes, so this is NOT a measured no-WAF result: re-check from the v117 probe read
+    fargate_safe: true  # NEEDS HUMAN REVIEW (OPEN-1300): default; the probe reached the site from Fargate (then was refused, see waf.profile); no cookie is known to be needed; not re-tested
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1300, NEEDS HUMAN REVIEW: none; no New Hampshire text has been read; revisit after the first scrape (text checks)
+  chambers:  # NEEDS HUMAN REVIEW (OPEN-1300): Senate / House of Representatives, the General Court's two houses, bicameral (400 representatives, 24 senators). NOT verified on a gc.nh.gov page: the site is bot-sensitive and ticket OPEN-1030 forbids live reads from the Mac, and a web search shows only that gc.nh.gov has House and Senate sections. OPEN-1030 comment 25983 records "House" and "Senate" from core metadata; the constitutional name of the lower house is House of Representatives. A human confirms the label
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/nh/report.md   # on notes/ops-handoff (10-31 RED: gate D RemoteDisconnected after 133 s; votes_scraper and start_filter are the 10-31 gate B facts, re-read against scrapers main on 2026-12-04 and unchanged: only bills and events are registered, and scrape(self, chamber=None, session=None, scrape_from_web=None) has no start=); v117 probe unread; go-live ticket OPEN-1030
+
 # hand-written from the Fargate probes (10-31 RED: key missing; v110 and v112 YELLOW: gates A, C, D, I pass; prod notes 5417ca9 and 27afd83) on 2026-12-01 (OPEN-1176). new-jurisdiction could not be used: the only saved result.json is the 10-31 RED one (gate A failed at import, so gate B recorded nothing); values below are checked against the scraper code at scrapers main.
 dc:
   name: District of Columbia
