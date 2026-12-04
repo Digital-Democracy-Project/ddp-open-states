@@ -1000,6 +1000,13 @@ crawl, `people_count()` from `/people`, `identifiers(session)`, `bill()`, `share
 `_record_version_stage_coverage`, `_record_attribution_resolution`, split out of the `run_*_gate` functions with no change
 to them), so the ceilings and output lines are shared; do not add a second copy of a ceiling or a verdict. The database
 modes are unchanged.
+* **Database mode's version-stage gate leaves out papers flagged not-a-version (OPEN-1293).** `run_version_stage_coverage_gate`
+  reads `ddp_bill_version_document.is_bill_version` (OPEN-492) through an `EXISTS` (any saved document of that version and note
+  flagged false, api-v3's own OPEN-422 test; never a join, which would repeat a version with several documents), drops those
+  versions before `_record_version_stage_coverage(..., excluded=N)` and says "N flagged not-a-version excluded" in the detail. A
+  version with no document row or a null flag still counts. South Dakota read 332/1,554 (21.4%, FAIL) before, 0/1,222 after.
+  `--api-url` mode is unchanged: api-v3's version rows carry no flag, so it cannot tell a flagged paper from a version core cannot
+  place; do not guess it from the note. **Do not** add a second list of procedural notes here: the flag is the one definition.
 * **The version-stage rules must be the core api-v3 runs (OPEN-579).** api-v3 returns the notes; this script classifies
   them, and a core without DDP's per-state note rules reads most notes as "no stage" (the dev venv's core, ~280 commits
   behind main, read KY 25.5%, NV 8.4%, HI 40.3% on 2026-11-28; core's main reads 0, 0, 1 of 2,561, 262, 10,703).
