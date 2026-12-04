@@ -2405,6 +2405,14 @@ is removed; see ddp-api README).
 
 ---
 
+## Session dates: upstream versus our fork (OPEN-1265)
+Why: Voatz polls expire on the last day of a state's regular session, taken from our `legislative_sessions` list in the scrapers fork.
+* **Run it by hand:** `python3 check-session-dates.py --out /tmp/session-date-status.json --candidates /tmp/c.json` (about 90 s for 40 states; read-only). Read `summary` first (`states_failed` must be empty), then each state's `differences` and `needs_candidate`.
+* **Record a candidate you found on the legislature's own calendar:** `python3 check-session-dates.py --candidates logs/session-date-candidates.json --record-candidate oh 136 2026-12-31 --source https://<the legislature's page> --read-on 2026-12-03`. A candidate is a note, not a change.
+* **To change a date:** a pull request to the scrapers fork with the official source in its comment (OPEN-1247 is the pattern); never edit the list from this check.
+* **What an alert looks like and how often (ddp-sync job):** one message listing the NEW differences (first 8 and the count) and how many sessions need a real source; a difference already reported is not repeated, and one that goes away and comes back is reported again. **The first time the job is enabled it reports every difference that exists then, once** (a backlog message, expected). A state that could not be read (GitHub error, a missing or unparsable file) is a failure for that state, never "no change": it alerts on the first and third consecutive run, then weekly; a run with a failed state never forgets the differences already reported.
+* **The schedule row** is in ddp-sync (`openstates_scrape.session_date_check`, ships disabled); enabling it is a one-line yaml change that a running ddp-sync picks up within a minute (SYNC-232).
+
 ## Cutover (future — not yet)
 
 When the shadow pipeline has run reliably for ≥4 weeks:
