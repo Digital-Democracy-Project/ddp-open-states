@@ -371,7 +371,7 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["wa"]["quality"]["diff_cleaner"] == "clean_wa_text"
     assert data["va"]["quality"]["diff_cleaner"] == "clean_virginia_text"
     assert data["mi"]["quality"]["diff_cleaner"] == "clean_michigan_text"
-    assert data["az"]["quality"]["diff_cleaner"] == "reflow_paragraphs"
+    assert data["az"]["quality"]["diff_cleaner"] == "clean_az_text"  # OPEN-1094
     assert data["al"]["quality"]["diff_cleaner"] == "clean_al_text"  # was "none"; the code already cleaned AL
     assert data["nc"]["quality"]["diff_cleaner"] == "clean_nc_text"  # was "none"; the code already cleaned NC
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA
@@ -596,12 +596,12 @@ def test_the_real_manifest_keeps_the_values_ddp_sync_had():
         data = _yaml.safe_load(fh)
     on = lambda path: sorted(c for c, e in data.items() if e[path[0]][path[1]])  # noqa: E731
     assert on(("scrape", "sweep_import")) == ["fl", "ma", "mi", "va"]
-    assert on(("scrape", "full_walk")) == ["mi"]
+    assert on(("scrape", "full_walk")) == ["mi", "wy"]   # wy: OPEN-1197
     assert on(("scrape", "retry")) == ["ma"]
     assert on(("waf", "scrapebot_fallback")) == ["mi"]
     assert on(("enrollment", "broker_bill_event_signal")) == []
     assert all(e["scrape"]["cadence_escalation"] for e in data.values())
-    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400}
+    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200}  # mn: OPEN-1182, the one-run first load (72 h alert age)
 
 
 # --- OPEN-556: chamber names and the one-house flag ----------------------------------------------------------------
@@ -647,14 +647,17 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
     names = {c: (e["chambers"]["upper"], e["chambers"]["lower"]) for c, e in data.items()}
-    assert [c for c, e in data.items() if e["chambers"]["unicameral"]] == ["ne"]
+    assert [c for c, e in data.items() if e["chambers"]["unicameral"]] == ["ne", "dc"]
     assert names["ne"] == ("Legislature", None)
+    assert names["dc"] == ("Council of the District of Columbia", None)   # OPEN-1176: the Council of the District of Columbia is one house
     assert names["va"] == ("Senate", "House of Delegates")
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
+    assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
-    assert names["ny"] == ("Senate", "Assembly")  # OPEN-1084: from the scraper's own code, recheck pending
+    assert names["ny"] == ("Senate", "Assembly")  # OPEN-1084: from the scraper's own code, not a rendered legislature page (OPEN-556); recheck pending
+    assert names["nj"] == ("Senate", "Assembly")  # OPEN-1295: the legislature's site navigation; "General Assembly" is the formal name only
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md", "ny"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj", "ny"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
@@ -793,6 +796,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: e["scraper_module"] for c, e in data.items() if e["scraper_module"] != c} == {"us": "usa"}
     for code, entry in data.items():
         expected = ("ocd-jurisdiction/country:us/government" if code == "us"
+                    else "ocd-jurisdiction/country:us/district:dc/government" if code == "dc"   # OPEN-1176: DC is a district
                     else f"ocd-jurisdiction/country:us/state:{code}/government")
         assert entry["ocd_id"] == expected, code
 
@@ -854,3 +858,94 @@ def test_probe_urls_must_be_a_list_and_may_be_left_out():
     assert any("xx.scrape.probe_urls" in e for e in validate({"xx": entry}))
     entry["scrape"]["probe_urls"] = ["https://a.example.gov", "http://b.example.gov"]
     assert validate({"xx": entry}) == []
+
+
+# OPEN-1202: scrape.probe_extra_hosts is optional: plain host names a probe's --also-host may name for this state
+@pytest.mark.parametrize("bad", ["https://sosmt.gov", "sosmt.gov/elections", "sosmt.gov:443", "user@sosmt.gov", "10.0.0.1", "SosMT.gov", "sosmt", "", 7, None])
+def test_probe_extra_hosts_rejects_an_entry_that_is_not_a_plain_lower_case_host_name(bad):
+    entry = _valid_entry()
+    entry["scrape"]["probe_extra_hosts"] = [bad]
+    assert any("xx.scrape.probe_extra_hosts" in e for e in validate({"xx": entry}))
+
+
+def test_probe_extra_hosts_must_be_a_list_and_may_be_left_out():
+    entry = _valid_entry()
+    assert validate({"xx": entry}) == []
+    entry["scrape"]["probe_extra_hosts"] = "sosmt.gov"
+    assert any("xx.scrape.probe_extra_hosts" in e for e in validate({"xx": entry}))
+    entry["scrape"]["probe_extra_hosts"] = ["sosmt.gov", "files.example.gov"]
+    assert validate({"xx": entry}) == []
+
+
+# OPEN-1136: scrape.task_family is optional (SYNC-217): null/absent, or a family name, optionally ":<revision>"; never the database family
+def _with_family(value):
+    entry = _valid_entry()
+    entry["scrape"]["task_family"] = value
+    return validate({"xx": entry})
+
+
+@pytest.mark.parametrize("ok", [None, "ddp-scrapers", "ddp-scrapers-ca", "ddp-scrapers-ca:7", "a", "A_b-9", "x" * 255, "x" * 255 + ":12", "ddp-scrapers-ca:123456"])
+def test_task_family_accepts_null_and_a_plain_family_name_with_an_optional_revision(ok):
+    assert _with_family(ok) == []
+
+
+def test_task_family_may_be_left_out_and_no_state_in_the_real_manifest_names_one_yet():
+    assert validate({"xx": _valid_entry()}) == []
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert not [c for c, e in data.items() if "task_family" in e["scrape"]]      # California's entry is a later step
+
+
+@pytest.mark.parametrize("bad", ["", " ", "has space", "a:b", "a:", ":7", "a:7:8", "a:x", "ddp scrapers", "a/b", "ä", "x" * 256, "a.b", "ddp-scrapers-ca\n", "ddp-scrapers-ca:7\n", "\nddp-scrapers-ca", "ddp-scrapers-ca:1234567"])
+def test_task_family_rejects_what_is_not_a_family_name(bad):
+    errors = _with_family(bad)
+    assert any("xx.scrape.task_family" in e for e in errors)
+
+
+@pytest.mark.parametrize("bad", [7, True, ["ddp-scrapers-ca"], {"a": 1}])
+def test_task_family_rejects_a_value_that_is_not_a_string(bad):
+    assert any("xx.scrape.task_family" in e for e in _with_family(bad))
+
+
+@pytest.mark.parametrize("spelling", [
+    "ddp-scrapers-db",
+    "ddp-scrapers-db:12",
+    "DDP-Scrapers-DB",
+    "arn:aws:ecs:us-east-1:111122223333:task-definition/ddp-scrapers-db:12",
+    "arn:aws:ecs:us-east-1:111122223333:task-definition/ddp-scrapers-db",
+    "ddp-scrapers-db ",
+])
+def test_the_database_family_is_refused_under_every_spelling(spelling):
+    errors = _with_family(spelling)
+    assert any("xx.scrape.task_family" in e and "database family" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("fine", ["ddp-scrapers", "ddp-scrapers-ca", "ddp-scrapers-database-x", "my-ddp-scrapers-ca"])
+def test_other_families_that_merely_look_similar_are_not_the_database_family(fine):
+    # only a name that CONTAINS the database family's whole name is refused; these do not ("ddp-scrapers-database-x" contains "ddp-scrapers-d" only)
+    assert _with_family(fine) == []
+
+
+# SYNC-228: scrape.load_timeout_s is optional: absent/null = ddp-sync's shared load limit; else a positive whole number of seconds
+def _with_load_limit(value):
+    entry = _valid_entry()
+    entry["scrape"]["load_timeout_s"] = value
+    return validate({"xx": entry})
+
+
+@pytest.mark.parametrize("ok", [None, 1, 7200, 28800, 604800])
+def test_load_timeout_s_accepts_null_and_a_positive_whole_number(ok):
+    assert _with_load_limit(ok) == []
+
+
+def test_load_timeout_s_may_be_left_out_and_only_minnesota_in_the_real_manifest_sets_it():
+    assert validate({"xx": _valid_entry()}) == []
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert [c for c, e in data.items() if "load_timeout_s" in e["scrape"]] == ["mn"]  # Ramon 12-03: no practical limit for the first load
+    assert data["mn"]["scrape"]["load_timeout_s"] == 7 * 24 * 3600
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800], 604801, 10**30])
+def test_load_timeout_s_rejects_what_is_not_a_positive_whole_number(bad):
+    assert any("xx.scrape.load_timeout_s" in e for e in _with_load_limit(bad))

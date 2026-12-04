@@ -464,3 +464,236 @@ def test_save_pages_needs_one_state_and_at_most_eight_urls():
             with pytest.raises(SystemExit):
                 pof.main(argv)
     assert pof.main(["co", "--dry-run", "--save-pages", *nine[:8]]) == 0
+
+
+# ── OPEN-1096: --save-bill-pages FILE is passed to the task as its text, with a size check ──
+
+_LIST_TEXT = "# co 2026 run 1\n" + "\n".join(f"https://leg.colorado.gov/bills/HB26-{n}" for n in range(1000, 1004)) + "\n"
+
+
+def _list_file(tmp_path, text=_LIST_TEXT):
+    path = tmp_path / f"list-{len(list(tmp_path.glob('list-*.txt')))}.txt"  # a new file each call
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+def test_task_command_carries_the_bill_pages_text_as_one_argument_only_when_asked_for():
+    base = ["co", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    assert pof.task_command("co", 10, 400, 0, None, None) == base == pof.task_command("co", 10, 400, 0, None, "")
+    assert pof.task_command("co", 10, 400, 0, None, _LIST_TEXT) == base + ["--save-bill-pages-text", _LIST_TEXT]
+    assert pof.task_overrides("co", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_the_bill_pages_text_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["co"], "20261130", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, bill_pages=_LIST_TEXT)
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--save-bill-pages-text", _LIST_TEXT]
+
+
+def test_dry_run_shows_the_bill_pages_command_and_the_default_output_is_unchanged(tmp_path, capsys):
+    import shlex
+
+    path = _list_file(tmp_path)
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["co", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o")]) == 0
+        default = capsys.readouterr().out
+        assert pof.main(["co", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--save-bill-pages", path]) == 0
+        used = capsys.readouterr().out
+    assert "bill-pages" not in default and used.startswith(default)
+    assert shlex.split(used.split("task command: ", 1)[1])[-1] == _LIST_TEXT
+
+
+def test_bill_pages_need_one_state_one_list_at_most_sixty_urls_and_a_size_ecs_accepts(tmp_path):
+    import pytest
+
+    sixty_one = _list_file(tmp_path, "\n".join(f"https://a.test/{n}" for n in range(61)))
+    empty = _list_file(tmp_path, "# header only\n")
+    ok = _list_file(tmp_path)
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["co", "--dry-run", "--save-bill-pages", sixty_one], ["co", "--dry-run", "--save-bill-pages", empty],
+                     ["--all", "--dry-run", "--save-bill-pages", ok], ["co", "ga", "--dry-run", "--save-bill-pages", ok],
+                     ["co", "--dry-run", "--save-bill-pages", ok, "--save-pages", "https://a.test/x"],
+                     ["co", "--dry-run", "--save-bill-pages", str(tmp_path / "nope.txt")]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+    sixty = _list_file(tmp_path, "# co 2026 run 1\n" + "\n".join(f"https://leg.colorado.gov/bill/{n:04d}?session=2026&x={'y' * 60}" for n in range(60)))
+    assert pof.main(["co", "--dry-run", "--save-bill-pages", sixty]) == 0
+
+
+def test_a_list_too_long_for_the_ecs_overrides_is_refused_before_launch_with_the_measured_limit(tmp_path, capsys):
+    import pytest
+
+    url = "https://leg.colorado.gov/" + "a" * 135  # 60 x 160 characters is over 8192 once JSON-encoded
+    too_long = _list_file(tmp_path, "\n".join(f"{url}{n:02d}" for n in range(60)))
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        with pytest.raises(SystemExit):
+            pof.main(["co", "--save-bill-pages", too_long, "--out", str(tmp_path / "o")])
+    assert "ECS allows 8192" in capsys.readouterr().err
+    # the guard measures the very structure ECS receives: a list just under the limit is accepted and fits
+    fits = "\n".join(f"https://leg.colorado.gov/{'a' * 95}{n:02d}" for n in range(60))
+    assert len(json.dumps(pof.task_overrides("co", "probe-co-20261130", "dev-probe-co-20261130", 10, 400, 0, None, fits))) < pof.MAX_OVERRIDES_CHARS
+    assert pof.main(["co", "--dry-run", "--save-bill-pages", _list_file(tmp_path, fits)]) == 0
+
+
+def test_a_key_url_in_the_list_is_refused_before_launch_and_never_printed(tmp_path, capsys):
+    import pytest
+
+    path = _list_file(tmp_path, "https://leg.colorado.gov/bills/1\nhttps://leg.colorado.gov/bills/2?apikey=SECRET999\n")
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        with pytest.raises(SystemExit):
+            pof.main(["co", "--dry-run", "--save-bill-pages", path])
+    err = capsys.readouterr()
+    assert "'key='" in err.err and "SECRET999" not in err.err + err.out
+    ok = _list_file(tmp_path, "https://leg.colorado.gov/bill/keyword\nhttps://leg.colorado.gov/bills/key=1\n")  # path only: fine
+    assert pof.main(["co", "--dry-run", "--save-bill-pages", ok]) == 0
+
+
+# ── OPEN-1122: --save-vote-pages is one flag in the task command, only with a bill-pages list, only for ms and nd ──
+
+
+def test_task_command_carries_save_vote_pages_only_when_asked_for():
+    base = ["ms", "--fargate", "--sample-bills", "10", "--max-objects", "400", "--save-bill-pages-text", _LIST_TEXT]
+    assert pof.task_command("ms", 10, 400, 0, None, _LIST_TEXT) == base
+    assert pof.task_command("ms", 10, 400, 0, None, _LIST_TEXT, vote_pages=True) == base + ["--save-vote-pages"]
+    assert pof.task_overrides("ms", "r", "p", 10, 400, 0, None, _LIST_TEXT, vote_pages=True)["containerOverrides"][0]["command"][-1] == "--save-vote-pages"
+
+
+def test_a_launch_passes_save_vote_pages_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["ms"], "20261130", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, bill_pages=_LIST_TEXT, vote_pages=True)
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-1] == "--save-vote-pages"
+
+
+def test_save_vote_pages_needs_a_bill_pages_list_and_a_state_with_a_rule_and_shows_in_the_dry_run(tmp_path, capsys):
+    import shlex
+
+    import pytest
+
+    ok = _list_file(tmp_path)
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["ms", "--dry-run", "--save-vote-pages"], ["co", "--dry-run", "--save-bill-pages", ok, "--save-vote-pages"]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+        assert pof.main(["ms", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--save-bill-pages", ok, "--save-vote-pages"]) == 0
+    assert shlex.split(capsys.readouterr().out.split("task command: ", 1)[1])[-1] == "--save-vote-pages"
+# ── OPEN-1107: --record-responses N is one small integer in the task command ──
+
+def test_task_command_carries_record_responses_only_when_asked_for():
+    base = ["co", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    assert pof.task_command("co", 10, 400) == base == pof.task_command("co", 10, 400, 0, None, None, 0)
+    assert pof.task_command("co", 10, 400, 0, None, None, 40) == base + ["--record-responses", "40"]
+    assert pof.task_command("co", 10, 400, 3, None, None, 5) == base + ["--save-documents", "3", "--record-responses", "5"]
+    assert pof.task_overrides("co", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_record_responses_to_the_task_and_the_overrides_stay_small():
+    import json
+
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["co"], "20261130", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, record_responses=40)
+    overrides = ecs.calls[0]["overrides"]
+    assert overrides["containerOverrides"][0]["command"][-2:] == ["--record-responses", "40"]
+    assert len(json.dumps(overrides)) < 500 < pof.MAX_OVERRIDES_CHARS  # the ECS limit is 8192 characters; this adds 22
+
+
+def test_dry_run_shows_record_responses_and_the_default_output_is_unchanged(tmp_path, capsys):
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["ri", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o")]) == 0
+        default = capsys.readouterr().out
+        assert pof.main(["ri", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--record-responses", "5"]) == 0
+        used = capsys.readouterr().out
+    assert "record-responses" not in default and default.count("\n") == 1
+    assert used.startswith(default) and used.splitlines()[-1].endswith("--record-responses 5")
+
+
+def test_record_responses_is_refused_over_forty_or_negative_before_any_launch(capsys):
+    import pytest
+
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("must be refused before AWS")):
+        for bad in ("41", "-1"):
+            with pytest.raises(SystemExit):
+                pof.main(["ri", "--dry-run", "--record-responses", bad])
+        assert pof.main(["ri", "--dry-run", "--record-responses", "40"]) == 0
+    assert "takes 0 to 40 (got 41)" in capsys.readouterr().err
+
+
+# ── OPEN-1137: --also-host HOST is passed to the task, only with --save-pages and one state ──
+
+
+def test_task_command_carries_also_host_only_when_asked_for():
+    base = ["il", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    pages = ["https://ftp.ilga.gov/"]
+    assert pof.task_command("il", 10, 400, 0, pages) == base + ["--save-pages", *pages]
+    assert pof.task_command("il", 10, 400, 0, pages, None, 0, False, None) == base + ["--save-pages", *pages]
+    assert pof.task_command("il", 10, 400, 0, pages, None, 0, False, "ftp.ilga.gov") == base + ["--save-pages", *pages, "--also-host", "ftp.ilga.gov"]
+    assert pof.task_overrides("il", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_also_host_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["il"], "20261130", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, save_pages=["https://ftp.ilga.gov/"],
+                   also_host="ftp.ilga.gov")
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--also-host", "ftp.ilga.gov"]
+    assert len(json.dumps(ecs.calls[0]["overrides"])) < 500  # far inside ECS's 8,192-character overrides limit
+
+
+def test_also_host_is_refused_before_aws_without_save_pages_or_for_anything_but_a_host_name(tmp_path):
+    import pytest
+
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["il", "--dry-run", "--also-host", "ftp.ilga.gov"],
+                     ["il", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "https://ftp.ilga.gov"],
+                     ["il", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "10.0.0.1"],
+                     ["il", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "ftp.ilga.gov/x"],
+                     ["--all", "--dry-run", "--save-pages", "https://ftp.ilga.gov/", "--also-host", "ftp.ilga.gov"]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+
+
+def test_dry_run_shows_also_host_and_the_default_output_is_unchanged(tmp_path, capsys):
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["il", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--save-pages", "https://ftp.ilga.gov/"]) == 0
+        before = capsys.readouterr().out
+        assert pof.main(["il", "--dry-run", "--date", "20261130", "--out", str(tmp_path / "o"), "--save-pages", "https://ftp.ilga.gov/",
+                         "--also-host", "ftp.ilga.gov"]) == 0
+        after = capsys.readouterr().out
+    assert "also-host" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --also-host ftp.ilga.gov"
+
+
+# ── OPEN-1201: --max-page-mb MB is passed to the task, only with --save-pages (and 5 to 40) ──
+
+
+def test_task_command_carries_max_page_mb_only_when_asked_for():
+    base = ["oh", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    pages = ["https://www.legislature.ohio.gov/x"]
+    assert pof.task_command("oh", 10, 400, 0, pages, None, 0, False, None, None) == base + ["--save-pages", *pages]
+    assert pof.task_command("oh", 10, 400, 0, pages, None, 0, False, None, 32) == base + ["--save-pages", *pages, "--max-page-mb", "32"]
+    assert pof.task_overrides("oh", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_max_page_mb_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["oh"], "20261202", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, save_pages=["https://www.legislature.ohio.gov/x"],
+                   max_page_mb=32)
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--max-page-mb", "32"]
+
+
+def test_max_page_mb_is_refused_before_aws_without_save_pages_or_outside_five_to_forty():
+    import pytest
+
+    url = "https://www.legislature.ohio.gov/x"
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["oh", "--dry-run", "--max-page-mb", "32"], ["oh", "--dry-run", "--save-pages", url, "--max-page-mb", "41"],
+                     ["oh", "--dry-run", "--save-pages", url, "--max-page-mb", "4"]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+
+
+def test_dry_run_shows_max_page_mb_and_the_default_output_is_unchanged(tmp_path, capsys):
+    url = "https://www.legislature.ohio.gov/x"
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["oh", "--dry-run", "--date", "20261202", "--out", str(tmp_path / "o"), "--save-pages", url]) == 0
+        before = capsys.readouterr().out
+        assert pof.main(["oh", "--dry-run", "--date", "20261202", "--out", str(tmp_path / "o"), "--save-pages", url, "--max-page-mb", "40"]) == 0
+        after = capsys.readouterr().out
+    assert "max-page-mb" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --max-page-mb 40"

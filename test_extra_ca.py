@@ -25,8 +25,12 @@ FILES = sorted(glob.glob(os.path.join(FOLDER, "*.pem")))
 DOCKERFILE = open(os.path.join(HERE, "Dockerfile")).read()
 
 
+# Files that are a root (a trust anchor) rather than an intermediate: named here on purpose, so a self-signed file anywhere else is refused.
+ROOTS = {"www.cga.ct.gov-godaddy-tls-root-r1.pem"}
+
+
 def check_intermediate(path):
-    """The rule every file in scraper-extra-ca/ must meet."""
+    """The rule every file in scraper-extra-ca/ must meet (a named root may be self-signed)."""
     text = open(path).read()
     assert len(re.findall(r"-----BEGIN CERTIFICATE-----", text)) == 1, "exactly one certificate per file"
     assert "PRIVATE KEY" not in text
@@ -35,7 +39,11 @@ def check_intermediate(path):
     assert cert.not_valid_before_utc <= now <= cert.not_valid_after_utc, "expired or not yet valid"
     constraints = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
     assert constraints.ca, "a site's own certificate is not an intermediate"
-    assert cert.issuer != cert.subject, "a self-signed root is not an intermediate"
+    if os.path.basename(path) in ROOTS:
+        assert cert.issuer == cert.subject, "a file named as a root must be self-signed"
+        cert.verify_directly_issued_by(cert)
+    else:
+        assert cert.issuer != cert.subject, "a self-signed root is not an intermediate"
 
 
 @pytest.mark.parametrize("path", FILES or [None], ids=[os.path.basename(p) for p in FILES] or ["no certificate yet"])
@@ -43,6 +51,62 @@ def test_every_file_in_the_folder_is_an_intermediate_ca_certificate(path):
     if path is None:
         pytest.skip("scraper-extra-ca/ holds no certificate yet (OPEN-1037 waits for the chain read)")
     check_intermediate(path)
+
+
+def test_the_ohio_file_is_the_named_sectigo_r36_intermediate():
+    """OPEN-1110: pin the one certificate Ohio needs, so a wrong file (Illinois' R40, a leaf) cannot take its place."""
+    path = os.path.join(FOLDER, "legislature.ohio.gov-sectigo-ov-r36.pem")
+    cert = x509.load_pem_x509_certificate(open(path, "rb").read())
+    assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "Sectigo Public Server Authentication CA OV R36"
+    assert cert.fingerprint(hashes.SHA256()).hex() == "6542d176bed50f193c0ce297ae44ecd8a0a86bec2ede682769344059b4e78530"
+
+
+def test_the_connecticut_file_is_the_named_godaddy_dv_r1v1_intermediate():
+    """OPEN-1165: pin the one certificate www.cga.ct.gov's current certificate names as its issuer (not a leaf, not another GoDaddy one)."""
+    path = os.path.join(FOLDER, "www.cga.ct.gov-godaddy-tls-dv-r1v1.pem")
+    cert = x509.load_pem_x509_certificate(open(path, "rb").read())
+    assert cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Intermediate CA DV - R1v1"
+    assert cert.issuer.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Root CA - R1"
+    assert cert.fingerprint(hashes.SHA256()).hex() == "7a43bc7747d0633fbd90ff900c9242417c027dbdca05af72da9a70e3518dbe2e"
+
+
+def test_the_connecticut_root_is_the_named_godaddy_root_r1_and_closes_the_intermediates_chain():
+    """OPEN-1165: the intermediate's issuer is not in certifi and urllib3 sets no partial chain, so the pair is the fix: pin the root and
+    check the intermediate is signed by it."""
+    root = x509.load_pem_x509_certificate(open(os.path.join(FOLDER, "www.cga.ct.gov-godaddy-tls-root-r1.pem"), "rb").read())
+    inter = x509.load_pem_x509_certificate(open(os.path.join(FOLDER, "www.cga.ct.gov-godaddy-tls-dv-r1v1.pem"), "rb").read())
+    assert root.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "GoDaddy TLS Root CA - R1"
+    assert root.issuer == root.subject
+    assert root.fingerprint(hashes.SHA256()).hex() == "25cf3da8e9b97addbf92543c2b82527c8a4e2cff2062a6483040d4b64ace719f"
+    inter.verify_directly_issued_by(root)
+
+
+def test_the_connecticut_g2_file_is_the_intermediate_the_served_leaf_names_and_closes_the_chain_to_certifi():
+    """OPEN-1172: www.cga.ct.gov sends only its leaf, issued by Go Daddy Secure Certificate Authority - G2. Pin that intermediate, match the
+    leaf's authority key id to its subject key id, and verify leaf -> intermediate -> a root already in certifi, offline (signatures only: the
+    saved leaf expires 2027-01-17 and this test must not start failing then)."""
+    import certifi  # a missing certifi must fail this test, not skip it
+    inter = x509.load_pem_x509_certificate(open(os.path.join(FOLDER, "www.cga.ct.gov-godaddy-secure-ca-g2.pem"), "rb").read())
+    leaf = x509.load_pem_x509_certificate(open(os.path.join(HERE, "test_fixtures", "www.cga.ct.gov-leaf-20261201.pem"), "rb").read())
+    assert inter.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value == "Go Daddy Secure Certificate Authority - G2"
+    assert inter.fingerprint(hashes.SHA256()).hex() == "973a41276ffd01e027a2aad49e34c37846d3e976ff6a620b6712e33832041aa6"
+    ski = inter.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value.digest
+    aki = leaf.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier).value.key_identifier
+    assert ski == aki == bytes.fromhex("40c2bd278ecc348330a233d7fb6cb3f0b42c80ce")
+    assert not leaf.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+    leaf.verify_directly_issued_by(inter)
+    roots = [
+        c for c in x509.load_pem_x509_certificates(open(certifi.where(), "rb").read()) if c.subject == inter.issuer
+    ]
+    assert [r.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value for r in roots] == [
+        "Go Daddy Root Certificate Authority - G2"
+    ]
+    inter.verify_directly_issued_by(roots[0])
+
+
+def test_a_self_signed_file_not_named_as_a_root_is_refused(tmp_path):
+    with pytest.raises(AssertionError):
+        check_intermediate(make(tmp_path, "unnamed-root", ca=True, self_signed=True))
 
 
 # ── the rule itself, on certificates made here ────────────────────────────────────────────────────────────────────────
