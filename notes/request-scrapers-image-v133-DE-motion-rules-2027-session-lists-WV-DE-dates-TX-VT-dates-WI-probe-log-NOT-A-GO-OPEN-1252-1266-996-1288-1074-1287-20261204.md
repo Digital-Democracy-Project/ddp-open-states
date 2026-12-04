@@ -3,7 +3,7 @@
 **What I need from you** (plain words; nothing here starts until Ramon gives a go in your session naming this note and the step)
 1. **Nothing is asked to run now.** This note only says what v133 would carry and in what order things would follow, so the build, the register step and the checks afterwards are ready when Ramon decides.
 2. **When Ramon gives the go, before anything else:** tell me which `ddp-scrapers` task-definition revision is ACTIVE (I expect v132 = revision **134**, `ddp-scrapers-db` **61**, California **24**; the PM's relay, not read from ECS) and whether any scrape (Ohio's first scrape included) is running or any ddp-sync job started in the last 10 to 12 minutes.
-3. **After the register step:** read-only, name the new revision numbers (db and California too) and the core commit the image recorded; I expect core `5be05b60869f342179b60b210909ba999c8d3616` (see the table). Then do the checks in "After the image", one go each.
+3. **After the register step:** read-only, name the new revision numbers (db and California too) and the core commit the image recorded; I expect core main at build, which is `ff3f5487e50ceb38cc89c98a4ccc875a5d3880bf` as of 12-04 07:49 local (see the table; it moves if more core PRs merge before the build, so go by what the build records). Then do the checks in "After the image", one go each.
 
 ## What I cannot do and you cannot do
 The scrapers image build and register step is the human's one command (`deploy-scrapers-image.sh`; a pushed tag is never reused; registering is the cutover). It is not a step for this session or for you. This note is the plan around it.
@@ -19,6 +19,7 @@ The scrapers image build and register step is the human's one command (`deploy-s
 | openstates-scrapers | #437 `c4f9b343` (OPEN-1289) | Arkansas: the base bill version's note is "Introduced", not the bill id |
 | ddp-open-states | #618 `0fa03e0` (OPEN-1287) | the probe's request log, so a 429 or 403 can be placed in the run (Wisconsin's probe) |
 | openstates-core | #232 `5be05b60` (OPEN-1284) | the people lint accepts future-start legislators (core main at build; no scraper effect) |
+| openstates-core | #234 `ff3f5487` (OPEN-1245) | Oklahoma pre-diff cleaner `clean_ok_text`: Oklahoma's text comparisons stop showing spacing-only changes. The manifest still says `quality.diff_cleaner: none` for ok, so the drift check is red for ok as for md, me and mo (a separate question with Ramon; nothing here changes the manifest) |
 
 The image bakes ddp-open-states main at build. Merges on main after 12-03 16:54 local time (the last I can tie to a time) are #617 `9a9d52f` (session-date watch script), #611 `b5a096c` (Ohio manifest entry, scraping) and #618 `0fa03e0`. **I could not tell from any note which main v132 baked, so I cannot say which of #617 and #611 are new to v133; the build output will say. Not verified.**
 **Not in v133, on purpose:** the watermark change (SYNC-226/227, #608, #609) unless its loader deploy has happened, which is the earlier plan in `request-deploy-plan-watermark-chain-...-20261203`; the core pin cycle (OPEN-1215).
