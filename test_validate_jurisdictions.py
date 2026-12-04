@@ -655,6 +655,7 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
     assert names["nj"] == ("Senate", "Assembly")  # OPEN-1295: the legislature's site navigation; "General Assembly" is the formal name only
+    assert names["sc"] == ("Senate", "House of Representatives")  # OPEN-1302: scstatehouse.gov home page (checked 2026-11-29)
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
     assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj"}
 

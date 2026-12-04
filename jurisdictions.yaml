@@ -1779,6 +1779,64 @@ mt:
     epic: OPEN-670
     evidence: notes/probe-all-20261031/mt/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-670
 
+# South Carolina (OPEN-1302, go-live OPEN-976): entry only, nothing enrolled, NO timing, no cloud-list entry. Moved out of held draft #532 (ks and sc; the sc block there is superseded if this merges); written by new-jurisdiction sc --from-probe notes/probe-all-20261031/sc/ (notes/ops-handoff), fields it flags checked against the scraper (scrapers/sc/__init__.py, bills.py) and the probe reads named below. The v119 100-bill SC probe (dev-probe-sc-20261202-v119-100, request dc83209) has NOT been answered by prod, so no v119 fact is used here
+sc:
+  name: South Carolina
+  status: probing
+  scraper_module: sc      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:sc/government"
+  scrape:
+    probe_urls: [https://www.scstatehouse.gov]   # OPEN-887: the host the scraper reads (SCBillScraper and SCEventScraper use https://www.scstatehouse.gov for the session pages, billsearch.php and every bill page; prod note b0c116b names the saved pages); the start-of-task connect test. The v112 30-bill probe made 65 requests with no 403, 429 or challenge (prod note 27afd83)
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no sc-specific entry in ddp-sync yet; NOT a measured value (no probe has completed a full session)
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # false: South Carolina registers NO separate votes scraper (scrapers/sc/__init__.py: scrapers = {bills, events}); `true` would fail the run ("no such scraper", cloud_collector.scraper_has_votes). Votes come from the bills scraper's scrape_vote_history (sc/bills.py): 2 vote events on the v107 100-bill probe (prod note 747779e), 0 on the v112 30-bill probe (27afd83). The vote reader and motion fixes (scrapers #390, #401, #404) are merged and in image v117 by ancestry (OPEN-976 pass 3); no probe on an image with them has been read yet, so the vote rate and motion wordings beyond 'Passage of Bill' and '2nd Reading' are unmeasured
+    start_filter: false            # false: SCBillScraper.scrape(self, chamber=None, session=None) has no start= argument (scrapers/sc/bills.py), so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no sc-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1302: none, from the probe's gate B ("WAF resilience profile: none", 10-31) and the v107 and v112 probes, which reached the site with no 403, 429 or challenge. Not re-tested here; a full session has not been scraped
+    fargate_safe: true  # OPEN-1302: true. The probes ran on Fargate and reached the site (no refusal logged, prod notes 747779e and 27afd83); no cookie needed (profile none)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1302: none. No South Carolina bill text has been read for a measured need; revisit after the first scrape (text checks)
+  chambers:                    # OPEN-556, source: Senate and House of Representatives: scstatehouse.gov home page, checked 2026-11-29 (as recorded on OPEN-976 and in #532; not re-read for this PR). South Carolina is bicameral
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/sc/report.md   # on notes/ops-handoff (Fargate half 2026-10-31, YELLOW); newer: v107 100-bill YELLOW, 2 vote events (prod note 747779e); v112 30-bill YELLOW, 0 votes (27afd83); v113 vote-history pages saved (62eac95); v119 100-bill probe UNREAD (request dc83209); go-live ticket OPEN-976
+
 # written by new-jurisdiction from notes/probe-all-20261031/mo/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 mo:
   name: Missouri
