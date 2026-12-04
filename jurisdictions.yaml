@@ -1014,7 +1014,7 @@ ga:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true
+    replica_routing: true    # OPEN-1294 (Ramon 2026-12-04: "switch georgia on now"): reads served from DDP replica
     legbot_replica: true
     broker_bill_event_signal: false
   waf:
