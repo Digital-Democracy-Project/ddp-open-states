@@ -2194,11 +2194,11 @@ ks:
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW
-    fargate_safe: true  # NEEDS HUMAN REVIEW
+    profile: cookie_provider  # OPEN-1238 (HELD): Cloudflare "Just a moment..." on www.kslegislature.gov (probes v121, v128). Ramon 2026-12-03 (OPEN-974 comment 26773): Michigan-style route, a Mac browser mints the cookie, it is published, the Fargate run loads it. Needs core PR (ks in RESILIENCE_PROFILES) merged first or together: the drift check compares both ways.
+    fargate_safe: false  # OPEN-1238 (HELD): the cookie is minted on the Mac, not producible from a cloud address; probes may still run with --browser-cookies (the published cookie loaded)
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
-    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
-    max_consecutive_blocks: null
+    requests_per_minute: 10    # OPEN-1238: Michigan's precaution value, not measured for Kansas
+    max_consecutive_blocks: 3  # OPEN-1238: as Michigan, not measured for Kansas
     max_attempts: null
     cooldown_after_failures: null
     cooldown_s: null
