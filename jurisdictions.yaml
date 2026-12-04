@@ -2217,65 +2217,6 @@ ks:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/ks/report.md   # on notes/ops-handoff (Fargate half 2026-10-31); newer: v112 50-bill probe YELLOW (prod note 27afd83, 2026-12-01); go-live ticket OPEN-974
 
-# written by new-jurisdiction sc --from-probe notes/probe-all-20261031/sc/ on 2026-11-29 (OPEN-461, OPEN-980; held draft, status probing)
-sc:
-  name: South Carolina
-  status: probing
-  scraper_module: sc      # OPEN-555: the openstates-scrapers module
-  ocd_id: "ocd-jurisdiction/country:us/state:sc/government"
-  scrape:
-    probe_urls: [https://www.scstatehouse.gov]   # OPEN-887: the host the scraper reads (SCBillScraper and SCEventScraper use https://www.scstatehouse.gov for the session pages, billsearch.php and every bill page; prod note b0c116b names the saved pages); the start-of-task connect test. The v112 30-bill probe made 65 requests with no 403, 429 or challenge (prod note 27afd83)
-    allow_duplicates: false
-    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no sc-specific entry in ddp-sync yet
-    session_arg: null                # ALWAYS null (OPEN-24 resolution)
-    votes_scraper: false           # OPEN-980: false, confirmed. South Carolina registers NO separate votes scraper (scrapers/sc/__init__.py: scrapers = {bills, events}); `true` would fail the run ("no such scraper", cloud_collector.scraper_has_votes). Votes come from the bills scraper's scrape_vote_history (sc/bills.py): 2 vote events on the v107 100-bill probe (prod note b0c116b), 0 on the v110 (crashed, #390 not yet in), v111 and v112 30-bill probes (3a97fcd, 27afd83). Same shape as ak and ma
-    start_filter: false            # OPEN-980: false, confirmed. SCBillScraper.scrape(self, chamber=None, session=None) has no start= argument (scrapers/sc/bills.py), so every run walks everything
-    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
-    full_walk: false               # SYNC-157: periodic forced full walk
-    retry: false                   # SYNC-157: bounded retry (never with a WAF)
-    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
-    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
-    session_list_attempts: null    # OPEN-555: only ut retries its session list
-    session_list_backoff_s: null
-  archive:
-    enabled: false
-    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no sc-specific entry in ddp-sync yet
-  enrollment:
-    people_refresh: false
-    search_refresh: false
-    embedding: false
-    cloud_path: false
-    api_smoke_test: false
-    qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
-    broker_bill_event_signal: false
-  waf:
-    profile: none  # NEEDS HUMAN REVIEW
-    fargate_safe: true  # NEEDS HUMAN REVIEW
-    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
-    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
-    max_consecutive_blocks: null
-    max_attempts: null
-    cooldown_after_failures: null
-    cooldown_s: null
-  quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
-  chambers:                    # OPEN-556, source: Senate and House of Representatives: scstatehouse.gov home page, checked 2026-11-29
-    unicameral: false
-    upper: Senate
-    lower: House of Representatives
-  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
-    house_speaker_by_session: null
-    senate_president_by_session: null
-    bare_key_session: null
-  api_keys: []
-  onboarding:
-    epic: OPEN-146
-    evidence: notes/probe-all-20261031/sc/report.md   # on notes/ops-handoff (Fargate half 2026-10-31); newer: v112 30-bill probe YELLOW (prod note 27afd83, 2026-12-01); go-live ticket OPEN-976
-
-
 # written by new-jurisdiction from the 2026-10-31 Fargate probe result.json (notes/probe-all-20261031/ak) on 2026-12-01 (OPEN-461)
 ak:
   name: Alaska
