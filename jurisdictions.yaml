@@ -1032,7 +1032,7 @@ ga:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true    # OPEN-973: reads served from DDP replica (legbot_replica stays false; held draft)
+    replica_routing: false
     legbot_replica: false
     legbot_send_abstract: false
     broker_bill_event_signal: false
@@ -1715,7 +1715,7 @@ ms:
     cloud_path: true
     api_smoke_test: true    # OPEN-669: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-146 decision 2026-11-25: go-live PRs follow when each second pass passes, relayed by the PM)
     qa_sweep: true    # OPEN-669: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-146 decision 2026-11-25: go-live PRs follow when each second pass passes, relayed by the PM)
-    replica_routing: true    # OPEN-973: reads served from DDP replica (legbot_replica stays false; held draft)
+    replica_routing: false
     legbot_replica: false
     legbot_send_abstract: false
     broker_bill_event_signal: false
