@@ -1,0 +1,5 @@
+# Request pointer (NOT A GO): api-v3 rebuild at core 5ad51e84 is part of the ddp-sync request 2479704
+
+The full request is on ddp-sync `notes/ops-handoff`, commit `2479704` (file `request-rebuild-ddp-sync-and-api-v3-core-5ad51e84-scrapers-e7f957c5-sync234-NOT-A-GO-20261205.md`): rebuild ddp-sync (source `f351a52e`, SYNC-234) and api-v3 (both copies, via `refresh-api-v3.sh`) at openstates-core `5ad51e8495f6eaba42141d64de0982af986ae5df` (Maryland #243, Mississippi trio >= 5d096ba3) with the scrapers commit that carries Ohio #443 and Illinois #444 (`e7f957c564eeb4a55a1a94b9b202d203e82a74a3`, confirmed at registration; image tag filled in then). Stops: rollback tags first, opentelemetry-api 1.45.x check before the swap, HTTP check after, `check-core-pin-drift.py` and `check-jurisdiction-drift.py` against the new image. Not a go: it needs the PM's go note quoting Ramon's own go, and the Arkansas run and the South Dakota third read reported done first.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
