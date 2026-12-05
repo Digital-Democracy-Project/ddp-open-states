@@ -251,8 +251,9 @@ def diff_cleaner_table(path):
 def ddp_states_cleaner_table(core_root):
     """{state code: cleaner name} from openstates-core's per-state files (OPEN-554): since that ticket each state's
     pre-diff cleaner is `clean_text` in `openstates/ddp_states/<code>.py`, and apply_prediff_cleaning() only looks it
-    up. Read from the AST, as the old dispatch was: `clean_text` must call exactly one underscored cleaner, and the
-    manifest value is that function's name without its leading underscore (`_clean_nc_text` -> `clean_nc_text`). A
+    up. Read from the AST, as the old dispatch was: `clean_text` must hand its text to exactly one underscored cleaner
+    (helpers chained after it are not counted, OPEN-1312), and the manifest value is that function's name without its
+    leading underscore (`_clean_nc_text` -> `clean_nc_text`). A
     state without a file, or a file without `clean_text`, is not in the table (the expected value "none"); files whose
     name starts with "_" are shared helpers, not states."""
     folder = os.path.join(core_root, "openstates", "ddp_states")
@@ -265,14 +266,20 @@ def ddp_states_cleaner_table(core_root):
         fn = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "clean_text"), None)
         if fn is None:
             continue
+        # OPEN-1312: a state may chain helpers after its cleaner (Mississippi: `_match_rewrapped_blocks(prior,
+        # _match_case_only_lines(prior, _clean_ms_text(raw_text)))`, OPEN-1263/1311). The cleaner is the underscored
+        # function handed one of clean_text's own parameters directly (by position or by keyword); a helper that only takes the cleaner's output (a
+        # local name or another call) is not it. Two different functions handed a parameter, or none, stay an error.
+        params = {a.arg for a in fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs}
         called = {
             inner.func.id
             for inner in ast.walk(fn)
             if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name) and inner.func.id.startswith("_")
+            and any(isinstance(arg, ast.Name) and arg.id in params for arg in [*inner.args, *(k.value for k in inner.keywords)])
         }
         if len(called) != 1:
             raise SourceError(
-                f"{path}: clean_text() calls {len(called)} distinct cleaner function(s) ({sorted(called)}); expected exactly one"
+                f"{path}: clean_text() hands its text to {len(called)} distinct cleaner function(s) ({sorted(called)}); expected exactly one"
             )
         table[name[:-3]] = called.pop()[1:]
     return table

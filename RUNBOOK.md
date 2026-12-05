@@ -851,7 +851,12 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json` from the memory store (the same `{name: {value, expires}, "_meta": {user_agent}}` file core's CookieProvider
   writes and Michigan's publisher uploads) from THIS run's own prefix, put its unexpired cookies in the browser for the declared site's hosts only, then open the pages as above. No
   file or no unexpired cookie: no page is loaded (a cookie-less load only shows the challenge again). The report names cookies and expiry, never a value; the browser's own
-  User-Agent is NOT changed (OPEN-1206's no-stealth rule), so if Cloudflare needs the minting browser's User-Agent that is Ramon's decision, taken from the probe result. Tests use a fake file only.
+  User-Agent is NOT changed by default (OPEN-1206's no-stealth rule). Tests use a fake file only.
+  **`--browser-cookies-ua` (OPEN-1307; Ramon's 2026-12-05 decision, a probe option for Kansas only).** The first Kansas probe (`probe-ks-20261205`) loaded the cookies and still got the
+  Cloudflare 403, so Ramon decided to try the minting browser's identity string. With `--browser-cookies-ua` (only with `--browser-cookies`; the launcher and the task both refuse it
+  without) the browser context is created with the file's `_meta.user_agent` (a non-empty string) as its User-Agent, and nothing else changes: no other header, no stealth
+  setting, no fingerprint change, no retry, no solving service. The report line says `presented to the browser: <the string>` (the string is not a secret), or that the file records
+  none (the run then goes on with the browser's own User-Agent), or that no page was loaded. Add it to the launch command in step (2) below for the one UA probe; it needs a scrapers image built after OPEN-1307 and a freshly minted cookie.
   **When a real minted cookie exists** (a request note on `notes/ops-handoff` for the prod agent, probe only, GO 6f58ed0): (1) copy the published file to the probe's own prefix
   `dev-probe-ks-<date>/ks/_cache/ks_waf_cookies.json` (the probe never reads `prod/`); (2) launch from the Mac:
   `probe-on-fargate ks --prefix dev-probe-ks-<date> --out probe-ks-<date>-cookie --sample-bills 1 --max-objects 1 --browser-pages https://www.kslegislature.gov/ https://www.kslegislature.gov/b2025_26/measures/fragment/?per_page=20 --browser-cookies`
