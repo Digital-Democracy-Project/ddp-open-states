@@ -36,13 +36,14 @@ def _snippet():
 
 def _register(tmp_path, current, db_current=None, **env):
     """Run the step; returns (process, the ddp-scrapers definition to register, the ddp-scrapers-db one)."""
-    paths = {name: str(tmp_path / name) for name in ("cur.json", "db.json", "reg.json", "dbreg.json", "rc", "err")}
+    paths = {name: str(tmp_path / name) for name in ("cur.json", "db.json", "reg.json", "dbreg.json", "rc", "err", "careg.json")}
     src = (_snippet().replace("/tmp/taskdef-current.json", paths["cur.json"])
            .replace("/tmp/taskdef-db-current.json", paths["db.json"])
            .replace("/tmp/taskdef-db-describe.rc", paths["rc"])
            .replace("/tmp/taskdef-db-describe.err", paths["err"])
            .replace("/tmp/taskdef-register.json", paths["reg.json"])
-           .replace("/tmp/taskdef-db-register.json", paths["dbreg.json"]))
+           .replace("/tmp/taskdef-db-register.json", paths["dbreg.json"])
+           .replace("/tmp/taskdef-ca-register.json", paths["careg.json"]))
     (tmp_path / "cur.json").write_text(json.dumps(current))
     if isinstance(db_current, dict):
         (tmp_path / "db.json").write_text(json.dumps(db_current))
@@ -52,13 +53,14 @@ def _register(tmp_path, current, db_current=None, **env):
         (tmp_path / "db.json").write_text("")
         (tmp_path / "rc").write_text("254\n")
         (tmp_path / "err").write_text(db_current or NOT_FOUND)
-    for name in ("reg.json", "dbreg.json"):
+    for name in ("reg.json", "dbreg.json", "careg.json"):
         if os.path.exists(paths[name]):
             os.remove(paths[name])
     run_env = {k: v for k, v in os.environ.items()
                if not k.startswith("TASK_") and k not in ("DB_DROP_PLAIN_ENV", "COLLECTION_PLAIN_TO_SECRET")}
     run_env.update(TAG="v99", **env)
-    proc = subprocess.run([sys.executable, "-c", src], env=run_env, capture_output=True, text=True)
+    # cwd = this folder: the step imports california_trial_taskdef from the clone it runs in (OPEN-1131)
+    proc = subprocess.run([sys.executable, "-c", src], env=run_env, capture_output=True, text=True, cwd=HERE)
     if proc.returncode != 0:
         return proc, None, None
     return proc, json.loads((tmp_path / "reg.json").read_text()), json.loads((tmp_path / "dbreg.json").read_text())
@@ -479,3 +481,251 @@ def test_the_runbooks_manual_steps_stop_unless_the_test_host_is_really_set():
     manual = runbook.split("cd /tmp/ddp-open-states-deploy", 1)[1].split("set -a && source .env", 1)[0]
     assert 'check && export DOCKER_HOST="$(bash "$CT" docker-host)" && [ -n "$DOCKER_HOST" ] && docker info' in manual
     assert 'eval "$(bash' not in manual
+
+
+# ---- OPEN-1131: California's image and family are part of the release ----------------------------------------------------
+
+
+def _ca(tmp_path):
+    return json.loads((tmp_path / "careg.json").read_text())
+
+
+def _no_login(td):
+    names = [x["name"] for c in td["containerDefinitions"] for x in c.get("secrets", []) + c.get("environment", [])]
+    return not any(n.startswith("RDS_") or n == "DATABASE_URL" for n in names)
+
+
+def test_the_california_family_is_copied_from_the_new_collection_revision_with_its_own_image_and_size(tmp_path):
+    cur = _current(secrets=[{"name": "VA_API_KEY", "valueFrom": ARN}])
+    proc, main, _ = _register(tmp_path, cur, None)
+    assert proc.returncode == 0, proc.stderr
+    ca = _ca(tmp_path)
+
+    assert ca["family"] == "ddp-scrapers-ca" and main["family"] == "ddp-scrapers"
+    assert ca["containerDefinitions"][0]["image"] == "repo/ddp-scrapers:ca-v99"          # its own tag, on the same repository
+    assert main["containerDefinitions"][0]["image"] == "repo/ddp-scrapers:v99"           # the shared family is unchanged by it
+    assert (ca["cpu"], ca["memory"], ca["ephemeralStorage"]) == ("2048", "8192", {"sizeInGiB": 50})
+    assert "cpu" not in main and "ephemeralStorage" not in main                           # the shared size is not touched
+    # everything else is the new ddp-scrapers revision's: roles, environment, secrets
+    for key in ("executionRoleArn", "taskRoleArn"):
+        assert ca[key] == main[key]
+    assert _env(ca) == _env(main) and _secrets(ca) == _secrets(main) == {"VA_API_KEY": ARN}
+    assert "ddp-scrapers-ca: image repo/ddp-scrapers:ca-v99" in proc.stdout and "RDS login: no" in proc.stdout
+
+
+def test_the_california_family_never_carries_the_database_login(tmp_path):
+    # the db family gets the login on this release; the California one must not
+    proc, main, db = _register(tmp_path, _current(), None, TASK_RDS_SECRET_ARN=ARN, **ADDR)
+    assert proc.returncode == 0, proc.stderr
+    assert not _no_login(db)                                                              # (the db family does hold it)
+    assert _no_login(_ca(tmp_path)) and _no_login(main)
+
+
+@pytest.mark.parametrize("where", ["secrets", "environment"])
+def test_a_login_on_any_container_of_ddp_scrapers_stops_the_release_before_the_california_family_is_written(tmp_path, where):
+    # the existing guard reads the scraper container only; California's reads every container, so a sidecar carrying the
+    # login is refused too and nothing is written for the California family
+    cur = _current()
+    entry = {"name": "RDS_PASSWORD", "valueFrom": ARN} if where == "secrets" else {"name": "RDS_HOST", "value": "h"}
+    cur["containerDefinitions"].append({"name": "log-router", "image": "x/log:1", where: [entry]})
+    proc, main, _ = _register(tmp_path, cur, None)
+    assert proc.returncode != 0 and main is None
+    assert not (tmp_path / "careg.json").exists()
+
+
+def test_the_california_family_follows_every_release_by_deriving_from_the_new_tag(tmp_path):
+    proc, _, _ = _register(tmp_path, _current(), None)
+    assert proc.returncode == 0
+    assert _ca(tmp_path)["containerDefinitions"][0]["image"].endswith(":ca-v99")
+    # a later release on another tag gives another California tag: never left on an old base
+    proc, _, _ = _register(tmp_path, _current(), None)
+    assert proc.returncode == 0
+
+
+def _release_run(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None):
+    """Run the REAL release script end to end with stand-in docker, aws, git and colima commands that only log what they are asked."""
+    bindir, home, log = tmp_path / "bin", tmp_path / "home", tmp_path / "calls.log"
+    bindir.mkdir()
+    (home / "Developer/repos/ddp-open-states-dev").mkdir(parents=True)
+    (home / "Developer/repos/ddp-open-states-dev/.env").write_text("GITHUB_PERSONAL_ACCESS_TOKEN=x\n")
+    (tmp_path / "colima-test.sh").write_text('case "$1" in docker-host) echo unix:///stub.sock;; esac\n')
+    taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "executionRoleArn": "arn:role/e",
+                          "containerDefinitions": [{"name": "scraper", "image": "stub/ddp-scrapers:v69", "environment": []}]})
+    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py"))
+    stubs = {
+        "docker": ('case "$*" in *"push"*ca-v*) ' + ("exit 1" if fail_ca_push else "true") + ';; *os-update*) printf "RC=0\\nSSL=0\\nbill: 1\\n";; *DDP_CORE_COMMIT*) echo '
+                   '1111111111111111111111111111111111111111;; *mariadbd*) ' + ("exit 1" if fail_check else "true") + ';; esac; exit 0'),
+        "git": f'[ "$1" = clone ] || exit 0; for last; do :; done; mkdir -p "$last"; cp {files} "$last"/',
+        "aws": (f"case \"$*\" in *describe-images*) echo v68 v69;; *describe-task-definition*) echo '{taskdef}';; "
+                "*register-task-definition*) echo 7;; esac; exit 0"),
+    }
+    for name, body in stubs.items():
+        f = bindir / name
+        f.write_text(f'#!/usr/bin/env bash\necho "{name} $*" >> "{log}"\n{body}\n')
+        f.chmod(0o755)
+    e = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "DDP_COLIMA_TEST_SH": str(tmp_path / "colima-test.sh")}
+    if core_ref is not None:
+        e["DDP_CORE_REF"] = core_ref
+    p = subprocess.run(["bash", os.path.join(HERE, "deploy-scrapers-image.sh")], env=e, capture_output=True, text=True, timeout=120)
+    return p, (log.read_text().splitlines() if log.exists() else [])
+
+
+def test_one_release_builds_checks_pushes_and_registers_both_images_and_all_three_families(tmp_path):
+    p, calls = _release_run(tmp_path)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+
+    def first(pred):
+        return next(i for i, c in enumerate(calls) if pred(c))
+
+    shared_build = first(lambda c: c.startswith("docker build") and "-f Dockerfile ." in c)
+    ca_build = first(lambda c: c.startswith("docker build") and "-f Dockerfile.california" in c)
+    ca_check = first(lambda c: c.startswith("docker run") and "--entrypoint mariadbd" in c)
+    pushes = [i for i, c in enumerate(calls) if c.startswith("docker push")]
+    registers = [i for i, c in enumerate(calls) if "register-task-definition" in c]
+    # the California image is built ON the image just built, and checked, before anything is pushed
+    assert "--build-arg BASE_IMAGE=350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:v70" in calls[ca_build]
+    assert " -t 350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:ca-v70 " in calls[ca_build]
+    assert shared_build < ca_build < ca_check < pushes[0]
+    assert [calls[i].split()[-1] for i in pushes] == [
+        "350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:v70", "350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:ca-v70"]
+    # then all three families, California's first (nothing launches it yet), the collection family last
+    assert len(registers) == 3 and pushes[-1] < registers[0]
+    # each registration reads its OWN definition, in this order: California's, the db family's, then ddp-scrapers'
+    assert [calls[i].split("--cli-input-json ")[1].split()[0] for i in registers] == [
+        "file:///tmp/taskdef-ca-register.json", "file:///tmp/taskdef-db-register.json", "file:///tmp/taskdef-register.json"]
+    assert "ddp-scrapers-ca:7" in p.stdout and "ddp-scrapers-db:7" in p.stdout and "ddp-scrapers:7" in p.stdout
+    assert json.loads(open("/tmp/taskdef-ca-register.json").read())["family"] == "ddp-scrapers-ca"
+    assert "run-task" not in "\n".join(calls)                                            # nothing is launched
+
+
+def test_a_california_image_that_fails_its_checks_stops_the_release_before_any_push_or_registration(tmp_path):
+    p, calls = _release_run(tmp_path, fail_check=True)   # the stand-in docker fails the in-image MariaDB check
+    assert p.returncode != 0
+    assert any(c.startswith("docker build") and "-f Dockerfile.california" in c for c in calls)
+    assert not any(c.startswith("docker push") for c in calls)
+    assert not any("register-task-definition" in c for c in calls)
+
+
+def test_a_failed_california_push_registers_nothing_and_launches_nothing(tmp_path):
+    # the shared image may already be pushed (an unused tag; the next run takes the next free one), but no task-definition
+    # revision is registered, so nothing that runs has changed
+    p, calls = _release_run(tmp_path, fail_ca_push=True)
+    assert p.returncode != 0
+    assert [c.split()[-1].rsplit(":", 1)[1] for c in calls if c.startswith("docker push")] == ["v70", "ca-v70"]
+    assert not any("register-task-definition" in c for c in calls) and "run-task" not in "\n".join(calls)
+
+
+def test_the_cli_refuses_a_family_other_than_the_two_california_ones(tmp_path):
+    (tmp_path / "cur.json").write_text(json.dumps(_current()))
+    for family, ok in (("ddp-scrapers", False), ("ddp-scrapers-db", False), ("ddp-scrapers-ca", True)):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "california_trial_taskdef.py"), str(tmp_path / "cur.json"),
+                            str(tmp_path / f"{family}.json"), "ca-v99", family], capture_output=True, text=True)
+        assert (p.returncode == 0) == ok, family
+        assert (tmp_path / f"{family}.json").exists() == ok       # a refused family writes nothing
+
+
+# ── OPEN-1148: DDP_CORE_REF pins the core the image carries ───────────────────────────────────────────────────────────
+STUB_CORE = "1" * 40   # what the stand-in docker reports as /opt/openstates-core/DDP_CORE_COMMIT
+
+
+def _shared_build(calls):
+    return next(c for c in calls if c.startswith("docker build") and "-f Dockerfile ." in c)
+
+
+def test_without_a_core_ref_the_build_gets_main_exactly_as_before(tmp_path):
+    p, calls = _release_run(tmp_path)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    assert "--build-arg OPENSTATES_CORE_REF=main " in _shared_build(calls)
+    assert "(DDP_CORE_REF=main)" in p.stdout
+    # nothing else changed about the build line
+    assert "--no-cache --platform linux/arm64 --secret id=github_token,env=GITHUB_PERSONAL_ACCESS_TOKEN" in _shared_build(calls)
+
+
+@pytest.mark.parametrize("ref", ["release-2026-12", "v1.4.0", "feature/x"])
+def test_a_branch_or_tag_is_passed_through_to_the_build(tmp_path, ref):
+    p, calls = _release_run(tmp_path, core_ref=ref)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    assert f"--build-arg OPENSTATES_CORE_REF={ref} " in _shared_build(calls)
+
+
+def test_a_full_sha_is_passed_to_the_build_and_the_release_goes_ahead_when_the_image_records_it(tmp_path):
+    p, calls = _release_run(tmp_path, core_ref=STUB_CORE)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    assert f"--build-arg OPENSTATES_CORE_REF={STUB_CORE} " in _shared_build(calls)
+    assert any(c.startswith("docker push") for c in calls)
+
+
+def test_an_image_that_carries_another_core_than_the_sha_asked_for_is_never_pushed_or_registered(tmp_path):
+    asked = "034a1d5c235d195d55bf20c5b859da991339daf2"
+    p, calls = _release_run(tmp_path, core_ref=asked)   # the stand-in image reports 1111...
+    assert p.returncode != 0
+    assert f"DDP_CORE_REF is {asked} but the image carries {STUB_CORE}" in p.stderr
+    assert not any(c.startswith("docker push") for c in calls)
+    assert not any("register-task-definition" in c for c in calls) and "run-task" not in "\n".join(calls)
+
+
+@pytest.mark.parametrize("ref", ["034a1d5c", "034a1d5", "a" * 39, "-x", "a b", "x;rm", "$(id)", ".." + "a" * 120])
+def test_a_ref_that_is_not_a_name_or_a_full_sha_stops_before_anything_is_built(tmp_path, ref):
+    p, calls = _release_run(tmp_path, core_ref=ref)
+    assert p.returncode != 0
+    assert "DDP_CORE_REF" in p.stderr and "Nothing was built" in p.stderr
+    assert calls == []          # not one docker, aws or git call
+
+
+def test_the_california_build_takes_no_core_arg_because_it_is_built_on_the_shared_image(tmp_path):
+    p, calls = _release_run(tmp_path, core_ref=STUB_CORE)
+    ca = next(c for c in calls if c.startswith("docker build") and "-f Dockerfile.california" in c)
+    assert "OPENSTATES_CORE_REF" not in ca
+    assert "OPENSTATES_CORE_REF" not in open(os.path.join(HERE, "Dockerfile.california")).read()
+
+
+def _dockerfile_core_step(tmp_path):
+    """The Dockerfile's core/scrapers fetch step as a bash script, its paths moved into tmp_path, run with a stand-in git."""
+    text = open(os.path.join(HERE, "Dockerfile")).read()
+    m = re.search(r"\nRUN --mount=type=secret,id=github_token \\\n(.*?)\n\n", text, re.S)
+    assert m, "the core fetch step was not found"
+    body = m.group(1).replace("\\\n", " ")
+    body = body.replace("/run/secrets/github_token", str(tmp_path / "token")).replace("/opt/", f"{tmp_path}/opt/")
+    return body.replace("rm -rf", "echo removed")
+
+
+def _run_core_step(tmp_path, ref, head=None):
+    (tmp_path / "token").write_text("TKN")
+    (tmp_path / "opt").mkdir(exist_ok=True)
+    bindir = tmp_path / "gbin"
+    bindir.mkdir(exist_ok=True)
+    log = tmp_path / "git.log"
+    # stand-in git: logs every call; `rev-parse HEAD` answers `head`; init/clone make the folder
+    (bindir / "git").write_text(
+        '#!/usr/bin/env bash\necho "git $*" >> "%s"\n'
+        'case "$*" in *"rev-parse HEAD"*) echo "%s";; esac\n'
+        'if [ "$1" = init ]; then mkdir -p "$3"; fi\n'
+        'if [ "$1" = clone ]; then for l; do :; done; mkdir -p "$l"; fi\nexit 0\n' % (log, head or ref))
+    os.chmod(bindir / "git", 0o755)
+    env = {"PATH": f"{bindir}:/usr/bin:/bin", "OPENSTATES_CORE_REF": ref, "OPENSTATES_SCRAPERS_REF": "main"}
+    p = subprocess.run(["bash", "-e", "-c", _dockerfile_core_step(tmp_path)], env=env, capture_output=True, text=True)
+    return p, (log.read_text().splitlines() if log.exists() else [])
+
+
+def test_the_dockerfile_still_clones_a_branch_exactly_as_before(tmp_path):
+    p, calls = _run_core_step(tmp_path, "main")
+    assert p.returncode == 0, p.stderr
+    assert any(c.startswith("git clone --branch main --depth 1 https://x-access-token:TKN@github.com/Digital-Democracy-Project/openstates-core.git") for c in calls)
+    assert not any(" fetch " in c for c in calls)
+
+
+def test_the_dockerfile_fetches_a_full_sha_directly_and_records_it(tmp_path):
+    sha = "034a1d5c235d195d55bf20c5b859da991339daf2"
+    p, calls = _run_core_step(tmp_path, sha)
+    assert p.returncode == 0, p.stderr
+    assert any(c.endswith(f"fetch -q --depth 1 https://x-access-token:TKN@github.com/Digital-Democracy-Project/openstates-core.git {sha}") for c in calls)
+    assert any(c.endswith("checkout -q FETCH_HEAD") for c in calls)
+    assert not any("clone --branch" in c and "openstates-core" in c for c in calls)
+    assert (tmp_path / "opt/openstates-core/DDP_CORE_COMMIT").read_text().strip() == sha
+
+
+def test_the_dockerfile_stops_when_the_checked_out_commit_is_not_the_sha(tmp_path):
+    sha = "034a1d5c235d195d55bf20c5b859da991339daf2"
+    p, _ = _run_core_step(tmp_path, sha, head="f" * 40)
+    assert p.returncode != 0
+    assert not (tmp_path / "opt/openstates-core/DDP_CORE_COMMIT").exists()

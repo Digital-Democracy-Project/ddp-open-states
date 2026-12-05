@@ -76,11 +76,20 @@ RUN python3 -m venv /opt/venv \
 # image records which core it carries (check-core-pin-drift.py compares it with the core installed in api-v3).
 ARG OPENSTATES_CORE_REF=main
 ARG OPENSTATES_SCRAPERS_REF=main
+# OPEN-1148: OPENSTATES_CORE_REF is a branch, a tag or a full 40-character commit sha (the release script's DDP_CORE_REF).
+# `git clone --branch` takes no sha, so a sha is fetched into an empty repo and checked out, and the build stops unless
+# the checked-out commit IS that sha. The token goes only on the fetch/clone URL, never into the repo's config.
 RUN --mount=type=secret,id=github_token \
     TOKEN=$(cat /run/secrets/github_token) && \
-    git clone --branch "$OPENSTATES_CORE_REF" --depth 1 \
-        "https://x-access-token:${TOKEN}@github.com/Digital-Democracy-Project/openstates-core.git" \
-        /opt/openstates-core && \
+    CORE_URL="https://x-access-token:${TOKEN}@github.com/Digital-Democracy-Project/openstates-core.git" && \
+    if printf '%s' "$OPENSTATES_CORE_REF" | grep -Eq '^[0-9a-f]{40}$'; then \
+        git init -q /opt/openstates-core && \
+        git -C /opt/openstates-core fetch -q --depth 1 "$CORE_URL" "$OPENSTATES_CORE_REF" && \
+        git -C /opt/openstates-core checkout -q FETCH_HEAD && \
+        [ "$(git -C /opt/openstates-core rev-parse HEAD)" = "$OPENSTATES_CORE_REF" ]; \
+    else \
+        git clone --branch "$OPENSTATES_CORE_REF" --depth 1 "$CORE_URL" /opt/openstates-core; \
+    fi && \
     git clone --branch "$OPENSTATES_SCRAPERS_REF" --depth 1 \
         "https://x-access-token:${TOKEN}@github.com/Digital-Democracy-Project/openstates-scrapers.git" \
         /opt/openstates-scrapers && \
@@ -132,6 +141,17 @@ COPY --from=builder /opt/openstates-scrapers /opt/openstates-scrapers
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 RUN /opt/venv/bin/playwright install --with-deps chromium \
     && chmod -R a+rX /opt/pw-browsers
+
+# OPEN-1037: intermediate certificates a legislature's server does not send (ilga.gov: "unable to get local issuer
+# certificate"). Ramon, 2026-11-30: trust the missing intermediate, check stays on for every site, no exception. Every
+# *.pem in scraper-extra-ca/ is appended to the certifi bundle requests uses (see scraper-extra-ca/README.md). An empty
+# directory changes nothing.
+COPY scraper-extra-ca/ /tmp/scraper-extra-ca/
+RUN for f in /tmp/scraper-extra-ca/*.pem; do \
+        [ -e "$f" ] || continue; \
+        cat "$f" >> "$(/opt/venv/bin/python -c 'import certifi; print(certifi.where())')"; \
+    done; \
+    rm -rf /tmp/scraper-extra-ca
 
 WORKDIR /app
 # cloud_archiver.py (OPEN-192, reopened) and cloud_text_extract.py (OPEN-268) share this image

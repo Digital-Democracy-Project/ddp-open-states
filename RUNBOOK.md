@@ -613,6 +613,12 @@ held up a real RDS backfill commit once already this week. Build and verify on t
 bash ~/Developer/repos/ddp-open-states/deploy-scrapers-image.sh
 ```
 
+**Pinning the core (OPEN-1148).** By default the image carries the CURRENT openstates-core `main`, which then needs both
+api-v3 copies and ddp-sync rebuilt on it. To ship scrapers changes on the core api-v3 and ddp-sync already run (no pin
+cycle), give the full commit sha: `DDP_CORE_REF=<40-character sha> bash ~/Developer/repos/ddp-open-states/deploy-scrapers-image.sh`.
+A branch or tag name also works; a short sha is refused; a sha is fetched directly, and the script stops before anything is
+pushed unless the image records exactly that sha. California's image is built on the shared one and inherits it.
+
 **This is the process. Don't paste the steps below by hand, and don't have an agent assemble them.**
 The deploy needs the dev checkout's `.env` (the AWS IAM credentials *and* the `GITHUB_PERSONAL_ACCESS_TOKEN`
 the build clones the forks with). An agent session may be blocked from copying or sourcing that file,
@@ -817,6 +823,97 @@ the limits (the collector has no cap, so do not run a state through it to "probe
 * **Logs:** CloudWatch group `/aws/ecs/ddp-scrapers` (not `/ecs/ddp-scrapers`), stream
   `scraper/scraper/<task id>`. The `ddp-scraper` IAM user cannot read it (OPEN-215), so unless that has been granted
   the prod agent reads the log and fetches the three files (a read-only request on `notes/ops-handoff`).
+* **Saving a few real documents (`--save-documents N`, OPEN-1011).** The probe normally keeps bills and votes, never the
+  text pages. For a state whose pages the Mac cannot reach (West Virginia: OPEN-991), add `--save-documents N` to the
+  task command (`probe-on-fargate wv --sample-bills 10 --max-objects 200 --save-documents 3 --prefix dev-probe-wv-<date>
+  --out probe-wv-<date>`; `--dry-run` prints the task command with the flag). After the bounded scrape the task saves up to
+  N documents of each type (HTML, DOCX, PDF) from the sampled bills' version links, first sampled bill first, into
+  `_probe/<st>/docs/` as `doc_<bill>__v<version>__<html|pdf|docx>.<ext>`, so they come down in `sample.tar.gz`. Rules: the
+  scraper's own client, pacing and user agent; one GET at a time; **at most N x 3 GETs**; **the first refusal, challenge
+  page, timeout or empty 200 ends it** (no retry, no further request; a PDF or Word link that answers with a web page
+  counts as a challenge); a document over **5 MB** is skipped and counted. `report.md` (gate D's lines) and
+  `result.json` (`save_documents`, `documents`: GETs made, files saved with url and size, oversize count, the stop
+  reason) say what happened. Only with `--fargate`; default 0 changes nothing (same command, report and `result.json`).
+  The `docs/` files are not in the `sample_files` hash list, so `--from-dir` accepts them, and gate C still reads links only.
+  **Needs an image built after this change:** an older image stops the task with exit 2 (unknown option).
+* **Opening a few pages with a real browser (`--browser-pages URL ...`, OPEN-1206).** For a site whose plain client is challenged (Kansas,
+  Cloudflare "Just a moment...", 403 on request 1) but where a real browser may be let through. `probe-on-fargate <st> --browser-pages URL
+  [URL ...]` (one state, at most 6 URLs, not with `--save-pages`) makes the task open each page once with the image's headless Chromium, 10 s
+  apart, and report status, title, size, challenge wording and the vote counts shown (`browser-pages:` lines in `report.md`, `browser` in
+  `result.json`, up to 3 rendered pages in `_probe/<st>/browser/`). The first block ends the run; no click, no challenge solving, no stealth
+  setting, no retry. It runs under Ramon's blanket probe approval (probe only: no scrape, no load). Needs an image built after OPEN-1206 (an
+  older image exits 2). Example: `probe-on-fargate ks --prefix dev-probe-ks-<date>-browser --sample-bills 1 --max-objects 20
+  --browser-pages https://www.kslegislature.gov/ <bill list URL> <a bill URL> <the vote list URL> <a roll-call URL> --dry-run` first. The
+  prod agent reads `report.md` and `result.json` as for any probe. **A browser that is let through says the site serves a cloud browser; it
+  does not make the scraper work (the scraper is a plain client), and nothing here is a way around a challenge.**
+* **Loading a published cookie into that browser (`--browser-cookies`, OPEN-1238).** For Kansas's Michigan-style route (a Mac browser mints the Cloudflare cookie, ddp-sync publishes it,
+  the Fargate run loads it; the Mac runs no scrape). `--browser-cookies` (only with `--browser-pages`) makes the task read
+  `<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json` from the memory store (the same `{name: {value, expires}, "_meta": {user_agent}}` file core's CookieProvider
+  writes and Michigan's publisher uploads) from THIS run's own prefix, put its unexpired cookies in the browser for the declared site's hosts only, then open the pages as above. No
+  file or no unexpired cookie: no page is loaded (a cookie-less load only shows the challenge again). The report names cookies and expiry, never a value; the browser's own
+  User-Agent is NOT changed (OPEN-1206's no-stealth rule), so if Cloudflare needs the minting browser's User-Agent that is Ramon's decision, taken from the probe result. Tests use a fake file only.
+  **When a real minted cookie exists** (a request note on `notes/ops-handoff` for the prod agent, probe only, GO 6f58ed0): (1) copy the published file to the probe's own prefix
+  `dev-probe-ks-<date>/ks/_cache/ks_waf_cookies.json` (the probe never reads `prod/`); (2) launch from the Mac:
+  `probe-on-fargate ks --prefix dev-probe-ks-<date> --out probe-ks-<date>-cookie --sample-bills 1 --max-objects 1 --browser-pages https://www.kslegislature.gov/ https://www.kslegislature.gov/b2025_26/measures/fragment/?per_page=20 --browser-cookies`
+  (two pages at most, no retry; `--browser-cookies` is the one way past a `waf.fargate_safe: false` refusal, and the probe's bounded dry scrape still makes its first request cookie-less, one object); (3) prod reads `probe/ks/<run id>/` (`report.md` `browser-pages:` lines): a real page = the route works from Fargate, the challenge again = it does not (Cloudflare ties the cookie
+  to address and browser) and OPEN-1226 (the request to Kansas IT) is the way. Nothing here tries to defeat the challenge.
+* **Fetching specific pages (`--save-pages URL ...`, OPEN-1021).** For a site that refuses this Mac but answers the cloud
+  address and wants the scraper's own headers (Colorado answers HTTP 406 without its browser-like User-Agent and Accept),
+  `probe-on-fargate <st> --save-pages URL [URL ...]` (one state, at most 8 URLs, default none) makes the task fetch exactly
+  those pages once each after the bounded scrape, through the scraper's own client and the `HEADERS` its module defines,
+  into `_probe/<st>/pages/` in `sample.tar.gz`. Rules: only the host of the sampled bills' own source URLs, and, always (also when no bill was sampled, as in Connecticut), the exact host of the
+  state's declared site, the `url` in the openstates metadata that the jurisdiction reads (`juris.url`, not the scraper module; OPEN-1089; the report line names where each allowed host came from;
+  needs an image built after that change). Another host or a
+  ninth URL is refused before any request; **OPEN-1137: `--also-host HOST` (with `--save-pages`, one host, default none) names ONE more host for this run only: the declared site's host without `www.` or a subdomain of it, e.g. `--also-host ftp.ilga.gov` for Illinois (declared `www.ilga.gov`), the legislature's own file repository; anything else (a different site, `notilga.gov`, an IP address, a port, a path) is refused, and the report line and `result.json` (`pages.also_host.refused`) say whether the host was accepted. A refused host is NOT a failed run: every URL on it is refused before any request, one line each, exactly as for any other disallowed host (`probe-on-fargate` can only check the host's shape; the declared-site check runs inside the task). Needs an image built after that change (an older image exits 2 on the unknown option, as for every probe option), and each use still needs Ramon's word per read**); **OPEN-1201: `--max-page-mb MB` (with `--save-pages`, 5 to 40, default 5) raises the size limit of these pages only (Ohio HB 96's version pages are 26-31 MB); needs an image built after that change**; at least 10 s between requests; **a redirect is followed only to one of those hosts (OPEN-1121, Ramon 2026-11-30:
+  exact host match, http or https, no `key=`, at most 2 hops, each hop a GET with the same pause that counts against the 8-GET cap; any other
+  redirect ends the run)**; the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
+  (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
+  list, so `--from-dir` accepts them. `--dry-run` shows the task command with the (shell-quoted) URLs. **Needs an image
+  built after this change** (older image: exit 2). Colorado, after that image (a Mac command only Ramon runs):
+  `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate co --sample-bills 10 --max-objects 400 --save-pages
+  https://leg.colorado.gov/bills/HB26-1033 https://leg.colorado.gov/bills/SB26-080 https://leg.colorado.gov/bills/HB26-1410
+  https://leg.colorado.gov/bills/HB26-1325 https://leg.colorado.gov/bills/HB26-1226 --prefix dev-probe-co-pages-<date>
+  --out probe-co-pages-<date> )`.
+* **A list of up to 60 bills' status pages (`--save-bill-pages FILE`, OPEN-1096).** For the states where line 15b was
+  authorized (saved raw pages first, then at most 60 GETs per state): `probe-on-fargate <st> --save-bill-pages FILE` (one
+  state, never `--all`; default none). FILE is UTF-8, one absolute URL per line taken from api-v3's `sources`; blank lines and
+  `#` lines (a `# <st> <session> run <n>` header) are ignored; more than 60 URLs is refused before launch. The task asks each URL
+  once through the state's own scraper client and headers, **2 s apart**, only on a host named by the sampled bills' own
+  sources, following a redirect only to that same host (at most 2 hops, each a GET and a 2 s pause counted against the 60-GET cap, OPEN-1121), no retry, and **stops at the first refusal, challenge, 406, timeout, rate limit or empty
+  200** (later URLs are "not requested"); a URL with `key=` in its query is refused (the report never shows it); a page over 5 MB is
+  skipped and counted. Pages are in `_probe/<st>/bill-pages/` in `sample.tar.gz`; `report.md` has one `bill-pages:` line per URL
+  plus the GET total and stop reason; `result.json` has `save_bill_pages` and `bill_pages`. `--dry-run` shows the task command.
+  The list travels inside the task command (ECS allows 8192 characters for the overrides; 60 URLs of about 120 characters
+  use about 7600); a list that does not fit is refused before launch: split it into two runs. Not combinable with
+  `--save-pages`. **Needs an image built after this change** (older image: exit 2). Mac command (Ramon runs it):
+  `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate <st> --sample-bills 10 --max-objects 400
+  --save-bill-pages <list file> --prefix dev-probe-<st>-billpages-<date> --out probe-<st>-billpages-<date> )`.
+* **The bodies the scraper itself was given, GET and POST (`--record-responses N`, OPEN-1107).** For a form-driven site where
+  no URL addresses a bill (Rhode Island's status.rilegislature.gov: the scraper reaches each bill with a POST):
+  `probe-on-fargate <st> --record-responses N` (N 1 to 40; default 0 = nothing changes; N above 40 is refused before launch).
+  The dry scrape runs as usual; **no extra request is made**. The first N answers with status 200 and a non-empty body, in the
+  order they arrived, are saved to `_probe/<st>/responses/response_<nnn>_<GET|POST>_<path>.body` in `sample.tar.gz`; a body over 5 MB is
+  skipped and counted. Recorded: method, host, path, status, size. **Never recorded:** request headers (the key header of key
+  states), request form data, query values (the path alone; a `key=`/`token=`/`apikey=`/`api_key=` value in a path is blanked).
+  **A refusal is saved too (OPEN-1127).** When the scraper's own request *raises* an HTTP error (a 403, 429 or 5xx), the answer is
+  saved as `error_<nnn>_<METHOD>_<path>.http` in the same folder: the status line, only the headers `Content-Type`, `Content-Length`,
+  `Server`, `Retry-After`, `Location` (cut to scheme, host and path: no userinfo, query or fragment) and `Date`, a blank line, and the first 64 KB of the body. Its
+  own cap is 5 (apart from N); more are counted, not saved. The scraper sees the same exception as before. A timeout or connection
+  error has no answer and saves nothing. `Set-Cookie`, `Cookie`, `Authorization` and anything named key or token are never saved.
+  **Gate A's session-list call is covered too (OPEN-1130):** `get_session_list()` runs before the dry scrape and outside the scraper's request method (Illinois'
+  403 happens there), so gate A saves its refusal itself with the same rules into the same folder; the cap of 5 is shared with gate D's, gate A's error line is
+  unchanged, and gate A's details get a `responses:` line naming the saved file. Only gate A makes the scraper's own request before gate D.
+  The body is saved as the site sent it, unredacted (a server can echo what it was sent, such as the task's egress address): read it before sharing. **Needs an image built after OPEN-1130.**
+  **FTP data ports (OPEN-1134).** A `--fargate` probe of a state that reads FTP (Texas) also records which passive-mode data ports the server named, so a
+  firewall rule can be narrowed to what it uses. No option: gate D's report gets one line `ftp data ports (OPEN-1134): N data connection(s), K distinct
+  port(s), min A, max B, ports [...]` (the list only when 50 or fewer distinct) and `result.json` gets `ftp_data_ports`; both only when a data connection was
+  made. Port numbers only: the address in the server's reply is never recorded. Read it with the prod agent's next read of that probe. **Needs an image built
+  after OPEN-1134.** Decision rule for Texas (OPEN-1113): all ports in one band -> narrow the rule to that band plus a margin; spread over the range -> keep 1024-65535.
+  `report.md` has one `responses:` line per saved response plus a count line; `result.json` has `record_responses` and `responses`.
+  The body is what the site sent: check a saved page for a session token before sharing it. Only the dry scrape's requests are
+  recorded (not `--save-pages` / `--save-documents` fetches). **Needs an image built after this change** (older image: exit 2).
+  Mac command (Ramon runs it): `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate ri
+  --sample-bills 3 --max-objects 100 --record-responses 10 --prefix dev-probe-ri-responses-<date> --out probe-ri-responses-<date> )`.
 * **Finish on the Mac** (people loaded first, onboarding order rule 1):
 
 ```bash
@@ -879,6 +976,68 @@ cd ~/Developer/repos/ddp-open-states-dev && source activate-dev.sh      # the sc
   on the Mac with `--from-dir`, as above. Once a state's `result.json` is committed, `new-jurisdiction <st>
   --from-probe <that folder>` turns it into the Stage 0 manifest entry (OPEN-461) instead of a hand edit — see
   "Adding a jurisdiction, or enrolling one in a feature" below and PRIMITIVES.md.
+
+## California on Fargate: the timed trial (OPEN-1017)
+
+California was left out of onboarding on 2026-10-31 (OPEN-471) because its scraper needs a MySQL database loaded with the
+Legislature's public data and the cloud task has none. The trial tests the smallest fix: **MariaDB inside the task**, built on
+the live scraper image, loaded at run time and gone when the task ends. Nothing is hosted, and no other state is affected.
+
+**What is read** (2026-11-30). The Legislature publishes `downloads.leginfo.legislature.ca.gov`: a `pubinfo_daily_<day>.zip` of
+about 1.1 GB (all current-session data except the code tables, refreshed once a day around 21:20 UTC), the loader kit
+`pubinfo_load.zip` (15 KB), and small Monday-to-Saturday increments. The load scripts are MySQL-only. We run every state daily in
+session and weekly out of session, so a daily California run would download about 1.1 GB. Upstream Open States runs California in
+4 GB and 0.5 vCPU on its own infrastructure; that is a hint, not our measurement.
+
+**Since OPEN-1131 California is part of every release.** `deploy-scrapers-image.sh` (the one release command, "Deploying a Fargate image
+change") also builds `Dockerfile.california` on the shared image it just built, runs `check-california-image.sh` on it, pushes it as
+`ddp-scrapers:ca-<tag>` and registers the family `ddp-scrapers-ca` (a copy of the new `ddp-scrapers` revision with the California
+size, 2 vCPU / 8 GiB / 50 GiB temporary disk; never the database login). If California's checks fail, nothing from that run is pushed
+or registered. The family is registered with the others but launched by nobody until ddp-sync is told to use it for California
+(SYNC-217). `deploy-california-trial.sh` below remains the way to make a one-off trial image (family `ddp-scrapers-ca-trial`); it shares the
+same checks. Rollback lines for all three families are printed at the end of the release. The release is gated, not transactional: every check (the shared image's and California's) completes before the first push, and the registrations come last, California's first; after a failed push nothing is registered, and after a failed registration the printed rollback lines undo the earlier ones. Re-running is safe: the next run takes the next free tag.
+
+**Not yet done (needs Ramon's go on OPEN-1017):** every step below that pushes, registers or launches. `BUILD_ONLY=1` builds and
+checks the image on the test Docker VM and pushes and registers nothing.
+
+1. **Build, check, push, register** (a person, on the Mac, after the PR is merged):
+
+   ```bash
+   bash ~/Developer/repos/ddp-open-states/deploy-california-trial.sh            # build + check + push ca-trial-N + register
+   BUILD_ONLY=1 bash ~/Developer/repos/ddp-open-states/deploy-california-trial.sh  # build + check only
+   ```
+
+   It uses the **test** Docker VM only (OPEN-860), builds `Dockerfile.california` on whatever image the `ddp-scrapers` family runs,
+   and registers a **new** family `ddp-scrapers-ca-trial` (default 2 vCPU, 8 GiB, 50 GiB temporary disk; change with
+   `CA_TRIAL_CPU`, `CA_TRIAL_MEMORY`, `CA_TRIAL_STORAGE_GIB`). The shared families `ddp-scrapers` and `ddp-scrapers-db` are not
+   read for writing or changed; the trial family never holds the database login.
+
+2. **Run once, cheap first: the probe on California** (the same path as every state's probe; no database of ours, nothing written
+   outside its own `MEMORY_PREFIX`):
+
+   ```bash
+   aws ecs run-task --region us-east-1 --cluster ddp-scrapers --launch-type FARGATE --task-definition ddp-scrapers-ca-trial \
+     --network-configuration 'awsvpcConfiguration={subnets=[subnet-0fdc71c33a5cb60bc,subnet-0dbb01bb8fd1cd1e8,subnet-087136704d428e5f2],securityGroups=[sg-09346518873d48a08],assignPublicIp=ENABLED}' \
+     --overrides '{"containerOverrides":[{"name":"scraper","command":["ca","--fargate","--sample-bills","50","--max-objects","500"],"environment":[{"name":"RUNNER_SCRIPT","value":"verify-jurisdiction"},{"name":"RUN_ID","value":"ca-trial-1"},{"name":"MEMORY_PREFIX","value":"dev-ca-trial"}]}]}'
+   ```
+
+   The subnets, security group and launch shape are the ones `probe-on-fargate` uses. Then, if the probe is clean, a full bills
+   collection (`RUNNER_SCRIPT=cloud_collector.py`, command `["ca","session=<current session>"]`, a `MEMORY_PREFIX` that is not
+   `prod`); the session spelling California uses is **not verified** and is read from the probe's report.
+
+3. **Read it** (the prod agent: the scraper login cannot read logs or the bucket): the task's log lines that start with `TRIAL `
+   (database start seconds, the downloads server's answer, download and load seconds, disk used and free, peak memory, scrape
+   seconds and exit code, total seconds), and the probe's `report.md`/`result.json` under the `MEMORY_PREFIX`. One request note,
+   read-only. Record them on OPEN-1017 and give the recommendation its acceptance asks for: fits as is, needs a prepared copy of the
+   database on S3 or persistent storage, or needs the Postgres port.
+
+4. **Clean up** after the numbers are recorded: deregister the trial family's revisions
+   (`aws ecs deregister-task-definition --task-definition ddp-scrapers-ca-trial:<n>`) and delete the `ca-trial-N` image tag.
+
+**What the trial costs and asks.** One run is Fargate time for the task (at list prices, roughly a dollar or less for a few hours at
+the default size; not measured) and **one ~1.1 GB download from the Legislature's server**, plus a HEAD request and a 15 KB download
+of the loader kit. The database listens on 127.0.0.1 inside a task with no inbound access, has no password, and disappears with
+the task.
 
 ## Development / testing environment (`ddp-open-states-dev`)
 
@@ -1103,6 +1262,8 @@ this PR as the chamber-swap fix without reading that note first.
 ---
 
 ## Incremental scraping
+
+**The watermark moves only after a good load (SYNC-226, 2026-12-03).** The cloud collector no longer publishes `<key>.ts`. It stages the watermark with its run (`working-tier/<source>/<run>/_pending/<key>.ts`, outside the manifest's objects, written before the manifest) and `cloud_loader.py` publishes it as the real `.ts` only after a good import, and only if it is newer than the published one (a late manual load of an older run never moves it back). Before this, a load that failed after a good collect left the watermark advanced and the next incremental run skipped the never-loaded bills (every `start_filter` state). A failed load now leaves the old watermark, so the next run covers the same window again; the first-ever run gets a watermark only from its load. **On deploy no existing watermark is rewritten.** Mixed versions: the protection exists only once the NEW COLLECTOR image is live; until then the old collector still publishes `.ts` itself and the old hole remains (no new risk). A new collector with an old loader never advances `.ts` (a bigger window each run, or a full walk if there is none: slower, never a skipped bill), so deploy the loader first (the scrapers image for Fargate loads; the Mac checkout for Mac-side loads) and the collector image with or after it; do not run old and new collectors for one state at the same time. An old collector's run, loaded by the new loader, finds nothing staged ("watermark none") and changes nothing. Promotion runs inside the loader's per-key import lock (cloud_loader.main), so two loads of one key cannot interleave; it publishes only after os-update exits 0. **The watermark's value is when the collect STARTED (SYNC-227)**, not when it ended: the next incremental run covers everything from that cutoff, so a bill read early in a long walk (Minnesota: 3 days) and changed later in the same walk is still inside the next window. The next window is larger by the length of the run before its watermark (lock wait, hydrate and scrape), once, and never smaller; no stored watermark is rewritten. The Mac-side `run-scrape.sh` also writes its watermark at the end of its run (`date -u` after the import): the same issue applies there, not changed here. A load that fails is still recovered by hand: `cloud_loader.py <source> <run-id>` loads that exact run and then publishes its watermark.
 
 After each successful import, `run-scrape.sh` writes a UTC timestamp to
 `logs/last-run/<key>.ts`. On the next run it reads this file, subtracts 1 hour
@@ -2083,7 +2244,7 @@ blind spot, wired into `--coverage`'s existing Stage 3 report:
 |---|---|---|
 | People loaded | `count_people_loaded()` (shared with `verify-jurisdiction`'s gate H, `qa_primitives.py`) > 0 for the jurisdiction | Yes — FAIL on 0 |
 | Unique vote keys | For jurisdictions with >1 session that has votes, every `VoteEvent.dedupe_key` is unique across sessions/bills (OPEN-397's rule, run over the full imported dataset instead of `verify-jurisdiction` gate I's bounded sample) | Yes — FAIL on any collision. **Not applicable** (reported, not failed) with ≤1 session with votes |
-| Version stage coverage | Share of the jurisdiction's `BillVersion.note` rows that classify as `STAGE_UNKNOWN` via openstates-core's canonical `note_stage()` (never reimplemented) | Yes — FAIL above `VERSION_STAGE_UNKNOWN_CEILING` (`quality_check.py`). **Not applicable** with 0 bill versions |
+| Version stage coverage | Share of the jurisdiction's `BillVersion.note` rows that classify as `STAGE_UNKNOWN` via openstates-core's canonical `note_stage()` (never reimplemented). **Database mode leaves out papers flagged not-a-version** (`ddp_bill_version_document.is_bill_version` false, OPEN-492) and says how many in the detail ("332 flagged not-a-version excluded", OPEN-1293); a version with no document row or an undecided flag still counts. `--api-url` mode cannot see the flag and counts every note | Yes — FAIL above `VERSION_STAGE_UNKNOWN_CEILING` (`quality_check.py`). **Not applicable** with 0 bill versions |
 | Attribution resolution | Share of `PersonVote`/person-type `BillSponsorship` rows with a NULL `voter_id`/`person_id` (a name with no resolved person — NC's exact failure mode) | Yes — FAIL above `ATTRIBUTION_UNRESOLVED_CEILING` (`quality_check.py`), **votes and sponsorships checked separately**. **Not applicable** with 0 rows on either side |
 
 ```bash
@@ -2243,6 +2404,14 @@ falling back to a local file. Exact role/secret names are in `RUNBOOK.internal.m
 is removed; see ddp-api README).
 
 ---
+
+## Session dates: upstream versus our fork (OPEN-1265)
+Why: Voatz polls expire on the last day of a state's regular session, taken from our `legislative_sessions` list in the scrapers fork.
+* **Run it by hand:** `python3 check-session-dates.py --out /tmp/session-date-status.json --candidates /tmp/c.json` (about 90 s for 40 states; read-only). Read `summary` first (`states_failed` must be empty), then each state's `differences` and `needs_candidate`.
+* **Record a candidate you found on the legislature's own calendar:** `python3 check-session-dates.py --candidates logs/session-date-candidates.json --record-candidate oh 136 2026-12-31 --source https://<the legislature's page> --read-on 2026-12-03`. A candidate is a note, not a change.
+* **To change a date:** a pull request to the scrapers fork with the official source in its comment (OPEN-1247 is the pattern); never edit the list from this check.
+* **What an alert looks like and how often (ddp-sync job):** one message listing the NEW differences (first 8 and the count) and how many sessions need a real source; a difference already reported is not repeated, and one that goes away and comes back is reported again. **The first time the job is enabled it reports every difference that exists then, once** (a backlog message, expected). A state that could not be read (GitHub error, a missing or unparsable file) is a failure for that state, never "no change": it alerts on the first and third consecutive run, then weekly; a run with a failed state never forgets the differences already reported.
+* **The schedule row** is in ddp-sync (`openstates_scrape.session_date_check`, ships disabled); enabling it is a one-line yaml change that a running ddp-sync picks up within a minute (SYNC-232).
 
 ## Cutover (future — not yet)
 

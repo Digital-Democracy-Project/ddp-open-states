@@ -80,6 +80,8 @@ TOP_LEVEL_FIELDS = {
 }
 
 PROBE_URL_RE = re.compile(r"^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+# OPEN-1202: the same plain-host rule verify-jurisdiction applies to --also-host (lower case, at least one dot, no port, path or user).
+PROBE_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 
 SCRAPE_FIELDS = {
     "allow_duplicates": bool,
@@ -100,11 +102,28 @@ SCRAPE_FIELDS = {
     "session_list_backoff_s": (int, type(None)),
 }
 
+# SYNC-228: the longest per-state load limit (7 days), the same bound ddp-sync applies; a bigger number is a typo.
+MAX_LOAD_TIMEOUT_S = 7 * 24 * 3600
+
 # OPEN-887: optional, so no state has to carry it. The sites a collection task tests a connection to at its start
 # (cloud_collector.log_connection_probe): each "https://host" (or "http://host"), a plain connect, no request.
 SCRAPE_OPTIONAL_FIELDS = {
     "probe_urls": list,
+    # OPEN-1136 (SYNC-217, Ramon 2026-11-30): the ECS task-definition family a state's collection runs on, `family` or `family:revision`;
+    # absent or null = ddp-sync's shared family. Not checked against any state or any registered family.
+    "task_family": (str, type(None)),
+    # OPEN-1202: hosts a probe's --also-host may name for this state although they are not the state's own site: each a plain host name
+    # (sosmt.gov for Montana's Secretary of State veto-poll sheets). Exact match; a reviewed change of this file is the record of the approval.
+    "probe_extra_hosts": list,
+    # SYNC-228: this state's own time limit for ONE load (ddp-sync's cloud_loader.py child or Fargate load task), in seconds; absent or
+    # null = ddp-sync's shared cloud_path.fargate.load_timeout_seconds (7200). Read by ddp-sync when the load starts, so a change here
+    # reaches a run already in flight (after one ddp-sync restart onto the SYNC-228 code).
+    "load_timeout_s": (int, type(None)),
 }
+
+# OPEN-1136: a plain family name, optionally `:<revision>` (ECS allows letters, digits, hyphens and underscores, up to 255).
+TASK_FAMILY_RE = re.compile(r"^[A-Za-z0-9_-]{1,255}(:[0-9]{1,6})?$")
+DB_TASK_FAMILY = "ddp-scrapers-db"  # the only family that may carry the database login (OPEN-639); ddp-sync refuses it under any spelling too
 
 ARCHIVE_FIELDS = {
     "enabled": bool,    # the state's scrape is followed by its archive (ddp-sync's one pipeline per state, SYNC-152/153)
@@ -121,6 +140,8 @@ REMOVED_FIELDS = {
     "voatz": "removed by BROKER-494: this file is OpenStates data; a state's Voatz test precinct and its private poll "
              "creator id (BROKER-482) live in its Voatz entry in AWS Secrets Manager, read by the broker; never add a "
              "voatz block back",
+    "enrollment.legbot_send_abstract": "removed by OPEN-1053: the summary-to-LegBot route was dropped (Ramon 2026-11-30); "
+                                       "ddp-sync's sender goes with SYNC-215, so no per-state flag is kept",
     "actions": "removed by OPEN-544: every state's bill actions are stored oldest first (fixed in the scrapers: LA, NE, "
                "NC, US), so actions.newest_first was false everywhere and nothing reads it; a state found storing them "
                "newest first is fixed in its scraper, not labelled here",
@@ -147,13 +168,6 @@ ENROLLMENT_FIELDS = {
     "replica_routing": bool,  # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads from the replica
     "legbot_replica": bool,   # LegBot reads text from the replica (ddp-sync reads it here; its env list is deleted, SYNC-157)
     "broker_bill_event_signal": bool,  # SYNC-157: ddp-sync asks the broker to check bill events after a scrape (SYNC-128)
-}
-
-# OPEN-929: optional, absent means false (fail closed). "Send this state's stored legislature summary to LegBot": data
-# here, read by ddp-sync through jurisdiction_enrollment.manifest_value, with no state name in ddp-sync. Optional so a
-# manifest copy older than the key, or a state entry that omits it, never sends a summary by accident.
-ENROLLMENT_OPTIONAL_FIELDS = {
-    "legbot_send_abstract": bool,
 }
 
 WAF_FIELDS = {
@@ -331,9 +345,25 @@ def validate(data):
                 if not (isinstance(url, str) and PROBE_URL_RE.match(url)):
                     errors.append(f"{code}.scrape.probe_urls: each entry must look like https://host (or http://host), "
                                   f"no path, got {url!r}")
+            for host in entry["scrape"].get("probe_extra_hosts") or []:
+                if not (isinstance(host, str) and PROBE_HOST_RE.fullmatch(host) and not re.fullmatch(r"[0-9.]+", host)):
+                    errors.append(f"{code}.scrape.probe_extra_hosts: each entry must be a plain lower-case host name (no scheme, port, path, "
+                                  f"user or IP address), got {host!r}")
+            family = entry["scrape"].get("task_family")
+            if isinstance(family, str):
+                if DB_TASK_FAMILY in family.lower():  # `ddp-scrapers-db`, `ddp-scrapers-db:12`, an ARN ending in it, any case
+                    errors.append(f"{code}.scrape.task_family: {family!r} names the database family {DB_TASK_FAMILY}; a collection "
+                                  f"task must never run on the family that carries the database login (OPEN-639)")
+                elif not TASK_FAMILY_RE.fullmatch(family):  # fullmatch: a `$` would let a trailing newline through
+                    errors.append(f"{code}.scrape.task_family: must be null or a family name ([A-Za-z0-9_-], 1 to 255 characters), "
+                                  f"optionally followed by :<revision number>, got {family!r}")
             timeout = entry["scrape"].get("timeout_s")
             if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout <= 0:
                 errors.append(f"{code}.scrape.timeout_s: must be positive, got {timeout}")
+            load_limit = entry["scrape"].get("load_timeout_s")
+            if isinstance(load_limit, bool) or (isinstance(load_limit, int) and not 0 < load_limit <= MAX_LOAD_TIMEOUT_S):  # bool is an int subclass
+                errors.append(f"{code}.scrape.load_timeout_s: must be null or a whole number of seconds from 1 to {MAX_LOAD_TIMEOUT_S} "
+                              f"(7 days), got {load_limit!r}")
             wait = entry["scrape"].get("fargate_max_wait_s")
             if isinstance(wait, bool) or (isinstance(wait, int) and wait <= 0):  # bool is an int subclass
                 errors.append(f"{code}.scrape.fargate_max_wait_s: must be null or a positive whole number of seconds, got {wait!r}")
@@ -362,7 +392,7 @@ def validate(data):
                 errors.append(f"{code}.archive.timeout_s: must be positive, got {timeout}")
 
         if isinstance(entry.get("enrollment"), dict):
-            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors, ENROLLMENT_OPTIONAL_FIELDS)
+            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors)
 
         status = entry.get("status")
         if isinstance(status, str) and status in STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE:
