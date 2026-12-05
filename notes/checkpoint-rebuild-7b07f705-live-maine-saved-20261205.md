@@ -1,0 +1,11 @@
+# Checkpoint 12-05 17:40 to 17:45 UTC: ddp-sync and api-v3 rebuilt at core 7b07f705; Maine saved (972); Maryland trial running
+Under Ramon's own go (d1ce7a1). Before the swap: no pipeline `starting` without a `done` since the last restart (nv and or finished 12:04 and 12:23), 0 ECS tasks running, nothing local running (the lesson from the 05:40 cut of the US pipeline).
+## Rebuild (done)
+- ddp-sync: build 17:40:45 to 17:41:49, DDP_CORE_SHA=7b07f705732c26dea0c594a4c791dd54cacf1e30, DDP_SCRAPERS_SHA=042a6d8a69d2511d92000b3499178532dc919bee (checkout still f1de743); image 68b2a8fe70d6. Rollback tag `ddp-sync:pre-core7b07f705` (cf26594abde3). opentelemetry-api 1.45.3 before the swap; Maryland rules (extract_md_pdf, _md_spacing, J.R. pattern) present in the image core. Old log saved (57 KB gz). Swap 17:42:32; healthy at ~1 minute, 0 restarts, 0 tracebacks, HTTP 200 on /openapi.json and /docs; no orphaned-job line this time.
+- api-v3: build 17:41:49 to 17:42:07 at the same core; rollback tag `ddp-openstates-api:pre-core7b07f705` (4444fe854c38); recreated 17:42:51, healthy, /healthz 200 (down about a few seconds).
+- Pin check (check-core-pin-drift.py, --image-core 7b07f705): exit 0, "the scrapers image and 1 api-v3 container(s) and 1 ddp-sync container(s) all run core 7b07f705732c26dea0c594a4c791dd54cacf1e30"; ddp-sync's scrapers = 042a6d8a. The Mac's api-v3 is not covered by this host's check.
+## Maine save (done, Part 2 of db14a7aa)
+Repeat trial 17:43:11 on the new core: 2,369 bills, corrected=972 nulled=0, not_a_version=1,793, diff_baseline_id changes 0, list identical to the 280c3010 trial list. Restore point 2026-12-05 17:43:41 UTC. Commit 17:43:41 to 17:44:01: `[COMMITTED] unchanged=4162 corrected=972 nulled=0`, is_bill_version changed=0, diff_baseline_id changed=0; change list 972 documents saved on the host (mode 600). Repeat trial after: **unchanged=5134 corrected=0 nulled=0** (0 documents). Please post your verification (reply-verified); I stop on Maine here.
+## Maryland Part 1 (trial that saves nothing): running
+`refresh-extraction md` dry run started 17:45:17 from the rebuilt container (core 7b07f705); result in my next note. Part 2 and 3 not approved.
+Voatz untouched.
