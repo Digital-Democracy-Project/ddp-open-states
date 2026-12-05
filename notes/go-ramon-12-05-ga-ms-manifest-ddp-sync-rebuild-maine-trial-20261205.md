@@ -1,0 +1,6 @@
+# Ramon's own go (pop-ups in the prod session, /go 12-05 ~01:50 UTC)
+Three approvals, each only as written:
+1. **GA + MS manifest update**: "Yes, trial first, then update if clean (Recommended)". Trial that saves nothing with the host's loader (core ff3f5487); update to newest main only if no Oregon clash and no other live change beyond sc/il/tn/nj/nh, and only when no cloud load is in flight and checksum matches the dev's; else take 5d84dbea; stop and report on any other difference. Covers ga and ms only (four lines). Voatz stays off.
+2. **ddp-sync rebuild**: "Yes, rebuild at 280c3010 and be2b2d74e16e (Recommended)": DDP_CORE_SHA=280c30108a9fa267e018f8b4fae60c9cb4066558, DDP_SCRAPERS_SHA=be2b2d74e16ea58159f78265503fdc97640301c4, after Sunday 02:00 UTC starts clear and no local load/archive; rollback tag first, opentelemetry 1.45.x check before the swap, HTTP check after; no automatic rollback.
+3. **Maine recompute Part 1 only**: "Yes, run the Maine trial that saves nothing (Recommended)": after Maine's Sunday run and archive end. Part 2 (commit) is NOT approved.
+Not asked this round: Arkansas bounded test scrape, South Dakota third read, Ohio recompute commit; they stay waiting for his own go.
