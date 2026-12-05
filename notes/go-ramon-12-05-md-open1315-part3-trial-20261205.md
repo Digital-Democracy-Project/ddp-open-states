@@ -1,0 +1,2 @@
+# Ramon's own go (pop-up in the prod session, /go 12-05 ~23:50 UTC): Maryland OPEN-1315 Part 3, the trial only
+"Yes, run the Maryland comparison trial that saves nothing (Recommended)": `recompute-diff-order md --dry-run --list <file>` from a throwaway copy of core 5ad51e84; stop and post if corrected above 50, nulled not 0, or is_bill_version / diff_baseline_id change; if it reads corrected=0 nulled=0 Part 4 is not needed. Part 4 (commit) NOT approved. Voatz untouched.
