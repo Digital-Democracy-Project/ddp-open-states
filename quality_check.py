@@ -513,10 +513,13 @@ GOVBOT_REPO_SLUG = {"us": "usa"}
 # sessions, list ours here (govbot folder -> our sessions). Maine: govbot's `132` is
 # our 132R1+132S1+132R2 (2,450 bills both sides; specials are separate here, OPEN-747).
 # Maryland: govbot files the 2026 special-session bills under `2026`, we under 2026s1.
+# Oklahoma (OPEN-1227): govbot's `2026` is the whole 2025-2026 biennium (6,006 bills); we keep the
+# 3,252 bills filed in 2025 under session 2025 (OPEN-758) and 2,754 under 2026, none in both.
 # Absent here == govbot's folder and our session have the same name (every other state).
 GOVBOT_SESSION_GROUPS = {
     ("me", "132"): ("132R1", "132S1", "132R2"),
     ("md", "2026"): ("2026", "2026s1"),
+    ("ok", "2026"): ("2025", "2026"),
 }
 
 
@@ -634,14 +637,54 @@ def _govbot_latest_action_description(actions):
     return max(actions, key=lambda a: a.get("date") or "").get("description") or ""
 
 
+def _govbot_vote_event_shape(raw):
+    """One govbot vote event (a vote_event object, or an old per-file log) reshaped into
+    the {start_date, motion_text, organization: {classification}, counts, votes} shape
+    compare_bills() expects from a live api-v3 bill's own votes[]."""
+    return {
+        "start_date": raw.get("start_date") or "",
+        "motion_text": raw.get("motion_text") or "",
+        "organization": _parse_govbot_ref(raw.get("organization")),
+        "counts": raw.get("counts") or [],
+        "votes": [
+            {"voter_name": v.get("voter_name"), "option": v.get("option")}
+            for v in (raw.get("votes") or [])
+        ],
+    }
+
+
 def _load_govbot_vote_events(bill_dir):
-    """Read every `*.vote_event.*.json` log file for one bill, reshaping each into
-    the same {start_date, motion_text, organization: {classification}, counts,
-    votes} shape compare_bills() already expects from a live api-v3 bill's own
-    votes[] (see fetch_bill()'s include=votes). Most bills never get a roll call and
-    simply have no matching log files -- an empty list here, not an error."""
-    logs_dir = os.path.join(bill_dir, "logs")
+    """Read one bill's vote events from govbot, reshaped by _govbot_vote_event_shape().
+
+    OPEN-1093: govbot's current layout keeps them in the bill folder's
+    `vote_event_logs.jsonl`, one JSON object per line with the event under its
+    `vote_event` key. The reader used to look only for a `logs/` folder of
+    `*.vote_event.*.json` files that govbot no longer writes, so every bill came back with
+    no votes and the vote comparison never ran. The old `logs/` layout is kept as a
+    fallback, used only when the .jsonl file is absent (never both, so no event is
+    counted twice). Most bills never get a roll call: no events is an empty list, not an
+    error."""
     events = []
+    jsonl_path = os.path.join(bill_dir, "vote_event_logs.jsonl")
+    if os.path.isfile(jsonl_path):
+        try:
+            with open(jsonl_path) as f:
+                lines = f.read().splitlines()
+        except OSError:
+            # a permissions error or a file that disappears mid-run (concurrent govbot
+            # update) degrades to "no votes found for this bill", not a crash
+            return events
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                raw = json.loads(line).get("vote_event")
+            except (json.JSONDecodeError, AttributeError):
+                continue
+            if isinstance(raw, dict):
+                events.append(_govbot_vote_event_shape(raw))
+        return events
+    logs_dir = os.path.join(bill_dir, "logs")
     if not os.path.isdir(logs_dir):
         return events
     try:
@@ -659,22 +702,13 @@ def _load_govbot_vote_events(bill_dir):
                 raw = json.load(f)
         except (OSError, json.JSONDecodeError):
             continue
-        events.append({
-            "start_date": raw.get("start_date") or "",
-            "motion_text": raw.get("motion_text") or "",
-            "organization": _parse_govbot_ref(raw.get("organization")),
-            "counts": raw.get("counts") or [],
-            "votes": [
-                {"voter_name": v.get("voter_name"), "option": v.get("option")}
-                for v in (raw.get("votes") or [])
-            ],
-        })
+        events.append(_govbot_vote_event_shape(raw))
     return events
 
 
 def _load_govbot_bill(bill_dir):
-    """Read one govbot bill directory (metadata.json + logs/*.vote_event.*.json)
-    into the same shape compare_bills() expects from a live api-v3 bill response --
+    """Read one govbot bill directory (metadata.json + its vote events, see
+    _load_govbot_vote_events) into the same shape compare_bills() expects from a live api-v3 bill response --
     identifier, title, latest_action_description, votes[], sponsorships[]. govbot's
     own sponsorships already carry the same name/classification/entity_type/primary
     fields api-v3 does, so no reshaping is needed there. Returns None if
@@ -703,9 +737,11 @@ def _normalize_bill_identifier(identifier):
     both sides compare on the same format. Anything that doesn't match a simple
     PREFIX-space-digits shape is returned unchanged rather than risk mangling an
     identifier format we don't recognize."""
-    match = re.match(r"^([A-Z]+)\s*0*(\d+)$", identifier)
+    # A trailing letter suffix (NE "LB1001A", "LR317CA": appropriation bills and constitutional
+    # amendments, which govbot writes with no space) is kept, OPEN-1126.
+    match = re.match(r"^([A-Z]+)\s*0*(\d+)([A-Z]*)$", identifier)
     if match:
-        return f"{match.group(1)} {match.group(2)}"
+        return f"{match.group(1)} {match.group(2)}{match.group(3)}"
     return identifier
 
 
@@ -832,6 +868,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
             tier2_ids = tier2_ids[:tier2_limit]
     print(f"  Running Tier 2 sub-record checks on {len(tier2_ids)} of {len(both)} "
           f"bills present in both...")
+    ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
         bill_session = own_session[identifier]
         label = f"{jurisdiction.upper()} {identifier} ({bill_session})"
@@ -840,6 +877,10 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         else:
             local = fetch_bill(LOCAL_API, LOCAL_KEY, jurisdiction, bill_session, identifier)
         live = govbot_index.get(identifier)
+        if local and local.get("votes"):
+            ours_with_votes += 1
+            if live and live.get("votes"):
+                both_with_votes += 1
         compare_bills(report, local, live, label,
                       conn=conn, jurisdiction_code=jurisdiction, session=bill_session,
                       blast_radius_cache=blast_radius_cache,
@@ -848,6 +889,14 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         if i % 250 == 0:
             print(f"    ...{i}/{len(tier2_ids)}")
 
+    # OPEN-1093: a vote comparison that saw no vote on govbot's side for ANY bill where ours
+    # has votes did not compare votes at all (the per-bill "local has MORE votes" warnings
+    # then only mean "govbot's votes were not read"). Say so as a failure, never as a pass.
+    if ours_with_votes and not both_with_votes:
+        report.record(FAIL, f"{jurisdiction.upper()} {session}: vote comparison did not run (govbot)",
+                      f"our copy has votes on {ours_with_votes} bills; govbot gave none on any of them "
+                      "(its vote_event_logs.jsonl was not found, was empty, or its layout changed again)")
+
     return {
         "govbot": len(public_ids), "local": len(local_ids),
         "missing": sorted(missing), "extra": sorted(extra),
@@ -855,6 +904,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "missing_docket_duplicate": sorted(docket_duplicate),
         "missing_by_prefix": breakdown_by_prefix(missing),
         "tier2_checked": len(tier2_ids),
+        "bills_with_votes_ours": ours_with_votes, "bills_with_votes_both": both_with_votes,
     }
 
 
@@ -1543,13 +1593,21 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
     classification a second time -- "no stage" means exactly what api-v3's bill-detail endpoint
     and text_extract.py already mean by it, nothing else.
 
-    0 bill versions is reported not-applicable (SKIP), never a vacuous pass or a ZeroDivisionError."""
+    0 bill versions is reported not-applicable (SKIP), never a vacuous pass or a ZeroDivisionError.
+
+    A paper whose saved document the recompute flagged not-a-version (`ddp_bill_version_document.
+    is_bill_version` false, OPEN-492; the same test api-v3 uses, OPEN-422: any flagged document)
+    has no stage by design, so it is left out of the count and reported in the detail (OPEN-1293).
+    A version with no document row, or an undecided (null) flag, still counts."""
     from openstates.utils.version_ordering import note_stage, STAGE_UNKNOWN
 
     cur = conn.cursor()
     cur.execute(
         """
-        SELECT v.note
+        SELECT v.note,
+               EXISTS (SELECT 1 FROM ddp_bill_version_document d
+                       WHERE d.bill_id = v.bill_id AND d.version_note = v.note
+                         AND d.is_bill_version IS FALSE) AS not_a_version
         FROM opencivicdata_billversion v
         JOIN opencivicdata_bill b ON b.id = v.bill_id
         JOIN opencivicdata_legislativesession ls ON ls.id = b.legislative_session_id
@@ -1557,23 +1615,29 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
         """,
         (_ocd_id(jurisdiction_code),),
     )
-    notes = [row[0] for row in cur.fetchall()]
-    return _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, STAGE_UNKNOWN)
+    rows = cur.fetchall()
+    notes = [note for note, not_a_version in rows if not not_a_version]
+    excluded = len(rows) - len(notes)
+    return _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, STAGE_UNKNOWN,
+                                          excluded=excluded)
 
 
-def _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown):
+def _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown, excluded=0):
     """The gate's verdict over a list of version notes, shared by the database mode above and the
     api-v3 mode (OPEN-958). The classifier is passed in so the api-v3 mode can hand it the core it
-    has checked (see load_stage_rules()) instead of whichever core the interpreter finds first."""
+    has checked (see load_stage_rules()) instead of whichever core the interpreter finds first.
+    `excluded` is how many papers flagged not-a-version the caller already left out of `notes`
+    (database mode only; api-v3 does not return the flag); it is only reported."""
     label = f"{jurisdiction_code.upper()}: version stage coverage"
     total = len(notes)
+    excluded_note = f"; {excluded} flagged not-a-version excluded" if excluded else ""
     if total == 0:
-        report.record(SKIP, label, "no bill versions for this jurisdiction")
+        report.record(SKIP, label, f"no bill versions for this jurisdiction{excluded_note}")
         return {"total": 0, "no_stage": 0}
 
     no_stage = sum(1 for note in notes if note_stage(note)[0] == stage_unknown)
     share = no_stage / total
-    detail = f"{no_stage}/{total} versions have no stage ({share:.1%})"
+    detail = f"{no_stage}/{total} versions have no stage ({share:.1%}){excluded_note}"
     if share > VERSION_STAGE_UNKNOWN_CEILING:
         report.record(FAIL, label,
                       f"{detail}, exceeds the {VERSION_STAGE_UNKNOWN_CEILING:.1%} ceiling")
