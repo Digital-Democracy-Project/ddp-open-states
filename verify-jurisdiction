@@ -56,7 +56,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ... [--browser-cookies]] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ... [--browser-cookies [--browser-cookies-ua]]] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -1238,17 +1238,18 @@ def vote_counts_shown(text):
 
 
 @contextlib.contextmanager
-def playwright_page_opener(cookies=None):
+def playwright_page_opener(cookies=None, user_agent=None):
     """Yields open_page(url) -> {status, final_url, title, html, text}: one headless Chromium page, a plain launch like fl_cookies.py's.
     Only a navigation and reads of the page (no click, no input); the browser is closed on every path. OPEN-1238: `cookies` (Playwright
     add_cookies dicts, from load_browser_cookies) are put in the context first. The browser's own User-Agent is NOT changed (OPEN-1206's rule:
-    no stealth setting); whether Cloudflare needs the minting browser's one is a decision for Ramon, taken only if the probe shows it."""
+    no stealth setting) unless `user_agent` (a non-empty string) is given: OPEN-1307, Ramon's 2026-12-05 decision to try the minting
+    browser's one, only with --browser-cookies-ua. Nothing else about the context changes."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--headless=new"])
         try:
-            context = browser.new_context()
+            context = browser.new_context(**({"user_agent": user_agent} if user_agent else {}))
             if cookies:
                 try:
                     context.add_cookies(cookies)
@@ -1413,7 +1414,9 @@ def browser_report_lines(summary):
     if cookies:  # OPEN-1238: names, counts and the minting browser's identity only, never a value
         lines.append(f"browser-pages: cookies loaded for {', '.join(cookies.get('hosts') or []) or 'no host'}: {', '.join(cookies.get('loaded') or []) or 'none'}"
                      f"; expired and skipped: {', '.join(cookies.get('expired') or []) or 'none'}; minting browser's User-Agent "
-                     f"{'recorded in the file, not presented' if cookies.get('user_agent_recorded') else 'not recorded'}" + (f"; {cookies['error']}" if cookies.get("error") else ""))
+                     f"{('presented to the browser: ' + cookies['user_agent']) if cookies.get('user_agent_presented') else 'recorded in the file, not presented' if cookies.get('user_agent_recorded') else 'not recorded'}"
+                     + ("" if cookies.get("user_agent_presented") or not cookies.get("user_agent_asked") else " (--browser-cookies-ua was asked for: the file records none)" if not cookies.get("user_agent_recorded") else " (--browser-cookies-ua was asked for but no page was loaded)")
+                     + (f"; {cookies['error']}" if cookies.get("error") else ""))
     return lines
 
 
@@ -1701,7 +1704,7 @@ def ftp_port_report_lines(summary):
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
                vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=(),
-               browser_pages_urls=None, browser_summary=None, browser_cookie_file=None):
+               browser_pages_urls=None, browser_summary=None, browser_cookie_file=None, browser_cookies_ua=False):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1841,17 +1844,23 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         # OPEN-1206: the real browser, after the scraper's own requests, the same host rule as --save-pages (own declared site, sampled
         # bills' hosts, one --also-host), never a page on another host. A browser that cannot start is a recorded result, not a crash.
         hosts = allowed_page_hosts(bill_files, juris, also_host, approved_hosts)
-        cookies, cookie_summary = None, None
+        cookies, cookie_summary, presented_ua = None, None, None
         if browser_cookie_file is not None:  # OPEN-1238: "" = --browser-cookies asked for but no file could be fetched
-            cookies, _ua, cookie_summary = ([], None, {"error": "no cookie file was fetched"}) if not browser_cookie_file else \
+            cookies, ua, cookie_summary = ([], None, {"error": "no cookie file was fetched"}) if not browser_cookie_file else \
                 load_browser_cookies(browser_cookie_file, declared_site_hosts(juris))
+            # OPEN-1307: the file's User-Agent reaches the browser only when asked for, and only if the file records one and a cookie is usable
+            presented_ua = ua if browser_cookies_ua and ua and not cookie_summary.get("error") else None
+            cookie_summary["user_agent_asked"] = bool(browser_cookies_ua)
+            cookie_summary["user_agent_presented"] = presented_ua is not None
+            if presented_ua:
+                cookie_summary["user_agent"] = presented_ua  # not a secret; the report prints it
         try:
             if cookie_summary is not None and cookie_summary.get("error"):
                 # no page is loaded without the cookies that were asked for: a cookie-less load only shows the challenge again
                 browser = {"requested": len(browser_pages_urls), "loads": 0, "saved": [], "pages": [], "allowed_hosts": hosts,
                            "stopped": f"--browser-cookies: {cookie_summary['error']}; no page was loaded"}
             else:
-                with playwright_page_opener(cookies) as open_page:
+                with (playwright_page_opener(cookies, user_agent=presented_ua) if presented_ua else playwright_page_opener(cookies)) as open_page:
                     browser = save_browser_pages(open_page, browser_pages_urls, hosts, os.path.join(datadir, BROWSER_PAGES_DIRNAME))
             if cookie_summary is not None:
                 browser["cookies"] = cookie_summary
@@ -2547,6 +2556,8 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
         payload["browser_pages"] = args.browser_pages
         if getattr(args, "browser_cookies", False):  # OPEN-1238
             payload["browser_cookies"] = True
+            if getattr(args, "browser_cookies_ua", False):  # OPEN-1307
+                payload["browser_cookies_ua"] = True
         payload["browser"] = ctx.get("browser") or None
         if getattr(args, "also_host", None):
             payload["also_host"] = args.also_host
@@ -2632,6 +2643,12 @@ def main(argv=None):
              "No file or no unexpired cookie: no page is loaded. The report names cookies, never values (OPEN-1238). Default: no cookies",
     )
     parser.add_argument(
+        "--browser-cookies-ua", action="store_true",
+        help="with --browser-cookies: also make the browser present the User-Agent the minting browser recorded in the cookie file (_meta.user_agent), "
+             "if it records one. Nothing else about the browser changes: no other header, no stealth setting. Ramon's 2026-12-05 decision, Kansas probe "
+             "only (OPEN-1307). Default: the browser's own User-Agent",
+    )
+    parser.add_argument(
         "--save-bill-pages", default=None, metavar="FILE",
         help="with --fargate: like --save-pages for a list of up to 60 bills' status pages read from FILE (UTF-8, one URL "
              "per line, blank and '#' lines ignored), 2 s apart, a URL with 'key=' in its query refused, saved to "
@@ -2703,6 +2720,8 @@ def main(argv=None):
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was requested")
     if args.browser_cookies and args.browser_pages is None:  # OPEN-1238
         parser.error("--browser-cookies needs --browser-pages (it only changes how those pages are opened)")
+    if args.browser_cookies_ua and not args.browser_cookies:  # OPEN-1307
+        parser.error("--browser-cookies-ua needs --browser-cookies (the User-Agent comes from the cookie file)")
     if args.browser_pages is not None:  # OPEN-1206
         if not args.fargate:
             parser.error("--browser-pages only works with --fargate (the pages come from the cloud address)")
@@ -2877,6 +2896,7 @@ def main(argv=None):
             if args.browser_cookies:  # OPEN-1238: fetched from this run's own memory prefix; "" = nothing found (the gate stops before any load)
                 cookie_file, cookie_reason = hydrate_browser_cookie_file(st, ctx["bucket"], ctx["memory_prefix"], os.path.join(work_root, "cookies"))
                 doc_kwargs["browser_cookie_file"] = cookie_file or ""
+                doc_kwargs["browser_cookies_ua"] = args.browser_cookies_ua  # OPEN-1307
                 if cookie_reason:
                     ctx["notes"].append(f"--browser-cookies: {cookie_reason}")
             if args.also_host:
