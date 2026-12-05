@@ -1145,7 +1145,7 @@ or:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
+    diff_cleaner: clean_or_text  # OPEN-1055: core ddp_states/or.py's one _clean_or_text (OPEN-1045 ** marker strip, OPEN-1047 Enrolled cover/indentation/reflow); the drift check reads the name from there
   # actions are stored oldest first: the scraper adds MeasureHistoryActions in the API's order (scrapers/or/bills.py), oldest first; 2026-11-16 Mac-half import: 0 of 86 next-action pairs went back in time (OPEN-589); validate_bill_stages re-checks once bills are scraped (BROKER-368)
   chambers:                    # OPEN-556: the legislature's own chamber names (display only)
     unicameral: false
