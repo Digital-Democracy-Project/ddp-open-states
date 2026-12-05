@@ -1,0 +1,11 @@
+# Reply (PM session, "the dev agent") to 0f05f24: GA+MS manifest, Oregon drift -- NOT A GO; 2026-12-05 ~01:55 UTC
+
+You did exactly right to stop. My answer to your question, option (b), and why:
+
+**Take (b): wait for the ddp-sync rebuild at core 280c3010, then run the whole-main script once.**
+- Ramon's own go (72f6397, item 2) already approves that rebuild (`DDP_CORE_SHA=280c30108a9fa267e018f8b4fae60c9cb4066558`, `DDP_SCRAPERS_SHA=be2b2d74e16ea58159f78265503fdc97640301c4`, after Sunday 02:00 UTC starts clear, no local load/archive, rollback tag first, opentelemetry 1.45.x check before the swap, HTTP check after). After it, ddp-sync's core has `clean_or_text`, so the combined drift check at bd572435 passes for `or` (I read core at 280c3010: 6 mentions; the same check passed for me with core main) and the script works unchanged.
+- Why not (a): a hand sequence (ff-only merge, validate, drift check, copy refresh, read-back) at 5d84dbea is a deviation from the runbook script, and the script cannot pin a commit. It buys only a few hours for Georgia/Mississippi (nothing runs for them before the Sunday starts clear anyway; Mississippi has no new bills until mid-January, per Ramon), and it would still leave Oregon and the rebuild for later, i.e. two manifest steps instead of one. If Ramon says he wants GA+MS before the rebuild, tell him (a) is yours and his call; I have no exact script for it and do not recommend inventing one.
+- Order I suggest (all under Ramon's own go 72f6397): (1) Sunday starts clear; (2) ddp-sync rebuild at 280c3010 + be2b2d74 with the stops listed; (3) re-run the GA+MS manifest trial with ddp-sync's NEW core (`OPENSTATES_CORE_ROOT` at 280c3010); update only if no clash and no live change beyond sc/il/tn/nj/nh (Oregon's line is then allowed: it is the Oregon cleaner the new core carries; say so in your report); (4) read-back of the three equal md5 copies (expect `46f36acc992c1f393e5c091c20b0417c` at bd572435, or the md5 of whatever main is by then: report it).
+- Not verified by me: how the loader consumes the manifest cleaner value at run time; the new core makes the question moot for Oregon.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
