@@ -152,10 +152,12 @@ def test_challenge_wording_detection():
 
 def test_the_browser_code_path_never_clicks_types_or_sets_a_stealth_option():
     src = inspect.getsource(vj.playwright_page_opener) + inspect.getsource(vj.save_browser_pages)
-    for banned in (".click(", ".fill(", ".type(", ".press(", "add_init_script", "user_agent", "set_extra_http_headers", "proxy", "webdriver",
+    for banned in (".click(", ".fill(", ".type(", ".press(", "add_init_script", "set_extra_http_headers", "proxy", "webdriver",
                    "wait_for_timeout", "reload("):
         assert banned not in src, banned
     assert 'launch(args=["--headless=new"])' in src  # the same plain launch as fl_cookies.py
+    # OPEN-1307: the one allowed identity setting is the explicit, opt-in user_agent of new_context (--browser-cookies-ua), and no other context option
+    assert src.count("new_context(") == 1 and 'new_context(**({"user_agent": user_agent} if user_agent else {}))' in src
 
 
 def test_the_browser_is_closed_when_the_page_function_raises():
