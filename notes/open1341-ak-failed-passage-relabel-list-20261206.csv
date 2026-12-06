@@ -1,0 +1,6 @@
+id,jurisdiction,bill,date,chamber,motion_text,floor_step,voters,yes,no,field,old,new
+ocd-vote/4db8428f-514b-4c7b-82b1-7933d38a80e5,ak,SCR 15,2026-03-25,upper,(S) FAILED PASSAGE Y12 N7 A1 #2060,,20,,,,,passage
+ocd-vote/82bdc315-bdec-4475-b382-a84fbbad0084,ak,HCR 12,2026-03-23,lower,(H) FAILED PASSAGE Y23 N16 E1 #1939,,40,,,,,passage
+ocd-vote/a22de657-845e-4130-8627-05bd3b9e632c,ak,HB 110,2026-05-20,upper,(S) FAILED PASSAGE Y9 N11 #2837,,20,,,,,passage
+ocd-vote/a51c2e8f-49cb-4bdf-9d56-4967b638fd4f,ak,HCR 7,2025-05-13,lower,(H) FAILED PASSAGE Y21 N19 #1179,,40,,,,,passage
+ocd-vote/f81d9717-f9c1-4c20-b424-3a8bed435b78,ak,SCR 3,2025-04-11,lower,(H) FAILED PASSAGE Y25 N12 E3 #662,,40,,,,,passage
