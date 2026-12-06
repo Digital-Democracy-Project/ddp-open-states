@@ -131,7 +131,9 @@ from urllib.parse import urljoin, urlparse, urlsplit
 from validate_jurisdictions import load_and_validate, scraper_module_for
 # OPEN-445: shared with quality_check.py's Stage 3 gates -- the one implementation of each rule,
 # not a second copy in a script that can't be `import`ed by name (no .py extension).
-from qa_primitives import ocd_jurisdiction_id, count_people_loaded
+from qa_primitives import (
+    ocd_jurisdiction_id, count_people_loaded, unlabelled_failed_votes_summary, unlabelled_failed_votes_lines,
+)
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -2075,6 +2077,17 @@ def run_gate_e(conn, st, scrapers_source_dir):
             details.append(f"sample motion texts already in local DB: {rows}")
         else:
             details.append("no vote events in local DB yet to sample motion texts from")
+        # OPEN-1342, ADVISORY: details only, never a status change (this gate's pass/warn is the block check
+        # below, and classify_probe reads the status). The same list quality_check.py --structural prints.
+        try:
+            details.append("WARNING (advisory, OPEN-1342) failed whole-chamber votes with no passage label:")
+            details += [f"  {line}" for line in unlabelled_failed_votes_lines(unlabelled_failed_votes_summary(conn, st))]
+        except Exception as e:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            details.append(f"  could not be listed ({type(e).__name__})")
 
     if has_block:
         return GateResult("E", False, "pass", f"motion_classification.yaml has a '{st}' block", details=details)

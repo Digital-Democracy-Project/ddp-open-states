@@ -20,6 +20,7 @@ after-load alert (through unmatched-voters.py); both read the same _JURISDICTION
 """
 import functools
 import os
+import re
 
 MANIFEST_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "jurisdictions.yaml")
 
@@ -233,3 +234,92 @@ def unmatched_voters_result(state, database_url, connect=None, manifest_path=MAN
     for entry in result["names"]:
         entry["accepted"] = entry["name"] in accepted
     return {"state": state, **result}
+
+
+# ── Failed whole-chamber votes with no passage label (OPEN-1342) ─────────────────────────────────────────
+# ADVISORY only: a list for a person to judge, never a gate. Trial counts are not verified gaps.
+# A "whole chamber" vote is told apart from a committee vote by how many voters are named on it; the cutoff
+# below is a HEURISTIC (a small chamber or a committee-of-the-whole vote can fall on the wrong side), not a rule.
+WHOLE_CHAMBER_MIN_NAMED_VOTERS = 10
+# Substring matches on the motion text, case-insensitive; "pass" also reads "passage", "adopt" reads "adopting".
+_PASSAGE_WORDS = ("pass", "adopt", "concur", "third reading", "final", "reject", "defeat", "not agree")
+_NOT_PASSAGE_WORDS = ("amendment", "rule", "committee", "tabling", "reconsideration", "recommit")
+
+_UNLABELLED_FAILED_CHAMBER_VOTES = """
+        SELECT b.identifier, ls.identifier, ve.start_date, ve.motion_text,
+               (SELECT count(*) FROM opencivicdata_personvote pv WHERE pv.vote_event_id = ve.id
+                  AND coalesce(pv.voter_name, '') <> '')
+        FROM opencivicdata_voteevent ve
+        JOIN opencivicdata_organization o ON o.id = ve.organization_id
+        JOIN opencivicdata_bill b ON b.id = ve.bill_id
+        JOIN opencivicdata_legislativesession ls ON ls.id = ve.legislative_session_id
+        WHERE ls.jurisdiction_id = %s
+          AND ve.result = 'fail'
+          AND o.classification IN ('upper', 'lower')
+          AND coalesce(array_length(ve.motion_classification, 1), 0) = 0
+        ORDER BY ve.start_date, b.identifier
+"""
+
+
+def _tidy(text):
+    return " ".join((text or "").split())
+
+
+def is_unlabelled_failed_passage_candidate(motion_text, named_voters, min_named_voters=WHOLE_CHAMBER_MIN_NAMED_VOTERS):
+    """The text and voter-count half of the rule (the failed / chamber / empty-label half is the query's):
+    enough named voters, a passage-like word, and none of the not-passage words."""
+    text = _tidy(motion_text).lower()
+    return (named_voters >= min_named_voters
+            and any(w in text for w in _PASSAGE_WORDS)
+            and not any(w in text for w in _NOT_PASSAGE_WORDS))
+
+
+def vote_wording_pattern(motion_text):
+    """The wording with the chamber prefix, page numbers ('#2837'), tally tokens (Y9, N11, A1, E3) and
+    other digits taken out, so the same wording on different bills and days is one pattern."""
+    text = _tidy(motion_text)
+    text = re.sub(r"^\([A-Za-z]\)\s*", "", text)
+    text = re.sub(r"#\s*\d*", " ", text)
+    text = re.sub(r"\b[A-Za-z]\d+\b", " ", text)
+    text = re.sub(r"\d+", " ", text)
+    return _tidy(text)
+
+
+def unlabelled_failed_chamber_votes(conn, st, min_named_voters=WHOLE_CHAMBER_MIN_NAMED_VOTERS):
+    """Read-only. Vote events of the jurisdiction that failed, by a whole chamber (upper or lower, at least
+    `min_named_voters` named voters), with an empty motion_classification, and whose text reads like a passage
+    vote and not like an amendment, rule, committee, tabling, reconsideration or recommit. Returns dicts
+    {bill, session, date, text, voters} (text with its whitespace tidied)."""
+    cur = conn.cursor()
+    cur.execute(_UNLABELLED_FAILED_CHAMBER_VOTES, (ocd_jurisdiction_id(st),))
+    return [
+        {"bill": bill, "session": session, "date": date, "text": _tidy(text), "voters": voters}
+        for bill, session, date, text, voters in cur.fetchall()
+        if is_unlabelled_failed_passage_candidate(text, voters, min_named_voters)
+    ]
+
+
+def unlabelled_failed_votes_summary(conn, st):
+    """{"events": N, "patterns": [{"pattern", "count", "bill", "date", "text"}, ...]}, the biggest pattern first,
+    each with one sample (its first event by date). The one function behind quality_check.py's --structural
+    section and verify-jurisdiction's probe report."""
+    groups = {}
+    for ev in unlabelled_failed_chamber_votes(conn, st):
+        key = vote_wording_pattern(ev["text"])
+        if key not in groups:
+            groups[key] = {"pattern": key, "count": 0, "bill": ev["bill"], "date": ev["date"], "text": ev["text"]}
+        groups[key]["count"] += 1
+    patterns = sorted(groups.values(), key=lambda g: (-g["count"], g["pattern"]))
+    return {"events": sum(g["count"] for g in patterns), "patterns": patterns}
+
+
+def unlabelled_failed_votes_lines(summary):
+    """The advisory as plain lines (no bullets, no colour) for both printers."""
+    if not summary["patterns"]:
+        return ["none"]
+    lines = [f"{summary['events']} event(s) in {len(summary['patterns'])} wording pattern(s); judge each pattern "
+             "once: passage (then a motion-rules block change) or not passage. Not verified as gaps; the "
+             f"{WHOLE_CHAMBER_MIN_NAMED_VOTERS}-named-voter cutoff is a heuristic."]
+    for g in summary["patterns"]:
+        lines.append(f"{g['count']} x {g['pattern']!r}; sample: {g['bill']} {g['date']} {g['text']!r}")
+    return lines
