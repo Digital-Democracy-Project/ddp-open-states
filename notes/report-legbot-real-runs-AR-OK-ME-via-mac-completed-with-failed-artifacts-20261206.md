@@ -1,0 +1,11 @@
+# Report 12-06 19:43 to 20:07 UTC: LegBot real runs for Arkansas 2027, Oklahoma 2027, Maine 133R1 via the Mac's ddp-sync, under Ramon's own go 3a6ed28. One run each, no retry, one at a time. Voatz untouched.
+**Request (all three):** `dry_run` false, nine artifact types of the pipeline's list, concept statements true (this instance's hook setting), `include_org_research` false, `limit` null, `retry_failed` false, `include_policy_statement` false, `background` true, `X-DDP-Environment: prod`, no automated-trigger header. Mac status read before each start: pause `running`, no LegBot run in flight, no lock.
+| Run | Accepted to end (UTC) | Considered | Processed | Skipped empty | Duration | Result |
+|---|---|---|---|---|---|---|
+| AR 2027 `legbot-session-f99db9da8ab3` | 19:43:52 to 19:51:53 | 22 | 22 | 0 | 480 s | completed, success true |
+| OK 2027 `legbot-session-ee56a8c4ffc3` | 19:51:55 to 20:04:13 | 31 | 31 | 0 | 729 s | completed, success true |
+| ME 133R1 `legbot-session-fe9ce4edf6ca` | 20:04:14 to 20:07:29 | 12 | 12 | 0 | 182 s | completed, success true |
+**Artifacts in the broker afterwards (read-only, per session):** AR: 22 bills, 176 artifacts: **146 complete, 30 failed** (failed by type: bill_opposing_orgs 13, bill_pros_cons 6, bill_vote_yes_frame 3, bill_vote_no_frame 2, bill_summary 2, bill_impact_analysis 2, bill_supporting_orgs 2). OK: 31 bills, 248 artifacts: **231 complete, 17 failed** (bill_opposing_orgs 16, bill_pros_cons 1). ME: **9 bills in the broker (the run processed 12)**, 72 artifacts: **53 complete, 19 failed** (bill_opposing_orgs 9, bill_pros_cons 7, bill_supporting_orgs 3). Every failure has `failure_stage: generation`. Eight types per bill; no bill_changelog row (none for a first version). Failure shares: AR 17 percent, OK 6.9 percent, ME 26 percent of artifacts. I did not retry or look into causes (the `bill_opposing_orgs` pattern matches the earlier WA/NC/UT findings).
+**Not understood, not guessed:** Maine's run processed 12 bills but the broker holds 9 Bill rows for 133R1 (3 fewer); I did not look into which three or why (the earlier OPEN-297 gating mismatch is one possible family, unproven).
+**Not done:** no retry, no resend, no 2026 session, Iowa's LegBot is separate (its scrape is still running). Public go-live for Arkansas stays 12-20.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
