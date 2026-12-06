@@ -142,6 +142,8 @@ REMOVED_FIELDS = {
              "voatz block back",
     "enrollment.legbot_send_abstract": "removed by OPEN-1053: the summary-to-LegBot route was dropped (Ramon 2026-11-30); "
                                        "ddp-sync's sender goes with SYNC-215, so no per-state flag is kept",
+    "enrollment.replica_routing": "removed by OPEN-1328: the broker switches a state on from its go-live status "
+                                  "(BROKER-715), not from a flag here; a stray copy on a host must not pass quietly",
     "actions": "removed by OPEN-544: every state's bill actions are stored oldest first (fixed in the scrapers: LA, NE, "
                "NC, US), so actions.newest_first was false everywhere and nothing reads it; a state found storing them "
                "newest first is fixed in its scraper, not labelled here",
@@ -163,9 +165,8 @@ ENROLLMENT_FIELDS = {
     "cloud_path": bool,       # ddp-sync openstates_scrape.cloud_path (+ memory_backend)
     "api_smoke_test": bool,   # start-os-api.sh's boot smoke test
     "qa_sweep": bool,         # quality_check.py JURISDICTIONS
-    # OPEN-330: the two lists that live in an env var on each host, not in git. Compared with the live values
+    # OPEN-330: a list that lives in an env var on the host, not in git. Compared with the live value
     # by `check-jurisdiction-drift.py --live NAME=VALUE` (and by ddp-sync's daily check for its own env).
-    "replica_routing": bool,  # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads from the replica
     "legbot_replica": bool,   # LegBot reads text from the replica (ddp-sync reads it here; its env list is deleted, SYNC-157)
     "broker_bill_event_signal": bool,  # SYNC-157: ddp-sync asks the broker to check bill events after a scrape (SYNC-128)
 }
