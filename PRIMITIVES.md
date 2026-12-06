@@ -996,6 +996,11 @@ and 7 pages off), and two events of ONE scrape are never merged (HB 289 #1911 / 
 to `GOVBOT_SUPERSEDED_COPY_STATES` only after showing its extras are superseded copies the same way; do not build a
 second dedup of govbot's votes, and do not change the scraper or the vote key for this.
 
+**govbot's latest action (OPEN-1339).** `_govbot_latest_action_description(actions)` takes the newest date and, among
+actions on that same date, the LAST one in file order (govbot's file is chronological within a day). Plain `max()` returns
+the FIRST of equal dates, which made 712 of Alaska's 856 bills show a false "latest_action differs" (70 remain, all real
+spelling or ordering differences). Do not go back to `max(key=date)` alone, and do not add a second govbot latest-action reader.
+
 `GOVBOT_SESSION_GROUPS` (OPEN-847) is the one table for "govbot keeps as one session folder what
 we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -> 2026+2026s1;
 `("ok", "2026")` -> 2025+2026: govbot's `2026` is Oklahoma's whole biennium, OPEN-1227).

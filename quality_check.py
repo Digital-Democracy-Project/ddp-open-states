@@ -632,10 +632,14 @@ def _govbot_latest_action_description(actions):
     govbot's metadata.json only has the full `actions` list. Sorts by date rather
     than trusting array order -- govbot's own actions do appear chronological in
     practice, but nothing in the schema guarantees it, and getting this wrong would
-    silently corrupt the one field compare_bills() diffs most often."""
+    silently corrupt the one field compare_bills() diffs most often.
+    Among actions on the same date the LAST one in file order wins (OPEN-1339): the
+    file is chronological within a day, and plain max() returns the FIRST of equal
+    keys, which made ~700 of Alaska's 856 bills show a false "latest_action differs"."""
     if not actions:
         return ""
-    return max(actions, key=lambda a: a.get("date") or "").get("description") or ""
+    _, latest = max(enumerate(actions), key=lambda ia: (ia[1].get("date") or "", ia[0]))
+    return latest.get("description") or ""
 
 
 def _govbot_vote_event_shape(raw, first_seen=None):
