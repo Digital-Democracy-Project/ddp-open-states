@@ -2159,6 +2159,64 @@ md:
     epic: OPEN-674
     evidence: notes/probe-all-20261031/md/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-674
 
+# written by new-jurisdiction ks --from-probe notes/probe-all-20261031/ks/ on 2026-11-29 (OPEN-461, OPEN-980; held draft, status probing)
+ks:
+  name: Kansas
+  status: probing
+  scraper_module: ks      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:ks/government"
+  scrape:
+    probe_urls: [https://www.kslegislature.gov]   # OPEN-887: the host the scraper reads (KSBillScraper, KSEventScraper and KSVoteScraper all use BASE_URL https://www.kslegislature.gov); the start-of-task connect test. The v112 50-bill probe made 118 requests with no 403, 429 or challenge (prod note 27afd83)
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ks-specific entry in ddp-sync yet
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: true           # OPEN-980: true, confirmed. Kansas registers a SEPARATE votes scraper (scrapers/ks/__init__.py: scrapers = {bills, events, votes: KSVoteScraper}; scrapers/ks/votes.py). Its probes show 0 vote events in 10 and 50 bills (v110 prod notes d3f5211, b0c116b; v111 52bd3b6; v112 27afd83): why it is 0 (whether the probe asks for the votes scraper, or the scraper yields nothing) is not established here; see OPEN-1152 and the go-live ticket OPEN-974's votes line
+    start_filter: false            # OPEN-980: false, confirmed. KSBillScraper.scrape(self, session=None) has no start= argument (scrapers fork main, scrapers/ks/bills.py), so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ks-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # NEEDS HUMAN REVIEW
+    fargate_safe: true  # NEEDS HUMAN REVIEW
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # NEEDS HUMAN REVIEW
+  chambers:                    # OPEN-556, source: Senate and House of Representatives: kslegislature.gov home page, checked 2026-11-29 (nav 'About the Senate' / 'About the House', seals 'Kansas Senate' / 'Kansas House of Representatives')
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/ks/report.md   # on notes/ops-handoff (Fargate half 2026-10-31); newer: v112 50-bill probe YELLOW (prod note 27afd83, 2026-12-01); go-live ticket OPEN-974
+
 # written by new-jurisdiction from the 2026-10-31 Fargate probe result.json (notes/probe-all-20261031/ak) on 2026-12-01 (OPEN-461)
 ak:
   name: Alaska
