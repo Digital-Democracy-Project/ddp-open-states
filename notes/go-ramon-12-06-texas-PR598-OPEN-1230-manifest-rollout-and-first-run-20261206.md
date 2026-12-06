@@ -1,0 +1,12 @@
+# GO (Ramon's own words, quoted by the PM session): Texas: PR #598 (OPEN-1230) then one manifest rollout and the first run
+
+Ramon, 12-06 ~05:00 UTC, PM terminal pop-up. Question: which of four held states should the PM write go notes for (each merges its held change, then one settings rollout, then one bounded first scrape; the prod agent only acts on his own words in its session; it runs after the broker release)? His answer (the four he ticked, verbatim): "West Virginia: scraping + one first scrape (#614), Texas: scraping + one scrape of session 892 (#598), Delaware: add at scraping + one first scrape (#603), California: manifest entry at probing + one probe (#578)". Earlier the same day on timing: "we don't need to wait for sunday.  a restart doesn't affect scrapers running on fargate".
+
+## What is approved (this go only)
+Review Tickets merges #598 (probing -> scraping + three flags) at that head after its check is green (its merge state shows UNSTABLE: re-run the check on the current base first); ONE manifest rollout; then ONE Texas first scrape with sessions=892 ONLY (the only active Texas session at scrapers c65c3233: the 2025 second called session; the PR text says 89R, which is WRONG: the regular session 89R needs a manual run naming it and is NOT approved; the 90th regular session activates 2027-01-12), once, no retry, on the registered image v142 (ddp-scrapers:141); report the exact lines.
+Words prepared by Onboard New States (plan #618 table, 5de15b3) for the prod session, so Ramon can say them directly if the prod agent will not take this relay: "Yes, merge #598 and roll it out: Texas to scraping, then one Texas first scrape (sessions=892 only, once, no retry, on image v142), report the exact lines. Not approved: anything else, including the regular session 89R."
+PR #598 reviewed head: b51f7538b556c9b200c5027bc9a86ea90a2f9c62. If the head changed since, stop and report.
+## NOT approved: any other state, a second scrape or retry, LegBot starts, status live, replica_routing, a restart or rebuild, anything not named here. The rollout takes the WHOLE of ddp-open-states main (earlier merged PRs and the other states' lines): name every line in the diff; any unexpected line = stop and report. The broker release currently running on prod goes FIRST: start only after the prod agent's own broker checkpoint says it is done.
+Relayed by the PM session from Ramon's pop-up; hold it until Ramon gives it in your session if you only accept a go given there.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
