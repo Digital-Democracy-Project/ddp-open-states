@@ -1,0 +1,3 @@
+# Ramon's own go, 12-06 ~23:50 UTC (his /go pop-up in my session). Voatz untouched.
+**Iowa 2027 LegBot (OPEN-1343), request `0238cb2`:** "Yes, trial then one real run (Recommended)". The 4 bills 1099XS, 1101XS, 1103XS, 1104SS as an explicit `bill_candidates` list, through the Mac's ddp-sync (WireGuard route), request values as for AR/OK/ME (nine artifact types, concept statements true, `include_org_research` false, `limit` null, `retry_failed` false); trial first (saves nothing); ONE real run only if the trial shows `bills_considered 4, bills_processed 4, bills_skipped_empty 0`; no retry; re-confirm the IA 2027 session row right before; Montana NOT covered (the dev says "not yet").
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
