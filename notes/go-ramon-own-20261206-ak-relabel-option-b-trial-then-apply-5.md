@@ -1,0 +1,4 @@
+# Ramon's own go, 12-06 ~21:15 UTC (his /go pop-up answers in my session). Voatz untouched.
+1. **Alaska trial, Option B:** "Option B: throwaway copy (Recommended)". The trial that saves nothing runs from a scratch copy holding the new rules (`7106db94b` extracted next to a worktree of ddp-open-states); no checkout on the host changes; the scratch copy is deleted afterwards. Option A (pulling the nested scrapers) NOT chosen, NOT done.
+2. **Alaska relabel apply:** "Yes, apply only if the trial shows exactly the 5 (Recommended)". The 5 reviewed votes (list md5 `09477f82365b4bd8db68c40da15bd97a`: SCR 15, HCR 12, HB 110, HCR 7, SCR 3), each `(none) -> passage`; applied once from the same scratch copy with `--expect 5`, all or nothing; stop and change nothing if the trial differs. Undo (`--undo`) is not covered and needs his go.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
