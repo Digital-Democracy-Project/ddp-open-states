@@ -23,6 +23,23 @@ aj = importlib.util.module_from_spec(_SPEC)
 sys.modules["advance_jurisdiction"] = aj
 _LOADER.exec_module(aj)
 
+
+# OPEN-1305: nothing in this file may write the checked-in jurisdictions.yaml. Two guards:
+# (1) the script's default path (cwd-relative "jurisdictions.yaml", i.e. the real file when pytest runs from the
+# repo) is pointed at a missing temp path, so a call that forgets --manifest fails instead of writing the real file;
+# (2) the real file's bytes are compared before and after every test.
+_REAL_MANIFEST = os.path.join(_HERE, "jurisdictions.yaml")
+
+
+@pytest.fixture(autouse=True)
+def _real_manifest_is_never_written(tmp_path, monkeypatch):
+    with open(_REAL_MANIFEST, "rb") as f:
+        before = f.read()
+    monkeypatch.setattr(aj, "DEFAULT_MANIFEST_PATH", str(tmp_path / "no-default-manifest.yaml"))
+    yield
+    with open(_REAL_MANIFEST, "rb") as f:
+        assert f.read() == before, "a test changed the checked-in jurisdictions.yaml"
+
 # A probing entry as new-jurisdiction writes it (every enrollment flag false, comments kept), then a
 # neighbour that must never be touched.
 MANIFEST = """# header comment
@@ -265,3 +282,8 @@ def test_a_live_state_cannot_get_past_the_validator_with_a_missing_null_or_misty
     errors = validate(data)
     assert errors, f"{flag}={bad!r} was accepted for a live state"
     assert any(f"pa.{section}.{key}" in e for e in errors)
+
+
+def test_a_call_without_manifest_does_not_reach_the_real_file():
+    with pytest.raises(FileNotFoundError):
+        aj.main(["pa", "scraping"])
