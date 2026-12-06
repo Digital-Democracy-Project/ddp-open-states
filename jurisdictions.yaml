@@ -2973,3 +2973,61 @@ ny:
   onboarding:
     epic: OPEN-1083
     evidence: notes/probe-all-20261031/ny/report.md   # on notes/ops-handoff (10-31 RED: NEW_YORK_API_KEY missing, gates A and D); newer: v110 probe 12-01 gates A to D and I pass, 3 bills and 5 Senate vote events, key accepted (prod note 5417ca9); v119 100-bill probe (12-02, dc83209) NOT read by prod yet; go-live ticket OPEN-1083
+
+# Vermont (OPEN-1236, go-live OPEN-1068): entry only, nothing enrolled. Facts from the v110 and v117 Fargate probes (prod reads d3f5211 and the 12-02 60-bill reply: 60 bills in 370 s, gates A-D F I pass, no 403/429) and scrapers/vt on origin/main 33d16e74f
+vt:
+  name: Vermont
+  status: probing
+  scraper_module: vt      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:vt/government"
+  scrape:
+    probe_urls: [https://legislature.vermont.gov]   # OPEN-887: the one host the scraper reads (scrapers/vt/bills.py, events.py, committees.py)
+    allow_duplicates: false
+    timeout_s: 21600               # OPEN-1236: left at the 6h default on purpose. The scraper paces itself at 20 requests a minute (scrapers/vt/__init__.py SCRAPELIB_RPM=20); the v117 probe took 6.15 s a bill (60 bills, 370 s), so even 2,000 bills is about 3.4 h. The session's real size is unknown until the first scrape (estimate only)
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # OPEN-1236: correctly false. Vermont registers only bills and events (scrapers/vt/__init__.py); votes are read inside bills.py (1 vote event in 60 bills in the v117 probe, OPEN-1073)
+    start_filter: false            # OPEN-1236: correctly false. VTBillScraper.scrape(self, session=None) has no start= argument, so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no vt-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1236: none. No 403, 429 or challenge in the v110 and v117 Fargate probes (0 refusals saved); the site throttles, so the scraper paces itself (20 requests a minute)
+    fargate_safe: true  # OPEN-1236: true. The probes ran on Fargate and finished; no cookie needed (profile none)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1236: none. No Vermont text has been read for a measured need (gate C: application/pdf and text/html); revisit after the first scrape (checklist, text checks)
+  chambers:  # OPEN-1236: confirmed 2026-12-03 on the legislature's own home page (https://legislature.vermont.gov/, one plain GET, HTTP 200): its section headings read "The House of Representatives" and "The Senate". Vermont is bicameral: one General Assembly (150 Representatives, 30 Senators)
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/reply-VT-60-bill-probe-one-vote-event-OPEN-1073-20261202.md   # on notes/ops-handoff (v117 60 bills YELLOW; v110 prod note d3f5211); older: notes/probe-vtnm-20261031/vt/report.md; go-live ticket OPEN-1068
