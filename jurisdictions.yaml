@@ -2741,6 +2741,64 @@ dc:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/dc/report.md   # on notes/ops-handoff (10-31 RED, key missing); newer: v110 and v112 probes YELLOW (prod notes 5417ca9, 27afd83, 2026-12-01); go-live ticket OPEN-1070
 
+# Delaware (OPEN-1231, go-live OPEN-1023): the first full read. Facts from the v115 Fargate probe (prod note 43217ed: YELLOW, 5 bills in 105.9 s, 21.19 s a bill, 101 requests, 4 of 4 vote events with named voters equal to counts, 0 refusals) and scrapers/de on origin/main
+de:
+  name: Delaware
+  status: scraping
+  scraper_module: de      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:de/government"
+  scrape:
+    probe_urls: [https://legis.delaware.gov]   # OPEN-887: the one host the scraper reads (scrapers/de/bills.py, events.py, committees.py)
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- the local-scrape ceiling; the cloud run is bounded by fargate_max_wait_s and the stall stop (the Minnesota shape)
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: false           # OPEN-1231: correctly false. Delaware registers only bills and events (scrapers/de/__init__.py); votes are read inside bills.py (4 vote events in the 5-bill v115 probe)
+    start_filter: false            # OPEN-1231: correctly false. DEBillScraper.scrape(session, start_page, end_page) takes a listing page range, not a start= date, so every run walks everything
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: 129600     # SYNC-157: 36 h alert age for the first full walk (OPEN-1231; Ramon said raise it). 21.19 s a bill from the v115 probe (5 bills, about 20 requests a bill) gives about 8.7 h; the 101-bill v108 run points at 18 to 26 h, so 36 h covers the worst case with margin. It is an alert age, not a stop (OPEN-477); the 45 min stall stop still applies. Lower it after the first walk; use the v117/v119 100-bill seconds per bill when they are read
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: true
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no de-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: true
+    search_refresh: false
+    embedding: false
+    cloud_path: true
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1231: none. No 403, 429 or challenge in the v115 Fargate probe (0 refusals, no error files)
+    fargate_safe: true  # OPEN-1231: true. The probe ran on Fargate and finished; no cookie needed (profile none)
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1231: none. No Delaware text has been read for a measured need; revisit after the first scrape (text checks)
+  chambers:  # OPEN-1231: read 2026-12-03 on the legislature's own pages (https://legis.delaware.gov/ and /Chambers/House/AssemblyMembers, two plain GETs, HTTP 200): the site names the chambers "Senate" and "House" ("House Bills", "All Representatives", /Chambers/House/...). "Senate" is confirmed. "House of Representatives" (the constitutional long form, and what the scraper and the neighbouring states use) is NOT printed on either page, so the lower name is the long form by convention, unconfirmed on the site. Delaware is bicameral: one General Assembly
+    unicameral: false
+    upper: Senate
+    lower: House of Representatives
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/de/report.md   # on notes/ops-handoff (10-31); newer: v115 probe YELLOW (prod note 43217ed, reply-v115-probes-read-MO-15b-ND-DE-SD-100); go-live ticket OPEN-1023
+
 # hand-edited from new-jurisdiction output, from the 2026-12-01 v110/v115 Fargate probes (prod reads b0c116b, d3f5211; YELLOW: A to D pass, E WARN no ar motion block, I WARN 0 vote events because the 2027 session has not opened) and scrapers/ar on origin/main 2026-12-02 (OPEN-1022); the Alaska/Colorado pattern: entry only, nothing enrolled
 ar:
   name: Arkansas
