@@ -159,7 +159,7 @@ recreate until ddp-broker has been switched to the EC2 api-v3); read that commen
 mac|ec2 --ddp-sync-root <ddp-sync checkout> [--dry-run] [--state XX]` (the gates, the pull, the checks on the pulled file, then the
 copy for api-v3, then the container checks and the values read back; see PRIMITIVES.md). Run it with `--dry-run` first and
 paste both outputs into the evidence comment. The dry run checks the incoming list with the incoming validator and drift
-check (OPEN-532), so a merge that changes the list's rules no longer needs "pull first, then the script". It restarts nothing. Its "is a scrape running?" gate also sees a job started by hand behind `nohup`, `caffeinate`, `time`, `sudo` and the like (OPEN-488). **If a check fails after the pull, the pulled checkout stays but
+check (OPEN-532), so a merge that changes the list's rules no longer needs "pull first, then the script". It restarts nothing. It does not wait for cloud (Fargate) scrape tasks: they run the image's own copy and never read the checkout (OPEN-1334; `--check-ecs` asks for the old check); it still refuses within 10 minutes of the 02:00, 02:30 and 03:00 UTC ddp-sync jobs, which read the checkout as they start. Its "is a scrape running?" gate also sees a job started by hand behind `nohup`, `caffeinate`, `time`, `sudo` and the like (OPEN-488). **If a check fails after the pull, the pulled checkout stays but
 api-v3 keeps serving the previous list** (its copy is made only after the checks pass): fix the list on `main`, pull, rerun.
 
 **`com.ddp.openstates-api` and `com.ddp.openstates-db-backup` are system LaunchDaemons**
