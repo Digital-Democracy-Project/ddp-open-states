@@ -658,8 +658,9 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["ny"] == ("Senate", "Assembly")  # OPEN-1084: from the scraper's own code, not a rendered legislature page (OPEN-556); recheck pending
     assert names["nj"] == ("Senate", "Assembly")  # OPEN-1295: the legislature's site navigation; "General Assembly" is the formal name only
     assert names["sc"] == ("Senate", "House of Representatives")  # OPEN-1302: scstatehouse.gov home page (checked 2026-11-29)
+    assert names["wi"] == ("Senate", "Assembly")  # OPEN-1235: Blue Book (legis.wisconsin.gov); the lower house is the Assembly
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj", "ny"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj", "ny", "wi"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
