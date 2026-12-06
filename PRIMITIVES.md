@@ -982,6 +982,20 @@ shows no vote on ANY bill where our copy has votes (its result dict carries `bil
 `bills_with_votes_both`). Do not add a second govbot vote reader; if govbot's layout moves again, change this one.
 After this lands, re-run `--coverage` for those states to get a real vote comparison (not run by the ticket).
 
+**govbot keeps superseded copies of edited votes (OPEN-1340, Alaska).** When the legislature edits a journal entry
+govbot rescrapes the bill and writes the edited vote next to the old one in `vote_event_logs.jsonl`; the old copy is
+never removed. Alaska 34: 20 of 856 bills held 1 to 5 extra copies (33 in all) and `--coverage ak 34` reported them as
+"local is MISSING votes vs live". Our ETL drops nothing: `scrapers/ak/bills.py` makes one VoteEvent per journal-linked
+action row, and 11 live akleg.gov bill pages (HB 25, HB 193, SB 174 and 8 more, checked 2026-12-06) hold exactly the
+roll calls we store. `collapse_superseded_govbot_votes(events)` (used by `run_govbot_coverage_check()` only for states
+in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak"}`) leaves the copies out: an event from a newer govbot scrape
+(`_batch` = the vote_event's `bill` id, `_first_seen` = the line's `first_seen`) that has the same chamber, tally and
+amendment numbers as an unused older-scrape event, with wording within `SUPERSEDED_COPY_MIN_TEXT_RATIO` (0.85) and the
+same day or identical text, is that vote's copy. The journal page is deliberately not used (the stale copy was 1, 2
+and 7 pages off), and two events of ONE scrape are never merged (HB 289 #1911 / #1912 are two real votes). Add a state
+to `GOVBOT_SUPERSEDED_COPY_STATES` only after showing its extras are superseded copies the same way; do not build a
+second dedup of govbot's votes, and do not change the scraper or the vote key for this.
+
 **govbot's latest action (OPEN-1339).** `_govbot_latest_action_description(actions)` takes the newest date and, among
 actions on that same date, the LAST one in file order (govbot's file is chronological within a day). Plain `max()` returns
 the FIRST of equal dates, which made 712 of Alaska's 856 bills show a false "latest_action differs" (70 remain, all real
