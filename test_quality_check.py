@@ -691,6 +691,29 @@ def test_govbot_latest_action_picks_max_by_date_not_array_order():
     assert _govbot_latest_action_description(actions) == "latest"
 
 
+def test_govbot_latest_action_same_day_takes_last_in_file_order():
+    """OPEN-1339: SJR 9 shape -- several actions on the last day; the file's last one
+    wins. Plain max() returns the first of equal dates ("READ THE THIRD TIME")."""
+    actions = [
+        {"date": "2026-05-10T00:00:00+00:00", "description": "earlier day"},
+        {"date": "2026-05-12T00:00:00+00:00", "description": "READ THE THIRD TIME SJR 9"},
+        {"date": "2026-05-12T00:00:00+00:00", "description": "PASSED Y10 N8"},
+        {"date": "2026-05-12T00:00:00+00:00", "description": "RETURNED TO RLS COMMITTEE UC"},
+    ]
+    assert _govbot_latest_action_description(actions) == "RETURNED TO RLS COMMITTEE UC"
+
+
+def test_govbot_latest_action_same_day_all_equal_dates_takes_last():
+    """OPEN-1339: SR 3 shape -- every action on one day, plus an out-of-order earlier
+    entry after them in the file must not win over the last same-day one."""
+    actions = [
+        {"date": "2026-07-11T00:00:00+00:00", "description": "Transmitted to Governor"},
+        {"date": "2026-07-11T00:00:00+00:00", "description": "PERMANENTLY FILED 7/11 SENATE RESOLVE 3"},
+        {"date": "2026-07-01T00:00:00+00:00", "description": "older, listed last"},
+    ]
+    assert _govbot_latest_action_description(actions) == "PERMANENTLY FILED 7/11 SENATE RESOLVE 3"
+
+
 def test_govbot_latest_action_empty_list_returns_empty_string():
     assert _govbot_latest_action_description([]) == ""
 
