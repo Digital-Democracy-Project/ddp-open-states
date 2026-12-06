@@ -513,10 +513,13 @@ GOVBOT_REPO_SLUG = {"us": "usa"}
 # sessions, list ours here (govbot folder -> our sessions). Maine: govbot's `132` is
 # our 132R1+132S1+132R2 (2,450 bills both sides; specials are separate here, OPEN-747).
 # Maryland: govbot files the 2026 special-session bills under `2026`, we under 2026s1.
+# Oklahoma (OPEN-1227): govbot's `2026` is the whole 2025-2026 biennium (6,006 bills); we keep the
+# 3,252 bills filed in 2025 under session 2025 (OPEN-758) and 2,754 under 2026, none in both.
 # Absent here == govbot's folder and our session have the same name (every other state).
 GOVBOT_SESSION_GROUPS = {
     ("me", "132"): ("132R1", "132S1", "132R2"),
     ("md", "2026"): ("2026", "2026s1"),
+    ("ok", "2026"): ("2025", "2026"),
 }
 
 
@@ -1590,13 +1593,21 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
     classification a second time -- "no stage" means exactly what api-v3's bill-detail endpoint
     and text_extract.py already mean by it, nothing else.
 
-    0 bill versions is reported not-applicable (SKIP), never a vacuous pass or a ZeroDivisionError."""
+    0 bill versions is reported not-applicable (SKIP), never a vacuous pass or a ZeroDivisionError.
+
+    A paper whose saved document the recompute flagged not-a-version (`ddp_bill_version_document.
+    is_bill_version` false, OPEN-492; the same test api-v3 uses, OPEN-422: any flagged document)
+    has no stage by design, so it is left out of the count and reported in the detail (OPEN-1293).
+    A version with no document row, or an undecided (null) flag, still counts."""
     from openstates.utils.version_ordering import note_stage, STAGE_UNKNOWN
 
     cur = conn.cursor()
     cur.execute(
         """
-        SELECT v.note
+        SELECT v.note,
+               EXISTS (SELECT 1 FROM ddp_bill_version_document d
+                       WHERE d.bill_id = v.bill_id AND d.version_note = v.note
+                         AND d.is_bill_version IS FALSE) AS not_a_version
         FROM opencivicdata_billversion v
         JOIN opencivicdata_bill b ON b.id = v.bill_id
         JOIN opencivicdata_legislativesession ls ON ls.id = b.legislative_session_id
@@ -1604,23 +1615,29 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
         """,
         (_ocd_id(jurisdiction_code),),
     )
-    notes = [row[0] for row in cur.fetchall()]
-    return _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, STAGE_UNKNOWN)
+    rows = cur.fetchall()
+    notes = [note for note, not_a_version in rows if not not_a_version]
+    excluded = len(rows) - len(notes)
+    return _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, STAGE_UNKNOWN,
+                                          excluded=excluded)
 
 
-def _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown):
+def _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown, excluded=0):
     """The gate's verdict over a list of version notes, shared by the database mode above and the
     api-v3 mode (OPEN-958). The classifier is passed in so the api-v3 mode can hand it the core it
-    has checked (see load_stage_rules()) instead of whichever core the interpreter finds first."""
+    has checked (see load_stage_rules()) instead of whichever core the interpreter finds first.
+    `excluded` is how many papers flagged not-a-version the caller already left out of `notes`
+    (database mode only; api-v3 does not return the flag); it is only reported."""
     label = f"{jurisdiction_code.upper()}: version stage coverage"
     total = len(notes)
+    excluded_note = f"; {excluded} flagged not-a-version excluded" if excluded else ""
     if total == 0:
-        report.record(SKIP, label, "no bill versions for this jurisdiction")
+        report.record(SKIP, label, f"no bill versions for this jurisdiction{excluded_note}")
         return {"total": 0, "no_stage": 0}
 
     no_stage = sum(1 for note in notes if note_stage(note)[0] == stage_unknown)
     share = no_stage / total
-    detail = f"{no_stage}/{total} versions have no stage ({share:.1%})"
+    detail = f"{no_stage}/{total} versions have no stage ({share:.1%}){excluded_note}"
     if share > VERSION_STAGE_UNKNOWN_CEILING:
         report.record(FAIL, label,
                       f"{detail}, exceeds the {VERSION_STAGE_UNKNOWN_CEILING:.1%} ceiling")

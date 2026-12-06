@@ -226,6 +226,15 @@ def _load(source, scrape_key, session, params, run_id, manifest, memory, work_pr
                                     session=session, duration_s=duration_s)
             return 1
 
+        # SYNC-226: only now, after a good import, does this run's watermark become the published one.
+        try:
+            outcome = memory.promote_watermark(work_prefix, source, run_id, scrape_key, os.path.join(staging, "watermark"))
+        except Exception as e:  # the load itself succeeded: a watermark that did not move is safe (a larger window next run)
+            outcome = "unknown"
+            print(f"WARNING: {source}/{run_id}: could not publish the watermark ({type(e).__name__}); it stays where it was, "
+                  f"so the next run covers a larger window (SYNC-226)", file=sys.stderr)
+        print(f"{source}/{run_id}: watermark {outcome} (SYNC-226)", file=sys.stderr)
+
         emit_completion_record(status="ok", source=source, run_id=run_id, session=session,
                                 duration_s=duration_s)
         return 0

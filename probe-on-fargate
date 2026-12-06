@@ -117,7 +117,7 @@ def refusal(states, prefix, refused):
 
 
 def task_command(state, sample_bills, max_objects, save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False,
-                 also_host=None, max_page_mb=None, browser_pages=None):
+                 also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False):
     """The probe's command line. `--save-documents` (OPEN-1011) is added only when asked for, so the default command
     is the one an image from before that option already understands."""
     command = [state, "--fargate", "--sample-bills", str(sample_bills), "--max-objects", str(max_objects)]
@@ -131,6 +131,10 @@ def task_command(state, sample_bills, max_objects, save_documents=0, save_pages=
         command += ["--max-page-mb", str(max_page_mb)]
     if browser_pages:  # OPEN-1206: up to 6 URLs, only when asked for; one argument each (ECS takes a list, no shell)
         command += ["--browser-pages", *browser_pages]
+        if browser_cookies:  # OPEN-1238: load the published cookie file (<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json) into the browser
+            command += ["--browser-cookies"]
+            if browser_cookies_ua:  # OPEN-1307: present the User-Agent recorded in the cookie file (Ramon, 2026-12-05); only with --browser-cookies
+                command += ["--browser-cookies-ua"]
     if bill_pages:  # OPEN-1096: the list file's text as ONE argument (verify-jurisdiction reads it with the same rules as the file)
         command += ["--save-bill-pages-text", bill_pages]
     if vote_pages:  # OPEN-1122: one flag, only with a bill-pages list
@@ -141,10 +145,10 @@ def task_command(state, sample_bills, max_objects, save_documents=0, save_pages=
 
 
 def task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents=0, save_pages=None, bill_pages=None, record_responses=0,
-                   vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None):
+                   vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False):
     return {"containerOverrides": [{
         "name": CONTAINER,
-        "command": task_command(state, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses, vote_pages, also_host, max_page_mb, browser_pages),
+        "command": task_command(state, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses, vote_pages, also_host, max_page_mb, browser_pages, browser_cookies, browser_cookies_ua),
         "environment": [
             {"name": "RUNNER_SCRIPT", "value": "verify-jurisdiction"},
             {"name": "RUN_ID", "value": run_id},
@@ -160,7 +164,7 @@ def client_token(prefix, run_id):
 
 
 def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_documents=0, save_pages=None, bill_pages=None, record_responses=0,
-               vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None):
+               vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False):
     """Start one probe task. Returns (task id, None, revision) or (None, why it did not start, None)."""
     try:
         resp = ecs.run_task(
@@ -170,7 +174,7 @@ def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_docum
                 "subnets": SUBNETS, "securityGroups": SECURITY_GROUPS, "assignPublicIp": "ENABLED",
             }},
             overrides=task_overrides(state, run_id, prefix, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses,
-                                     vote_pages, also_host, max_page_mb, browser_pages),
+                                     vote_pages, also_host, max_page_mb, browser_pages, browser_cookies, browser_cookies_ua),
         )
     except Exception as exc:  # noqa: BLE001 -- a refused call is a result to record, not a crash of the whole launch
         return None, f"{type(exc).__name__}: {exc}", None
@@ -181,7 +185,7 @@ def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_docum
 
 
 def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_pause, sleep=time.sleep, checkpoint=None,
-               save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None):
+               save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False):
     """Launch in waves of `wave` tasks. A state that could not be placed is retried once after the last wave (with
     the same idempotency token). `checkpoint(entries)` is called before the first launch and after every one, so
     an interruption leaves a record of every task that was started.
@@ -194,7 +198,7 @@ def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_
         for state in batch:
             e = entries[state]
             e["task_id"], e["error"], e["revision"] = launch_one(ecs, state, e["run_id"], prefix, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses,
-                                                                  vote_pages, also_host, max_page_mb, browser_pages)
+                                                                  vote_pages, also_host, max_page_mb, browser_pages, browser_cookies, browser_cookies_ua)
             if checkpoint:
                 checkpoint(entries)
 
@@ -271,6 +275,8 @@ def main(argv=None):
     parser.add_argument("--also-host", default=None, metavar="HOST", help="with --save-pages: also allow ONE more host for the saved pages: the declared site's host without 'www.' or a subdomain of it (Illinois: ftp.ilga.gov). verify-jurisdiction checks it against the declared site inside the task. Default: none (OPEN-1137; needs an image built after it)")
     parser.add_argument("--max-page-mb", type=int, default=None, metavar="MB", help=f"with --save-pages: skip a saved page only when it is over MB megabytes (whole number, {MIN_PAGE_MB} to {MAX_PAGE_MB_LIMIT}; default 5; the other save options keep 5 MB; needs an image built after OPEN-1201)")
     parser.add_argument("--browser-pages", nargs="+", default=None, metavar="URL", help=f"one state only: open these pages (at most {MAX_BROWSER_PAGES}) of the state's own site ONCE each with the image's headless Chromium, at least 10 s apart, and record status, title, size, challenge wording and the vote counts shown. No click, no challenge solving, no stealth setting, no retry; the first block ends the run. Not with --save-pages or --save-bill-pages (OPEN-1206; needs an image built after it)")
+    parser.add_argument("--browser-cookies", action="store_true", help="with --browser-pages: load the state's published cookie file into the browser first (the file a Mac-side mint published under THIS run's memory prefix, <prefix>/<st>/_cache/<st>_waf_cookies.json); without it the run stops before any page load (OPEN-1238). Default: no cookies")
+    parser.add_argument("--browser-cookies-ua", action="store_true", help="with --browser-cookies: also make the browser present the User-Agent the minting browser recorded in the cookie file (nothing else about the browser changes). Ramon's 2026-12-05 decision, Kansas probe only (OPEN-1307; needs an image built after it). Default: the browser's own User-Agent")
     parser.add_argument("--save-bill-pages", default=None, metavar="FILE", help="one state only: also fetch the bills' status pages listed in FILE (UTF-8, one URL per line, blank and '#' lines ignored, at most 60) the same way, 2 s apart, into the sample (default none; needs an image built after OPEN-1096)")
     parser.add_argument("--save-vote-pages", action="store_true", help="with --save-bill-pages, Mississippi or North Dakota only: also fetch the roll-call pages the saved bill pages point to (at most 30, and 60 GETs in all with the bill pages; 2 s apart, same host and stop rules) into the sample (_probe/<st>/vote-pages/; default off; needs an image built after OPEN-1122)")
     parser.add_argument("--record-responses", type=int, default=0, metavar="N", help="also save the raw bodies of the first N (at most 40) status-200 responses the scraper's own requests got, GET and POST, into each sample, plus up to 5 raised HTTP errors as error_*.http (OPEN-1127) (default 0: none; needs an image built after OPEN-1127)")
@@ -301,6 +307,10 @@ def main(argv=None):
             parser.error("--save-pages needs exactly one state (its URLs belong to that state's site), not --all")
         if len(args.save_pages) > MAX_SAVE_PAGES:
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was launched")
+    if args.browser_cookies and args.browser_pages is None:  # OPEN-1238
+        parser.error("--browser-cookies needs --browser-pages (it only changes how those pages are opened)")
+    if args.browser_cookies_ua and not args.browser_cookies:  # OPEN-1307
+        parser.error("--browser-cookies-ua needs --browser-cookies (the User-Agent comes from the cookie file)")
     if args.browser_pages is not None:  # OPEN-1206: one state, at most 6 URLs, not with another page list; refused before AWS
         if args.all or len(args.states) != 1:
             parser.error("--browser-pages needs exactly one state (its URLs belong to that state's site), not --all")
@@ -355,6 +365,8 @@ def main(argv=None):
               f"(run validate_jurisdictions.py): {problems[0]}", file=sys.stderr)
         return 3
     refused = refused_states(manifest)
+    if args.browser_cookies:  # OPEN-1238: a fargate_safe: false state (its cookie is minted on the Mac) may be probed WITH the published cookie loaded; that is the test
+        refused = set()
 
     prefix = args.prefix or f"dev-probe-all-{args.date}"
     if args.all:
@@ -375,7 +387,7 @@ def main(argv=None):
     if args.dry_run:
         if args.save_documents or args.save_pages or args.max_page_mb or bill_pages or args.save_vote_pages or args.record_responses or args.browser_pages:  # OPEN-1206/1011/1021/1096/1122/1107: show the command each task would run; the default output is unchanged
             command = task_command("<state>", args.sample_bills, args.max_objects, args.save_documents, args.save_pages, bill_pages, args.record_responses,
-                                   args.save_vote_pages, args.also_host, args.max_page_mb, args.browser_pages)
+                                   args.save_vote_pages, args.also_host, args.max_page_mb, args.browser_pages, args.browser_cookies, args.browser_cookies_ua)
             print("task command: " + " ".join([command[0]] + [shlex.quote(c) for c in command[1:]]))
         return 0
 
@@ -398,13 +410,14 @@ def main(argv=None):
                        **({"save_pages": args.save_pages} if args.save_pages else {}), **({"also_host": args.also_host} if args.also_host else {}), **({"max_page_mb": args.max_page_mb} if args.max_page_mb else {}),
                        **({"save_bill_pages": args.save_bill_pages} if bill_pages else {}), **({"save_vote_pages": True} if args.save_vote_pages else {}),
                        **({"record_responses": args.record_responses} if args.record_responses else {}),
-                       **({"browser_pages": args.browser_pages} if args.browser_pages else {})}, f, indent=2)
+                       **({"browser_pages": args.browser_pages} if args.browser_pages else {}), **({"browser_cookies": True} if args.browser_cookies else {}),
+                       **({"browser_cookies_ua": True} if args.browser_cookies_ua else {})}, f, indent=2)
         os.replace(tmp, launched_path)
 
     entries = launch_all(_ecs_client(), states, args.date, prefix, args.sample_bills, args.max_objects,
                          args.wave, args.wave_pause, checkpoint=checkpoint, save_documents=args.save_documents,
                          save_pages=args.save_pages, bill_pages=bill_pages, vote_pages=args.save_vote_pages, record_responses=args.record_responses,
-                         also_host=args.also_host, max_page_mb=args.max_page_mb, browser_pages=args.browser_pages)
+                         also_host=args.also_host, max_page_mb=args.max_page_mb, browser_pages=args.browser_pages, browser_cookies=args.browser_cookies, browser_cookies_ua=args.browser_cookies_ua)
     failed = [s for s, e in entries.items() if not e["task_id"]]
     print(f"launched {len(states) - len(failed)} task(s); written to {launched_path}")
     for s in failed:
