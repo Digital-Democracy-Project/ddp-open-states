@@ -996,6 +996,19 @@ and 7 pages off), and two events of ONE scrape are never merged (HB 289 #1911 / 
 to `GOVBOT_SUPERSEDED_COPY_STATES` only after showing its extras are superseded copies the same way; do not build a
 second dedup of govbot's votes, and do not change the scraper or the vote key for this.
 
+**Failed whole-chamber votes with no passage label (OPEN-1342, advisory).** `qa_primitives.unlabelled_failed_votes_summary(conn, st)`
+lists vote events that failed (`result = 'fail'`), by `upper` or `lower`, with an empty `motion_classification`, at least
+`WHOLE_CHAMBER_MIN_NAMED_VOTERS` (10) named voters, text containing one of `_PASSAGE_WORDS` (pass, adopt, concur, third reading,
+final, reject, defeat, not agree) and none of `_NOT_PASSAGE_WORDS` (amendment, rule, committee, tabling, reconsideration,
+recommit), grouped by `vote_wording_pattern()` (chamber prefix, `#` page numbers, tally tokens and digits removed) with a count and
+one sample (bill, date, exact text) per pattern; `unlabelled_failed_votes_lines()` prints it. `quality_check.py --structural` (and the
+Stage 3 gate run of `--coverage`, database mode only) prints it as a WARNING section through `print_unlabelled_failed_votes_advisory()`;
+`verify-jurisdiction`'s gate E adds the same lines to its details. **It labels nothing, writes nothing, records no check in the
+`Report`, and changes no gate status, verdict or exit code** (a failed query prints one line). The 10-voter cutoff is a heuristic
+(a small chamber or a committee-of-the-whole vote can fall on the wrong side), and what it lists are candidates for a person to
+judge once per pattern ("passage", then a motion-rules block change, or "not passage"), not verified gaps. Not in `--api-url` mode (not built: the list is a database query).
+Do not write a second copy of the list or widen the word lists without a ticket; make it a gate only on Ramon's word.
+
 **govbot's latest action (OPEN-1339).** `_govbot_latest_action_description(actions)` takes the newest date and, among
 actions on that same date, the LAST one in file order (govbot's file is chronological within a day). Plain `max()` returns
 the FIRST of equal dates, which made 712 of Alaska's 856 bills show a false "latest_action differs" (70 remain, all real

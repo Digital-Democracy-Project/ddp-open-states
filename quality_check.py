@@ -101,6 +101,8 @@ from qa_primitives import (
     count_people_loaded,
     find_db_vote_key_collisions,
     attribution_resolution_rates,
+    unlabelled_failed_votes_summary,
+    unlabelled_failed_votes_lines,
 )
 
 
@@ -1830,6 +1832,28 @@ def run_structural_gates(report, conn, jurisdiction_code):
     run_vote_key_uniqueness_gate(report, conn, jurisdiction_code)
     run_version_stage_coverage_gate(report, conn, jurisdiction_code)
     run_attribution_resolution_gate(report, conn, jurisdiction_code)
+    print_unlabelled_failed_votes_advisory(conn, jurisdiction_code)
+
+
+def print_unlabelled_failed_votes_advisory(conn, jurisdiction_code):
+    """OPEN-1342, ADVISORY: failed whole-chamber votes with no passage label, grouped by wording, for a person
+    to judge once per pattern. A warning section only: it prints, it records nothing in the Report, so the
+    pass/fail tally and the exit code are exactly what the four gates above made them (a failure of the query
+    itself prints one line and is not a gate failure). The list is qa_primitives.unlabelled_failed_votes_summary(),
+    the same one verify-jurisdiction's probe report prints. Labels nothing, writes nothing."""
+    print(f"\n{'─'*60}")
+    print(f"  WARNING (advisory, OPEN-1342): failed whole-chamber votes with no passage label")
+    print(f"{'─'*60}")
+    try:
+        lines = unlabelled_failed_votes_lines(unlabelled_failed_votes_summary(conn, jurisdiction_code))
+    except Exception as e:  # advisory: never the reason a run fails
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        lines = [f"could not be listed ({type(e).__name__})"]
+    for line in lines:
+        print(f"  {line}")
 
 
 def print_structural_gate_recommendation(report, jurisdiction_code):
