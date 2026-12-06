@@ -2512,7 +2512,7 @@ mn:
 # written by new-jurisdiction from the 10-31 probe result (notes/probe-all-20261031/tn/result.json on notes/ops-handoff; RED: gate D IndexError, fixed by OPEN-1036 / OPEN-1115) on 2026-12-04 (OPEN-461, OPEN-1301); the v113 probe (dev-probe-tn-20261201-v113) is unread, so nothing from it is in this entry. No timing entry
 tn:
   name: Tennessee
-  status: probing
+  status: scraping
   scraper_module: tn      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:tn/government"
   scrape:
@@ -2531,13 +2531,13 @@ tn:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no tn-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
