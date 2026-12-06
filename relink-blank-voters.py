@@ -31,6 +31,10 @@ Cases (OPEN-611, read on the production replica 2026-11-17):
                                   the "Nelson (Lauren)" other name) loaded first, else 0 fill. SD's first scrape stored
                                   the 356 rows blank because her file lacked that form (the legislature prints
                                   "Surname (First)" where a surname is shared; four Nelsons). Added 2026-12-03
+  nd lower "Michael Motschenbacher" 1174  Mike Motschenbacher (House district 47; 69: 1157, 69S1: 12, 69S2: 5); needs
+                                  people #136 (OPEN-1332, the "Michael Motschenbacher" other name) loaded first, else 0
+                                  fill. ND's roll calls print his legal first name, his file carried only "Mike".
+                                  Added 2026-12-06
 Journal events (OPEN-1183, `--state ma --events FILE`): the 8 Massachusetts House journal vote events written on 2026-08-23
 by the journal scraper hold 34 blank rows whose names are spelled as the House roll sheet prints them ("Finn *",
 "Moran M.", "Mr. Speaker"). The scraper now spells them as the people data does (scrapers/ma/voter_names.py,
@@ -77,6 +81,7 @@ CASES = [
     ("nc", "lower", "Helfrich"),
     ("nc", "upper", "Tillett"),
     ("sd", "upper", "Nelson (Lauren)"),
+    ("nd", "lower", "Michael Motschenbacher"),
 ]
 
 
