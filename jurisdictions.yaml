@@ -2772,8 +2772,8 @@ ar:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true    # OPEN-1317 (Ramon 2026-12-05: "Yes, switch on with the 22 bills"): reads served from DDP replica
-    legbot_replica: true
+    replica_routing: false   # OPEN-1317: left unchanged on purpose: Ramon 2026-12-06 removes the routing flag (BROKER-715); the broker derives "switched on" from status
+    legbot_replica: true     # OPEN-1317 (Ramon 2026-12-05: "Yes, switch on with the 22 bills")
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1022: none. No block, 403, 429 or challenge in the v110 and v115 Fargate probes (prod reads d3f5211, b0c116b)
