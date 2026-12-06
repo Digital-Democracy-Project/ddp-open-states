@@ -375,6 +375,7 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["al"]["quality"]["diff_cleaner"] == "clean_al_text"  # was "none"; the code already cleaned AL
     assert data["nc"]["quality"]["diff_cleaner"] == "clean_nc_text"  # was "none"; the code already cleaned NC
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA
+    assert data["il"]["quality"]["diff_cleaner"] == "clean_il_text"  # OPEN-1304: the code already cleans IL
     for code in ("us", "fl", "ut"):
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
@@ -654,8 +655,11 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
     assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
+    assert names["ny"] == ("Senate", "Assembly")  # OPEN-1084: from the scraper's own code, not a rendered legislature page (OPEN-556); recheck pending
+    assert names["nj"] == ("Senate", "Assembly")  # OPEN-1295: the legislature's site navigation; "General Assembly" is the formal name only
+    assert names["sc"] == ("Senate", "House of Representatives")  # OPEN-1302: scstatehouse.gov home page (checked 2026-11-29)
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj", "ny"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------

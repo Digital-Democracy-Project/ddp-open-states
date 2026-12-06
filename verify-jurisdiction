@@ -56,7 +56,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ... [--browser-cookies]] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ... [--browser-cookies [--browser-cookies-ua]]] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -96,6 +96,8 @@ Recorded: method, host, path, status, bytes. Never recorded: request headers, fo
 OPEN-1127: with N set, a request of the scraper's own that RAISES an HTTP error (403, 429, 5xx) is also saved, as error_<nnn>_<METHOD>_<path>.http
 (its own cap of 5, apart from N): the status, only the headers Content-Type, Content-Length, Server, Retry-After, Location and Date, and the
 first 64 KB of the body (Location is cut to scheme, host and path). The same exception is re-raised unchanged. A timeout or connection error (no response) saves nothing.
+OPEN-1287: with N set the same wrapper also writes responses/request-log.jsonl, one line per request (seconds since the start, method, URL without
+query, URL kind, status, redirect hops, saved or not; at most 2000 lines, the last line says if it was cut) and gate D lists the refusals in it.
 OPEN-1130: gate A's get_session_list() call (it runs before the dry scrape, outside the scraper's request method) is covered the same way: a raised HTTP
 error with a response is saved by the same save_refusal(), under the same cap of 5 shared with gate D's; gate A's error line is unchanged.
 OPEN-1134 (--fargate, always on, no option): during gate D's dry scrape ftplib's passive-reply parsers (parse227, parse229) are wrapped, and the report and result.json
@@ -1236,17 +1238,18 @@ def vote_counts_shown(text):
 
 
 @contextlib.contextmanager
-def playwright_page_opener(cookies=None):
+def playwright_page_opener(cookies=None, user_agent=None):
     """Yields open_page(url) -> {status, final_url, title, html, text}: one headless Chromium page, a plain launch like fl_cookies.py's.
     Only a navigation and reads of the page (no click, no input); the browser is closed on every path. OPEN-1238: `cookies` (Playwright
     add_cookies dicts, from load_browser_cookies) are put in the context first. The browser's own User-Agent is NOT changed (OPEN-1206's rule:
-    no stealth setting); whether Cloudflare needs the minting browser's one is a decision for Ramon, taken only if the probe shows it."""
+    no stealth setting) unless `user_agent` (a non-empty string) is given: OPEN-1307, Ramon's 2026-12-05 decision to try the minting
+    browser's one, only with --browser-cookies-ua. Nothing else about the context changes."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--headless=new"])
         try:
-            context = browser.new_context()
+            context = browser.new_context(**({"user_agent": user_agent} if user_agent else {}))
             if cookies:
                 try:
                     context.add_cookies(cookies)
@@ -1411,7 +1414,9 @@ def browser_report_lines(summary):
     if cookies:  # OPEN-1238: names, counts and the minting browser's identity only, never a value
         lines.append(f"browser-pages: cookies loaded for {', '.join(cookies.get('hosts') or []) or 'no host'}: {', '.join(cookies.get('loaded') or []) or 'none'}"
                      f"; expired and skipped: {', '.join(cookies.get('expired') or []) or 'none'}; minting browser's User-Agent "
-                     f"{'recorded in the file, not presented' if cookies.get('user_agent_recorded') else 'not recorded'}" + (f"; {cookies['error']}" if cookies.get("error") else ""))
+                     f"{('presented to the browser: ' + cookies['user_agent']) if cookies.get('user_agent_presented') else 'recorded in the file, not presented' if cookies.get('user_agent_recorded') else 'not recorded'}"
+                     + ("" if cookies.get("user_agent_presented") or not cookies.get("user_agent_asked") else " (--browser-cookies-ua was asked for: the file records none)" if not cookies.get("user_agent_recorded") else " (--browser-cookies-ua was asked for but no page was loaded)")
+                     + (f"; {cookies['error']}" if cookies.get("error") else ""))
     return lines
 
 
@@ -1424,6 +1429,89 @@ _SECRET_QUERY_RE = re.compile(r"(?i)\b(key|token|apikey|api_key)=[^&;/#]*")
 MAX_RECORD_ERRORS = 5  # its own small cap, apart from the N success responses
 MAX_ERROR_BODY_BYTES = 64 * 1024
 ERROR_HEADER_ALLOW_LIST = ("Content-Type", "Content-Length", "Server", "Retry-After", "Location", "Date")  # never Set-Cookie, Cookie, Authorization, key/token
+
+
+# OPEN-1287: with --record-responses the same wrapper also keeps a request log, so a 429 or 403 can be placed in the run (which request
+# of its kind it was, how long after the one before, whether it came on a redirect target). One line per request the scraper made,
+# in order, in responses/request-log.jsonl (inside _probe/, so it is in sample.tar.gz and in sample_manifest()'s sha256 listing).
+REQUEST_LOG_FILENAME = "request-log.jsonl"
+MAX_REQUEST_LOG_LINES = 2000  # request lines kept (about 0.5 MB); the last line of the file says if the log was cut
+MAX_LOGGED_REFUSALS = 20  # refusals (403, 429) listed in the report, counted past the cap too
+REFUSAL_STATUSES = (403, 429)
+_DIGITS_RE = re.compile(r"\d+")
+
+
+def url_kind(url):
+    """The state's host and path pattern: digit runs become N, the query is dropped (docs.legis.wisconsin.gov/document/votes/N/avN)."""
+    parts, path, _ = _safe_name_parts(url)
+    return f"{(parts.hostname or '').lower()}{_DIGITS_RE.sub('N', path)}"
+
+
+def _plain_url(url):
+    parts, path, _ = _safe_name_parts(url)
+    return f"{parts.scheme + '://' if parts.scheme else ''}{(parts.hostname or '').lower()}{path}"
+
+
+class RequestLog:
+    """Every request the dry scrape's own client made: seconds since the log was started (at the start of the request), method, URL
+    without its query, URL kind, final status, redirect hops, whether the body was saved. Never headers, form data or query values."""
+
+    def __init__(self, clock=time.monotonic, max_lines=MAX_REQUEST_LOG_LINES):
+        self.clock, self.max_lines, self.t0 = clock, max_lines, clock()
+        self.lines, self.total = [], 0
+        self.last_t_by_kind, self.refusals, self.refusals_over_cap = {}, [], 0
+
+    def add(self, t, method, url, status, hops, saved, error=None, final_url=None):
+        self.total += 1
+        kind = url_kind(url)
+        previous = self.last_t_by_kind.get(kind)
+        self.last_t_by_kind[kind] = t
+        since = None if previous is None else round(t - previous, 3)
+        entry = {"n": self.total, "t": round(t, 3), "method": str(method).upper(), "url": _plain_url(url), "kind": kind,
+                 "status": status, "hops": hops, "saved": saved, "since_same_kind": since}
+        if final_url and _plain_url(final_url) != entry["url"]:
+            entry["final_url"] = _plain_url(final_url)  # the redirect target the answer came from
+        if error:
+            entry["error"] = error
+        if len(self.lines) < self.max_lines:
+            self.lines.append(entry)
+        if status in REFUSAL_STATUSES:
+            if len(self.refusals) < MAX_LOGGED_REFUSALS:
+                self.refusals.append({k: entry[k] for k in ("n", "t", "status", "kind", "hops", "since_same_kind", "final_url") if k in entry})
+            else:
+                self.refusals_over_cap += 1
+
+    def write(self, directory):
+        """Write the file (the final line says whether it was cut) and return the numbers the report and result.json carry."""
+        cut = self.total > len(self.lines)
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, REQUEST_LOG_FILENAME), "w") as f:
+            for entry in self.lines:
+                f.write(json.dumps(entry) + "\n")
+            f.write(json.dumps({"end": True, "requests": self.total, "lines_written": len(self.lines), "cut": cut,
+                                "line_cap": self.max_lines, "seconds": round(self.clock() - self.t0, 3)}) + "\n")
+        return {"file": REQUEST_LOG_FILENAME, "requests": self.total, "lines_written": len(self.lines), "cut": cut,
+                "line_cap": self.max_lines, "refusals": self.refusals, "refusals_not_listed": self.refusals_over_cap}
+
+
+def request_log_report_lines(stats):
+    cut = (f"CUT: only the first {stats['lines_written']} of {stats['requests']} requests are in the file (cap {stats['line_cap']} lines)"
+           if stats["cut"] else "not cut")
+    lines = [f"request log: {stats['requests']} request(s) made by the scraper, {stats['lines_written']} line(s) in {stats['file']} ({cut}); "
+             "the time is seconds since the dry scrape started, taken as each request began; no headers, form data or query values"]
+    refused = stats["refusals"]
+    if not refused:
+        lines.append("request log: no 403 or 429 answer")
+    else:
+        total = len(refused) + stats["refusals_not_listed"]
+        lines.append(f"request log: {total} refusal(s) (403/429) at request number(s) {', '.join(str(r['n']) for r in refused)}"
+                     + (f" and {stats['refusals_not_listed']} more not listed" if stats["refusals_not_listed"] else ""))
+    for r in refused:
+        gap = ("the first request of its kind" if r["since_same_kind"] is None
+               else f"{r['since_same_kind']}s after the previous request of its kind")
+        via = f", on the redirect target {r['final_url']}" if r.get("final_url") else ""
+        lines.append(f"request log: request {r['n']}: status {r['status']} at {r['t']}s, kind {r['kind']}, {r['hops']} redirect hop(s){via}; {gap}")
+    return lines
 
 
 def new_response_summary(limit):
@@ -1467,12 +1555,13 @@ def save_refusal(summary, responses_dir, method, url, exc):
                               "path": path, "status": status, "bytes": len(body)})
 
 
-def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUMENT_BYTES, summary=None):
+def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUMENT_BYTES, summary=None, request_log=None):
     """Wrap `scraper.request` (scrapelib's one method every get/post goes through) so that the first `limit` answers with status
     200 and a non-empty body are saved into `responses_dir`, in the order they arrive. It records the method, host and path only:
     never the query string (so no key=/token= value), request headers or request form data; a key=/token=/apikey=/api_key= value
     left in the path is blanked. The wrapper returns the very object the scraper's own request returned and makes no request of
     its own; a failure to save is counted, never raised into the scraper. A body over `max_bytes` is skipped and counted.
+    With a `request_log` (OPEN-1287) every request is also noted in it, answered or raised.
     Returns the summary the report and result.json record; undo with stop_recording_responses(scraper)."""
     if summary is None:
         summary = {}
@@ -1483,17 +1572,33 @@ def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUME
     def safe_name_parts(method, url):
         return _safe_name_parts(url)
 
+    def note(started, method, url, resp, saved, error=None):
+        if request_log is None:
+            return
+        try:
+            status = getattr(resp, "status_code", None)
+            history = getattr(resp, "history", None)
+            request_log.add(started, method, url, status if isinstance(status, int) else None,
+                            len(history) if isinstance(history, (list, tuple)) else 0, saved, error,
+                            getattr(resp, "url", None) if isinstance(getattr(resp, "url", None), str) else None)
+        except Exception:  # noqa: BLE001 -- the log must never change what the scraper sees
+            summary["save_errors"] += 1
+
     def recording_request(method, url, *args, **kwargs):
+        started = (request_log.clock() - request_log.t0) if request_log is not None else 0
         try:
             resp = real_request(method, url, *args, **kwargs)
         except Exception as exc:
             summary["seen"] += 1
+            before = len(summary["errors"])
             try:
                 save_refusal(summary, responses_dir, method, url, exc)
             except Exception:  # noqa: BLE001 -- the probe's recording must never change what the scraper sees
                 summary["save_errors"] += 1
+            note(started, method, url, getattr(exc, "response", None), len(summary["errors"]) > before, type(exc).__name__)
             raise  # the same exception object, unchanged
         summary["seen"] += 1
+        saved_before = len(summary["saved"])
         try:
             body = getattr(resp, "content", b"") or b""
             if len(summary["saved"]) < limit and getattr(resp, "status_code", None) == 200 and body:
@@ -1509,6 +1614,7 @@ def record_scraper_responses(scraper, limit, responses_dir, max_bytes=MAX_DOCUME
                                              "path": path, "status": 200, "bytes": len(body)})
         except Exception:  # noqa: BLE001 -- the probe's recording must never change what the scraper sees
             summary["save_errors"] += 1
+        note(started, method, url, resp, len(summary["saved"]) > saved_before)
         return resp
 
     scraper.request = recording_request
@@ -1598,7 +1704,7 @@ def ftp_port_report_lines(summary):
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
                vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=(),
-               browser_pages_urls=None, browser_summary=None, browser_cookie_file=None):
+               browser_pages_urls=None, browser_summary=None, browser_cookie_file=None, browser_cookies_ua=False):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1639,7 +1745,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     scraper.scrape = capped_scrape
 
     if record_responses:  # OPEN-1107: only when asked for; the scraper's own requests are made as usual
-        recorded = record_scraper_responses(scraper, record_responses, os.path.join(datadir, RESPONSES_DIRNAME), summary=response_summary)
+        request_log = RequestLog()  # OPEN-1287: the same wrapper also logs every request
+        recorded = record_scraper_responses(scraper, record_responses, os.path.join(datadir, RESPONSES_DIRNAME), summary=response_summary,
+                                            request_log=request_log)
 
     kwargs = {"session": session} if session else {}
     start = time.monotonic()
@@ -1683,6 +1791,14 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         if response_summary is not None:
             response_summary.update(recorded)
         details.extend(response_report_lines(recorded))
+        try:
+            log_stats = request_log.write(os.path.join(datadir, RESPONSES_DIRNAME))
+            recorded["request_log"] = log_stats
+            if response_summary is not None:
+                response_summary["request_log"] = log_stats
+            details.extend(request_log_report_lines(log_stats))
+        except OSError as exc:  # the log is a help for reading a probe: a failure to write it is said, never a failed gate
+            details.append(f"request log: not written ({type(exc).__name__})")
 
     if save_documents and not error_text and bill_files:
         # No retry on these GETs: the first failure must end the run, not be papered over by the client.
@@ -1728,17 +1844,23 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         # OPEN-1206: the real browser, after the scraper's own requests, the same host rule as --save-pages (own declared site, sampled
         # bills' hosts, one --also-host), never a page on another host. A browser that cannot start is a recorded result, not a crash.
         hosts = allowed_page_hosts(bill_files, juris, also_host, approved_hosts)
-        cookies, cookie_summary = None, None
+        cookies, cookie_summary, presented_ua = None, None, None
         if browser_cookie_file is not None:  # OPEN-1238: "" = --browser-cookies asked for but no file could be fetched
-            cookies, _ua, cookie_summary = ([], None, {"error": "no cookie file was fetched"}) if not browser_cookie_file else \
+            cookies, ua, cookie_summary = ([], None, {"error": "no cookie file was fetched"}) if not browser_cookie_file else \
                 load_browser_cookies(browser_cookie_file, declared_site_hosts(juris))
+            # OPEN-1307: the file's User-Agent reaches the browser only when asked for, and only if the file records one and a cookie is usable
+            presented_ua = ua if browser_cookies_ua and ua and not cookie_summary.get("error") else None
+            cookie_summary["user_agent_asked"] = bool(browser_cookies_ua)
+            cookie_summary["user_agent_presented"] = presented_ua is not None
+            if presented_ua:
+                cookie_summary["user_agent"] = presented_ua  # not a secret; the report prints it
         try:
             if cookie_summary is not None and cookie_summary.get("error"):
                 # no page is loaded without the cookies that were asked for: a cookie-less load only shows the challenge again
                 browser = {"requested": len(browser_pages_urls), "loads": 0, "saved": [], "pages": [], "allowed_hosts": hosts,
                            "stopped": f"--browser-cookies: {cookie_summary['error']}; no page was loaded"}
             else:
-                with playwright_page_opener(cookies) as open_page:
+                with (playwright_page_opener(cookies, user_agent=presented_ua) if presented_ua else playwright_page_opener(cookies)) as open_page:
                     browser = save_browser_pages(open_page, browser_pages_urls, hosts, os.path.join(datadir, BROWSER_PAGES_DIRNAME))
             if cookie_summary is not None:
                 browser["cookies"] = cookie_summary
@@ -2334,7 +2456,7 @@ def sample_manifest(root):
     sample that run produced and not a mix of two runs. Files the Mac's own --import writes into
     that folder (jurisdiction and organization objects, the staged _import copy) are not listed."""
     found = {}
-    for pattern in ("bill_*.json", "vote_event_*.json"):
+    for pattern in ("bill_*.json", "vote_event_*.json", REQUEST_LOG_FILENAME):  # OPEN-1287: the request log too
         for path in glob.glob(os.path.join(root, "_probe", "**", pattern), recursive=True):
             rel = os.path.relpath(path, root)
             if rel.split(os.sep)[1] == "_import":
@@ -2434,6 +2556,8 @@ def emit_report(args, st, name, results, t0, run_at, ctx):
         payload["browser_pages"] = args.browser_pages
         if getattr(args, "browser_cookies", False):  # OPEN-1238
             payload["browser_cookies"] = True
+            if getattr(args, "browser_cookies_ua", False):  # OPEN-1307
+                payload["browser_cookies_ua"] = True
         payload["browser"] = ctx.get("browser") or None
         if getattr(args, "also_host", None):
             payload["also_host"] = args.also_host
@@ -2519,6 +2643,12 @@ def main(argv=None):
              "No file or no unexpired cookie: no page is loaded. The report names cookies, never values (OPEN-1238). Default: no cookies",
     )
     parser.add_argument(
+        "--browser-cookies-ua", action="store_true",
+        help="with --browser-cookies: also make the browser present the User-Agent the minting browser recorded in the cookie file (_meta.user_agent), "
+             "if it records one. Nothing else about the browser changes: no other header, no stealth setting. Ramon's 2026-12-05 decision, Kansas probe "
+             "only (OPEN-1307). Default: the browser's own User-Agent",
+    )
+    parser.add_argument(
         "--save-bill-pages", default=None, metavar="FILE",
         help="with --fargate: like --save-pages for a list of up to 60 bills' status pages read from FILE (UTF-8, one URL "
              "per line, blank and '#' lines ignored), 2 s apart, a URL with 'key=' in its query refused, saved to "
@@ -2590,6 +2720,8 @@ def main(argv=None):
             parser.error(f"--save-pages takes at most {MAX_SAVE_PAGES} URLs (got {len(args.save_pages)}); nothing was requested")
     if args.browser_cookies and args.browser_pages is None:  # OPEN-1238
         parser.error("--browser-cookies needs --browser-pages (it only changes how those pages are opened)")
+    if args.browser_cookies_ua and not args.browser_cookies:  # OPEN-1307
+        parser.error("--browser-cookies-ua needs --browser-cookies (the User-Agent comes from the cookie file)")
     if args.browser_pages is not None:  # OPEN-1206
         if not args.fargate:
             parser.error("--browser-pages only works with --fargate (the pages come from the cloud address)")
@@ -2764,6 +2896,7 @@ def main(argv=None):
             if args.browser_cookies:  # OPEN-1238: fetched from this run's own memory prefix; "" = nothing found (the gate stops before any load)
                 cookie_file, cookie_reason = hydrate_browser_cookie_file(st, ctx["bucket"], ctx["memory_prefix"], os.path.join(work_root, "cookies"))
                 doc_kwargs["browser_cookie_file"] = cookie_file or ""
+                doc_kwargs["browser_cookies_ua"] = args.browser_cookies_ua  # OPEN-1307
                 if cookie_reason:
                     ctx["notes"].append(f"--browser-cookies: {cookie_reason}")
             if args.also_host:

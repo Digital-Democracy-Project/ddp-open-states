@@ -159,7 +159,7 @@ recreate until ddp-broker has been switched to the EC2 api-v3); read that commen
 mac|ec2 --ddp-sync-root <ddp-sync checkout> [--dry-run] [--state XX]` (the gates, the pull, the checks on the pulled file, then the
 copy for api-v3, then the container checks and the values read back; see PRIMITIVES.md). Run it with `--dry-run` first and
 paste both outputs into the evidence comment. The dry run checks the incoming list with the incoming validator and drift
-check (OPEN-532), so a merge that changes the list's rules no longer needs "pull first, then the script". It restarts nothing. Its "is a scrape running?" gate also sees a job started by hand behind `nohup`, `caffeinate`, `time`, `sudo` and the like (OPEN-488). **If a check fails after the pull, the pulled checkout stays but
+check (OPEN-532), so a merge that changes the list's rules no longer needs "pull first, then the script". It restarts nothing. It does not wait for cloud (Fargate) scrape tasks: they run the image's own copy and never read the checkout (OPEN-1334; `--check-ecs` asks for the old check); it still refuses within 10 minutes of the 02:00, 02:30 and 03:00 UTC ddp-sync jobs, which read the checkout as they start. Its "is a scrape running?" gate also sees a job started by hand behind `nohup`, `caffeinate`, `time`, `sudo` and the like (OPEN-488). **If a check fails after the pull, the pulled checkout stays but
 api-v3 keeps serving the previous list** (its copy is made only after the checks pass): fix the list on `main`, pull, rerun.
 
 **`com.ddp.openstates-api` and `com.ddp.openstates-db-backup` are system LaunchDaemons**
@@ -851,7 +851,12 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json` from the memory store (the same `{name: {value, expires}, "_meta": {user_agent}}` file core's CookieProvider
   writes and Michigan's publisher uploads) from THIS run's own prefix, put its unexpired cookies in the browser for the declared site's hosts only, then open the pages as above. No
   file or no unexpired cookie: no page is loaded (a cookie-less load only shows the challenge again). The report names cookies and expiry, never a value; the browser's own
-  User-Agent is NOT changed (OPEN-1206's no-stealth rule), so if Cloudflare needs the minting browser's User-Agent that is Ramon's decision, taken from the probe result. Tests use a fake file only.
+  User-Agent is NOT changed by default (OPEN-1206's no-stealth rule). Tests use a fake file only.
+  **`--browser-cookies-ua` (OPEN-1307; Ramon's 2026-12-05 decision, a probe option for Kansas only).** The first Kansas probe (`probe-ks-20261205`) loaded the cookies and still got the
+  Cloudflare 403, so Ramon decided to try the minting browser's identity string. With `--browser-cookies-ua` (only with `--browser-cookies`; the launcher and the task both refuse it
+  without) the browser context is created with the file's `_meta.user_agent` (a non-empty string) as its User-Agent, and nothing else changes: no other header, no stealth
+  setting, no fingerprint change, no retry, no solving service. The report line says `presented to the browser: <the string>` (the string is not a secret), or that the file records
+  none (the run then goes on with the browser's own User-Agent), or that no page was loaded. Add it to the launch command in step (2) below for the one UA probe; it needs a scrapers image built after OPEN-1307 and a freshly minted cookie.
   **When a real minted cookie exists** (a request note on `notes/ops-handoff` for the prod agent, probe only, GO 6f58ed0): (1) copy the published file to the probe's own prefix
   `dev-probe-ks-<date>/ks/_cache/ks_waf_cookies.json` (the probe never reads `prod/`); (2) launch from the Mac:
   `probe-on-fargate ks --prefix dev-probe-ks-<date> --out probe-ks-<date>-cookie --sample-bills 1 --max-objects 1 --browser-pages https://www.kslegislature.gov/ https://www.kslegislature.gov/b2025_26/measures/fragment/?per_page=20 --browser-cookies`
@@ -2244,7 +2249,7 @@ blind spot, wired into `--coverage`'s existing Stage 3 report:
 |---|---|---|
 | People loaded | `count_people_loaded()` (shared with `verify-jurisdiction`'s gate H, `qa_primitives.py`) > 0 for the jurisdiction | Yes — FAIL on 0 |
 | Unique vote keys | For jurisdictions with >1 session that has votes, every `VoteEvent.dedupe_key` is unique across sessions/bills (OPEN-397's rule, run over the full imported dataset instead of `verify-jurisdiction` gate I's bounded sample) | Yes — FAIL on any collision. **Not applicable** (reported, not failed) with ≤1 session with votes |
-| Version stage coverage | Share of the jurisdiction's `BillVersion.note` rows that classify as `STAGE_UNKNOWN` via openstates-core's canonical `note_stage()` (never reimplemented) | Yes — FAIL above `VERSION_STAGE_UNKNOWN_CEILING` (`quality_check.py`). **Not applicable** with 0 bill versions |
+| Version stage coverage | Share of the jurisdiction's `BillVersion.note` rows that classify as `STAGE_UNKNOWN` via openstates-core's canonical `note_stage()` (never reimplemented). **Database mode leaves out papers flagged not-a-version** (`ddp_bill_version_document.is_bill_version` false, OPEN-492) and says how many in the detail ("332 flagged not-a-version excluded", OPEN-1293); a version with no document row or an undecided flag still counts. `--api-url` mode cannot see the flag and counts every note | Yes — FAIL above `VERSION_STAGE_UNKNOWN_CEILING` (`quality_check.py`). **Not applicable** with 0 bill versions |
 | Attribution resolution | Share of `PersonVote`/person-type `BillSponsorship` rows with a NULL `voter_id`/`person_id` (a name with no resolved person — NC's exact failure mode) | Yes — FAIL above `ATTRIBUTION_UNRESOLVED_CEILING` (`quality_check.py`), **votes and sponsorships checked separately**. **Not applicable** with 0 rows on either side |
 
 ```bash
@@ -2404,6 +2409,14 @@ falling back to a local file. Exact role/secret names are in `RUNBOOK.internal.m
 is removed; see ddp-api README).
 
 ---
+
+## Session dates: upstream versus our fork (OPEN-1265)
+Why: Voatz polls expire on the last day of a state's regular session, taken from our `legislative_sessions` list in the scrapers fork.
+* **Run it by hand:** `python3 check-session-dates.py --out /tmp/session-date-status.json --candidates /tmp/c.json` (about 90 s for 40 states; read-only). Read `summary` first (`states_failed` must be empty), then each state's `differences` and `needs_candidate`.
+* **Record a candidate you found on the legislature's own calendar:** `python3 check-session-dates.py --candidates logs/session-date-candidates.json --record-candidate oh 136 2026-12-31 --source https://<the legislature's page> --read-on 2026-12-03`. A candidate is a note, not a change.
+* **To change a date:** a pull request to the scrapers fork with the official source in its comment (OPEN-1247 is the pattern); never edit the list from this check.
+* **What an alert looks like and how often (ddp-sync job):** one message listing the NEW differences (first 8 and the count) and how many sessions need a real source; a difference already reported is not repeated, and one that goes away and comes back is reported again. **The first time the job is enabled it reports every difference that exists then, once** (a backlog message, expected). A state that could not be read (GitHub error, a missing or unparsable file) is a failure for that state, never "no change": it alerts on the first and third consecutive run, then weekly; a run with a failed state never forgets the differences already reported.
+* **The schedule row** is in ddp-sync (`openstates_scrape.session_date_check`, ships disabled); enabling it is a one-line yaml change that a running ddp-sync picks up within a minute (SYNC-232).
 
 ## Cutover (future — not yet)
 
