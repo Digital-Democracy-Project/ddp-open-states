@@ -1,0 +1,204 @@
+"""
+OPEN-1340: Alaska's govbot vote_event_logs.jsonl keeps superseded copies of votes the legislature
+edited, and quality_check.py's Tier 2 counted them as votes our ETL "is missing".
+
+Every event below is a real Alaska 34 event (text, tally, page, scrape batch). Each rule has a test
+that a wrong implementation fails: the copy kinds that must collapse (wording, journal page, date),
+and the lookalikes that must NOT (same scrape, other amendment, other motion, other state).
+"""
+
+import json
+import os
+
+import quality_check as qc
+from quality_check import (
+    Report, FAIL, PASS, collapse_superseded_govbot_votes, run_govbot_coverage_check,
+    _load_govbot_vote_events,
+)
+
+OLD, NEW = "2026-07-13T20:49:49-05:00", "2026-08-09T08:46:24+00:00"
+
+
+def _ev(text, y, n, other=0, date="2026-05-11", chamber="lower", batch="batch-old", first_seen=OLD):
+    counts = [{"option": "yes", "value": y}, {"option": "no", "value": n}, {"option": "other", "value": other}]
+    return {"_batch": batch, "_first_seen": first_seen, "start_date": date, "motion_text": text,
+            "organization": {"classification": chamber}, "counts": counts, "votes": []}
+
+
+def _new(text, y, n, other=0, **kw):
+    return _ev(text, y, n, other, batch="batch-new", first_seen=NEW, **kw)
+
+
+def _texts(events):
+    return sorted(e["motion_text"] for e in events)
+
+
+# ── what collapses ──────────────────────────────────────────────────────────────
+
+def test_a_reworded_republished_vote_is_one_vote_and_the_newer_wording_stays():
+    # SB 63: "FOR" became "TO" and back
+    events = [_ev("(H) RETURN TO SECOND TO FISCAL NOTE FAILED Y16 N24 #2497", 16, 24),
+              _new("(H) RETURN TO SECOND FOR FISCAL NOTE FAILED Y16 N24 #2497", 16, 24),
+              _ev("(H) PASSED Y37 N3 #2497", 37, 3)]
+    assert _texts(collapse_superseded_govbot_votes(events)) == [
+        "(H) PASSED Y37 N3 #2497", "(H) RETURN TO SECOND FOR FISCAL NOTE FAILED Y16 N24 #2497"]
+
+
+def test_the_wording_variants_seen_in_alaska_all_collapse():
+    pairs = [("(H) RESCIND ACTION (ADOPTED) RES CS PASSED Y21 N19 #1197",
+              "(H) RESCIND ACTION (ADOPTING)RES CS PASSED Y21 N19 #1197", 21, 19),
+             ("(H) CC RPT ADOPTED Y33 N7  CCS HB 55 #1354", "(H) CC REPORT ADOPTED Y33 N7  CCS HB 55 #1354", 33, 7),
+             ("(H) RESCIND ACTION (FAILED) AM 10 FAILED Y20 N20 #730",
+              "(H) RESCIND ACTION (FAILING)AM 10 FAILED Y20 N20 #730", 20, 20),
+             ("(H) AMEND TO DEADLINE FOR ALL AMS TO 4:30 P.M. TODAY FAILED Y19 N21 #2659",
+              "(H) AMEND DEADLINE FOR ALL AMS TO 4:30 P.M. TODAY FAILED Y19 N21 #2659", 19, 21),
+             ("(S) RESCIND ACTION AM 4 VOTE Y10 N10 #2394", "(S) RESCIND ACTION AM 4 FAILED Y10 N10 #2394", 10, 10)]
+    for old, new, y, n in pairs:
+        assert len(collapse_superseded_govbot_votes([_ev(old, y, n), _new(new, y, n)])) == 1, old
+
+
+def test_a_republished_vote_with_the_journal_page_shifted_is_one_vote_whatever_the_shift():
+    # HB 25 (+1), SB 200 (+2), HB 302 (+7): the stale copy's page is not a usable signal
+    for shift in (1, 2, 7):
+        events = [_ev("(H) AM NO 4 FAILED Y14 N25 E1 # 2179", 14, 25, 1),
+                  _new(f"(H) AM NO 4 FAILED Y14 N25 E1 # {2179 + shift}", 14, 25, 1)]
+        kept = collapse_superseded_govbot_votes(events)
+        assert len(kept) == 1 and kept[0]["_batch"] == "batch-new"
+
+
+def test_a_republished_vote_dated_wrongly_keeps_the_older_copy_with_the_right_date():
+    # HB 193 AM NO 8: 2026-05-16 on the legislature's page, 2026-07-22 in the later scrape
+    text = "(H) AM NO 8 FAILED Y17 N22 A1 # 2660"
+    kept = collapse_superseded_govbot_votes([_ev(text, 17, 22, 1, date="2026-05-16"),
+                                             _new(text, 17, 22, 1, date="2026-07-22")])
+    assert [e["start_date"] for e in kept] == ["2026-05-16"]
+
+
+def test_a_vote_kept_through_three_scrapes_collapses_to_one_event():
+    mid = lambda text, y, n: _ev(text, y, n, batch="batch-mid", first_seen="2026-07-25T00:00:00+00:00")
+    events = [_ev("(H) CC RPT ADOPTED Y33 N7  CCS HB 55 #1354", 33, 7),
+              mid("(H) CC REPORT ADOPTED Y33 N7  CCS HB 55 #1354", 33, 7),
+              _new("(H) CC REPORT ADOPTED Y33 N7  CCS HB 55 #1355", 33, 7)]
+    for order in (events, events[::-1]):
+        kept = collapse_superseded_govbot_votes(list(order))
+        assert len(kept) == 1 and kept[0]["_batch"] == "batch-new"
+
+
+# ── what must NOT collapse ──────────────────────────────────────────────────────
+
+def test_two_votes_of_one_scrape_are_never_merged_even_when_identical_one_page_apart():
+    # HB 289 #1911 / #1912: both on the legislature's page, same scrape, same text and tally
+    events = [_ev("(S) CBRF SECTION(S) ADP VOTE Y20 N- #1911", 20, 0, date="2026-03-11", chamber="upper"),
+              _ev("(S) CBRF SECTION(S) ADP VOTE Y20 N- #1912", 20, 0, date="2026-03-11", chamber="upper")]
+    assert len(collapse_superseded_govbot_votes(events)) == 2
+
+
+def test_a_later_scrape_with_another_amendment_number_is_a_different_vote():
+    events = [_ev("(H) AM NO 4 FAILED Y19 N21 # 2100", 19, 21), _new("(H) AM NO 5 FAILED Y19 N21 # 2100", 19, 21)]
+    assert len(collapse_superseded_govbot_votes(events)) == 2
+
+
+def test_a_later_scrape_with_a_different_motion_and_the_same_tally_is_a_different_vote():
+    # HB 289 2026-02-23: "PASSED" and "CBRF SECTION(S) FAILED" both Y24 N16, pages 1697 / 1698
+    events = [_ev("(H) PASSED Y24 N16 #1697", 24, 16), _new("(H) CBRF SECTION(S) FAILED Y24 N16 #1698", 24, 16)]
+    assert len(collapse_superseded_govbot_votes(events)) == 2
+
+
+def test_the_other_chamber_or_another_tally_or_another_day_is_a_different_vote():
+    base = "(H) PASSED Y24 N16 #1697"
+    assert len(collapse_superseded_govbot_votes([_ev(base, 24, 16), _new(base, 24, 16, chamber="upper")])) == 2
+    # same words, but the roll call counted differently (the tally is the vote itself)
+    assert len(collapse_superseded_govbot_votes([_ev(base, 24, 16), _new(base, 25, 15)])) == 2
+    # same wording, other day, other text (a page-less different motion): not a twin
+    assert len(collapse_superseded_govbot_votes(
+        [_ev("(H) PASSED Y24 N16 #1697", 24, 16), _new("(H) PASSED Y24 N16 # 1750", 24, 16, date="2026-03-02")])) == 2
+
+
+def test_one_older_copy_is_used_by_one_newer_copy_only():
+    text = "(H) PASSED Y37 N3 #2497"
+    # two later copies identical to one older vote: one is its twin, the other is a vote of its own
+    events = [_ev(text, 37, 3), _new(text, 37, 3), _new(text, 37, 3)]
+    assert len(collapse_superseded_govbot_votes(events)) == 2
+    # the same when the twin's date moved, so the older copy is the one kept
+    moved = [_ev(text, 37, 3, date="2026-05-11"), _new(text, 37, 3, date="2026-07-22"),
+             _new(text, 37, 3, date="2026-07-22")]
+    assert len(collapse_superseded_govbot_votes(moved)) == 2
+
+
+def test_events_without_batch_information_are_returned_unchanged():
+    events = [_ev("(H) PASSED Y37 N3 #2497", 37, 3, batch="", first_seen=""),
+              _ev("(H) PASSED Y37 N3 #2497", 37, 3, batch="", first_seen="")]
+    assert collapse_superseded_govbot_votes(events) == events
+
+
+# ── reading the batch from govbot's file ────────────────────────────────────────
+
+def test_the_loader_carries_the_scrape_batch_and_first_seen(tmp_path):
+    bill_dir = tmp_path / "HB25"
+    os.makedirs(bill_dir)
+    ve = {"motion_text": "(H) PASSED Y1 N0 #1", "start_date": "2026-04-14", "bill": "d68733a0",
+          "organization": '~{"classification": "lower"}', "counts": [], "votes": []}
+    (bill_dir / "vote_event_logs.jsonl").write_text(json.dumps({"first_seen": OLD, "vote_event": ve}) + "\n")
+    [event] = _load_govbot_vote_events(str(bill_dir))
+    assert (event["_batch"], event["_first_seen"]) == ("d68733a0", OLD)
+
+
+# ── the check: Alaska stops counting them, nobody else does ─────────────────────
+
+def _our_vote(text, y, n, date="2026-05-11", chamber="lower"):
+    return {"start_date": date, "motion_text": text, "organization": {"classification": chamber},
+            "counts": [{"option": "yes", "value": y}, {"option": "no", "value": n}], "votes": []}
+
+
+def _run(monkeypatch, state):
+    local = {"identifier": "SB 63", "session": "34", "title": "t", "versions": [], "actions": [],
+             "sponsorships": [],
+             "votes": [_our_vote("(H) RETURN TO SECOND FOR FISCAL NOTE FAILED Y16 N24 #2497", 16, 24)]}
+    govbot = {"SB 63": {"identifier": "SB 63", "title": "t", "latest_action_description": "", "sponsorships": [],
+                        "votes": [_ev("(H) RETURN TO SECOND TO FISCAL NOTE FAILED Y16 N24 #2497", 16, 24),
+                                  _new("(H) RETURN TO SECOND FOR FISCAL NOTE FAILED Y16 N24 #2497", 16, 24)]}}
+
+    class Api:
+        def identifiers(self, session): return {"SB 63"}
+        def bill(self, session, identifier): return local
+        def shared_date_count(self, session): return lambda *a: 0
+
+    report = Report()
+    result = run_govbot_coverage_check(report, None, state, "34", govbot, api_bills=Api())
+    return report, result
+
+
+def test_alaska_does_not_report_a_superseded_copy_as_a_missing_vote(monkeypatch):
+    report, result = _run(monkeypatch, "ak")
+    assert not any(s == FAIL for s, _, _ in report.checks)
+    assert any(s == PASS and "vote event count matches (1)" in l for s, l, _ in report.checks)
+    assert result["superseded_vote_copies_dropped"] == 1
+
+
+def test_another_state_with_the_same_govbot_events_is_still_compared_raw(monkeypatch):
+    report, result = _run(monkeypatch, "ky")
+    assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks)
+    assert result["superseded_vote_copies_dropped"] == 0
+
+
+def test_a_genuine_repeat_on_another_day_survives_whichever_order_the_events_come_in():
+    # the later scrape holds the persisted old vote AND a real repeat (same words and tally, another day
+    # and journal page): the repeat is not the old vote's twin
+    old = _ev("(H) AM NO 4 FAILED Y19 N21 # 2100", 19, 21, date="2026-05-11")
+    persisted = _new("(H) AM NO 4 FAILED Y19 N21 # 2100", 19, 21, date="2026-05-11")
+    repeat = _new("(H) AM NO 4 FAILED Y19 N21 # 2300", 19, 21, date="2026-05-14")
+    for newer in ([persisted, repeat], [repeat, persisted]):
+        kept = collapse_superseded_govbot_votes([old] + newer)
+        assert sorted(e["start_date"] for e in kept) == ["2026-05-11", "2026-05-14"]
+
+
+def test_events_without_a_batch_never_take_part_when_others_have_one():
+    text = "(H) PASSED Y37 N3 #2497"
+    events = [_ev(text, 37, 3, batch="", first_seen=""), _new(text, 37, 3), _ev(text, 37, 3, batch="", first_seen="")]
+    assert len(collapse_superseded_govbot_votes(events)) == 3
+
+
+def test_two_scrapes_with_the_same_first_seen_are_not_ordered_so_nothing_collapses():
+    a = _ev("(H) CC RPT ADOPTED Y33 N7  CCS HB 55 #1354", 33, 7, batch="b1", first_seen=OLD)
+    b = _ev("(H) CC REPORT ADOPTED Y33 N7  CCS HB 55 #1354", 33, 7, batch="b2", first_seen=OLD)
+    assert len(collapse_superseded_govbot_votes([a, b])) == 2

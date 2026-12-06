@@ -41,6 +41,7 @@ import os
 import re
 import sys
 import json
+import difflib
 import time
 import random
 import argparse
@@ -637,11 +638,18 @@ def _govbot_latest_action_description(actions):
     return max(actions, key=lambda a: a.get("date") or "").get("description") or ""
 
 
-def _govbot_vote_event_shape(raw):
+def _govbot_vote_event_shape(raw, first_seen=None):
     """One govbot vote event (a vote_event object, or an old per-file log) reshaped into
     the {start_date, motion_text, organization: {classification}, counts, votes} shape
-    compare_bills() expects from a live api-v3 bill's own votes[]."""
+    compare_bills() expects from a live api-v3 bill's own votes[].
+
+    `_batch` / `_first_seen` (OPEN-1340) say which govbot scrape wrote the event: the
+    vote_event's own `bill` id changes each time govbot rescrapes the bill, and the jsonl
+    line's `first_seen` is when it wrote it. compare_bills() ignores both;
+    collapse_superseded_govbot_votes() reads them."""
     return {
+        "_batch": raw.get("bill") or "",
+        "_first_seen": first_seen or "",
         "start_date": raw.get("start_date") or "",
         "motion_text": raw.get("motion_text") or "",
         "organization": _parse_govbot_ref(raw.get("organization")),
@@ -678,11 +686,13 @@ def _load_govbot_vote_events(bill_dir):
             if not line.strip():
                 continue
             try:
-                raw = json.loads(line).get("vote_event")
+                parsed = json.loads(line)
+                raw = parsed.get("vote_event")
+                line_first_seen = parsed.get("first_seen")
             except (json.JSONDecodeError, AttributeError):
                 continue
             if isinstance(raw, dict):
-                events.append(_govbot_vote_event_shape(raw))
+                events.append(_govbot_vote_event_shape(raw, first_seen=line_first_seen))
         return events
     logs_dir = os.path.join(bill_dir, "logs")
     if not os.path.isdir(logs_dir):
@@ -777,6 +787,110 @@ def build_govbot_bill_index(jurisdiction_code, session, repo_path):
     return index
 
 
+# OPEN-1340: states whose govbot vote_event_logs.jsonl is known to keep superseded copies of
+# votes the legislature later edited (Alaska 34: 20 of 856 bills, 11 of them checked
+# against the legislature's own page, see PRIMITIVES.md). A state is added here only after
+# its own copies are shown to be superseded ones, never by assumption.
+GOVBOT_SUPERSEDED_COPY_STATES = {"ak"}
+
+# Two govbot copies of one vote differ only by wording: "(ADOPTING)" -> "(ADOPTED)",
+# "CC RPT" -> "CC REPORT", "FOR" -> "TO". Measured on Alaska 34 the genuine twins score
+# 0.857 to 1.0 on this ratio; unrelated votes with equal tallies and equal numbers score
+# under 0.7 ("AM NO 4 FAILED" vs "RESCIND ACTION AM 4 FAILED" is 0.68).
+SUPERSEDED_COPY_MIN_TEXT_RATIO = 0.85
+
+
+def _vote_text_core(motion_text):
+    """The motion text without its journal page ("#2179"), upper-cased, letters and digits only."""
+    text = re.sub(r"#\s*\d+\s*$", "", motion_text or "").upper()
+    return re.sub(r"[^A-Z0-9]", "", text)
+
+
+def _vote_text_numbers(motion_text):
+    """Amendment / bill numbers in a motion text (not the Y/N/E/A tally, not the page)."""
+    text = re.sub(r"#\s*\d+\s*$", "", motion_text or "").upper()
+    return re.findall(r"\d+", re.sub(r"\b[YNEA]\d+\b", "", text))
+
+
+def _vote_tally(vote):
+    return sorted((c.get("option"), c.get("value")) for c in (vote.get("counts") or []))
+
+
+def _is_superseded_twin(older, newer):
+    """True when `newer` is govbot's re-published copy of the vote `older` holds.
+
+    Same chamber and tally, the same amendment/bill numbers, wording within
+    SUPERSEDED_COPY_MIN_TEXT_RATIO, and the same day or the identical text (HB 193's
+    re-published AM NO 8 carries a date seven weeks off). The journal page is NOT used:
+    the stale copy's page was 1, 2 and 7 pages off in Alaska (HB 25, SB 200, HB 302)."""
+    if older.get("organization") != newer.get("organization"):
+        return False
+    if _vote_tally(older) != _vote_tally(newer):
+        return False
+    a, b = older.get("motion_text"), newer.get("motion_text")
+    if _vote_text_numbers(a) != _vote_text_numbers(b):
+        return False
+    same_day = (older.get("start_date") or "")[:10] == (newer.get("start_date") or "")[:10]
+    same_text = " ".join((a or "").split()) == " ".join((b or "").split())
+    if not (same_day or same_text):
+        return False
+    return difflib.SequenceMatcher(None, _vote_text_core(a), _vote_text_core(b)).ratio() \
+        >= SUPERSEDED_COPY_MIN_TEXT_RATIO
+
+
+def collapse_superseded_govbot_votes(events):
+    """govbot's vote events for one bill with the superseded copies removed (OPEN-1340).
+
+    When the legislature edits a journal entry, govbot rescrapes the bill and writes the
+    edited vote as a new event next to the old one: the old copy is never removed. A
+    scrape marks its events with the same `_batch`. An event from a NEWER batch that is
+    a wording / page / date variant of an unused event from an OLDER batch (see
+    _is_superseded_twin) is that vote's re-published copy, and one of the two is dropped:
+    the older, so the newer (the legislature's current wording, which is what our own
+    copy holds and what compare_bills() pairs on) is kept. The exception is a copy whose
+    date moved: the date is then wrong on one side, and the older one's matched the
+    legislature's page (HB 193 AM NO 8, 2026-05-16 vs 2026-07-22), so the newer is dropped.
+    Each older event is used by at most one newer one, a newer event takes at most one twin per
+    older scrape, and events of the same batch are never merged: Alaska records genuine same-day, same-tally votes one page apart in a
+    single scrape (HB 289 #1911 / #1912), and only the batch tells those from a
+    re-published copy. Events without batch information (the old logs/ layout) are
+    returned unchanged."""
+    if not any(e.get("_batch") for e in events):
+        return list(events)
+    first_seen = {}
+    for e in events:
+        first_seen[e.get("_batch")] = min(first_seen.get(e.get("_batch"), "~"), e.get("_first_seen") or "")
+    dropped = set()
+    claimed = set()  # older events already paired with a newer copy
+    order = sorted(range(len(events)), key=lambda i: first_seen[events[i].get("_batch")], reverse=True)
+    for i in order:
+        newer = events[i]
+        if i in dropped or not newer.get("_batch"):
+            continue
+        day = (newer.get("start_date") or "")[:10]
+        # one twin per older scrape (a vote kept through three scrapes has three copies); within a
+        # scrape the same-day candidate wins, then the closest wording, so a persisted old copy
+        # is matched before a lookalike on another day
+        best = {}  # older batch -> (same_day, ratio, index)
+        for j, older in enumerate(events):
+            if (j in claimed or j in dropped or j == i or not older.get("_batch")
+                    or first_seen[older["_batch"]] >= first_seen[newer["_batch"]]
+                    or not _is_superseded_twin(older, newer)):
+                continue
+            ratio = difflib.SequenceMatcher(None, _vote_text_core(older["motion_text"]),
+                                            _vote_text_core(newer["motion_text"])).ratio()
+            rank = ((older.get("start_date") or "")[:10] == day, ratio, -j)
+            if older["_batch"] not in best or rank > best[older["_batch"]][0]:
+                best[older["_batch"]] = (rank, j)
+        for rank, j in best.values():
+            claimed.add(j)
+            if rank[0]:
+                dropped.add(j)
+            else:
+                dropped.add(i)
+    return [e for k, e in enumerate(events) if k not in dropped]
+
+
 def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index, tier2_limit=None,
                                tier2_random=False, blast_radius_cache=None, local_sessions=None,
                                api_bills=None):
@@ -868,6 +982,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
             tier2_ids = tier2_ids[:tier2_limit]
     print(f"  Running Tier 2 sub-record checks on {len(tier2_ids)} of {len(both)} "
           f"bills present in both...")
+    superseded_dropped = 0  # OPEN-1340: govbot's superseded copies not counted as votes
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
         bill_session = own_session[identifier]
@@ -877,6 +992,10 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         else:
             local = fetch_bill(LOCAL_API, LOCAL_KEY, jurisdiction, bill_session, identifier)
         live = govbot_index.get(identifier)
+        if live and jurisdiction in GOVBOT_SUPERSEDED_COPY_STATES:
+            before = len(live.get("votes") or [])
+            live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [])}
+            superseded_dropped += before - len(live["votes"])
         if local and local.get("votes"):
             ours_with_votes += 1
             if live and live.get("votes"):
@@ -888,6 +1007,10 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
                                        if api_bills is not None else None))
         if i % 250 == 0:
             print(f"    ...{i}/{len(tier2_ids)}")
+
+    if superseded_dropped:
+        print(f"  ...left out {superseded_dropped} superseded govbot vote copies "
+              f"(re-published after the legislature edited them, OPEN-1340)")
 
     # OPEN-1093: a vote comparison that saw no vote on govbot's side for ANY bill where ours
     # has votes did not compare votes at all (the per-bill "local has MORE votes" warnings
@@ -905,6 +1028,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "missing_by_prefix": breakdown_by_prefix(missing),
         "tier2_checked": len(tier2_ids),
         "bills_with_votes_ours": ours_with_votes, "bills_with_votes_both": both_with_votes,
+        "superseded_vote_copies_dropped": superseded_dropped,
     }
 
 
