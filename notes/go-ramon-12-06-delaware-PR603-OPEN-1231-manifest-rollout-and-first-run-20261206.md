@@ -1,0 +1,12 @@
+# GO (Ramon's own words, quoted by the PM session): Delaware: PR #603 (OPEN-1231) then one manifest rollout and the first run
+
+Ramon, 12-06 ~05:00 UTC, PM terminal pop-up. Question: which of four held states should the PM write go notes for (each merges its held change, then one settings rollout, then one bounded first scrape; the prod agent only acts on his own words in its session; it runs after the broker release)? His answer (the four he ticked, verbatim): "West Virginia: scraping + one first scrape (#614), Texas: scraping + one scrape of session 892 (#598), Delaware: add at scraping + one first scrape (#603), California: manifest entry at probing + one probe (#578)". Earlier the same day on timing: "we don't need to wait for sunday.  a restart doesn't affect scrapers running on fargate".
+
+## What is approved (this go only)
+Review Tickets merges #603 (adds Delaware at scraping with a 36-hour alert ceiling; new-jurisdiction entry) at that head (CLEAN); ONE manifest rollout; then ONE bounded first scrape of the most recent finished session (the first walk is expected to take about 9 to 26 hours; stop only after 45 minutes of log silence, never by a clock), no retry; report counts. After the scrape is READ, ddp-sync #353 (timing, Friday 12:00 UTC) may merge: separate step, not part of this go.
+Words prepared by Onboard New States (plan #618 table, 5de15b3) for the prod session, so Ramon can say them directly if the prod agent will not take this relay: "Yes, merge #603 and roll it out: add Delaware to the manifest at scraping, then run ONE bounded first scrape of the most recent finished session (about 9 to 26 hours), no retry. After the scrape is read, merge ddp-sync #353 (timing)."
+PR #603 reviewed head: fab6951d6d46e1543008634ba43ce5a7dc08588f. If the head changed since, stop and report.
+## NOT approved: any other state, a second scrape or retry, LegBot starts, status live, replica_routing, a restart or rebuild, anything not named here. The rollout takes the WHOLE of ddp-open-states main (earlier merged PRs and the other states' lines): name every line in the diff; any unexpected line = stop and report. The broker release currently running on prod goes FIRST: start only after the prod agent's own broker checkpoint says it is done.
+Relayed by the PM session from Ramon's pop-up; hold it until Ramon gives it in your session if you only accept a go given there.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
