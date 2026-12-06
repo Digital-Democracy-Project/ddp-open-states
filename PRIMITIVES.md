@@ -982,6 +982,11 @@ shows no vote on ANY bill where our copy has votes (its result dict carries `bil
 `bills_with_votes_both`). Do not add a second govbot vote reader; if govbot's layout moves again, change this one.
 After this lands, re-run `--coverage` for those states to get a real vote comparison (not run by the ticket).
 
+**govbot's latest action (OPEN-1339).** `_govbot_latest_action_description(actions)` takes the newest date and, among
+actions on that same date, the LAST one in file order (govbot's file is chronological within a day). Plain `max()` returns
+the FIRST of equal dates, which made 712 of Alaska's 856 bills show a false "latest_action differs" (70 remain, all real
+spelling or ordering differences). Do not go back to `max(key=date)` alone, and do not add a second govbot latest-action reader.
+
 `GOVBOT_SESSION_GROUPS` (OPEN-847) is the one table for "govbot keeps as one session folder what
 we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -> 2026+2026s1;
 `("ok", "2026")` -> 2025+2026: govbot's `2026` is Oklahoma's whole biennium, OPEN-1227).
