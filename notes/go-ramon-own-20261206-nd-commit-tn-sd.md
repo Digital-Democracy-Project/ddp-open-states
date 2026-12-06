@@ -1,0 +1,4 @@
+# Ramon's own go, 12-06 (his /go pop-up answers in my session, not relayed). Voatz untouched.
+1. **North Dakota relink COMMIT, OPEN-1332 Part C:** "Yes, save the 1,174 (Recommended)". Scope: re-run the trial on live data first; save once only if it still says fill=1174 left_blank=0; no retry; read back ND blank count 0 and only those rows changed; read (not touch) the ND scorecard.
+2. **Tennessee first scrape, 115th session:** "Yes, run Tennessee 115th now (Recommended)". One scrape through the sync trigger; I confirm the session code against the live settings file first; report counts, stop on any failure.
+3. **South Dakota Enrolled recompute:** "Trial now, save only if clean (Recommended)". Trial first (saves nothing); save only if it matches what the dev expected, with a backup list first; never the motion-classification backfill on SD; check no SD scrape is running.
