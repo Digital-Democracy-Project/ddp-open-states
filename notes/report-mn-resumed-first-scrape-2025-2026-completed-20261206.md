@@ -1,0 +1,5 @@
+# Report 12-06: Minnesota resumed first scrape (run `mn-d0f1862ef795`, session 2025-2026) COMPLETED. One run, no retry. LegBot not started. Voatz untouched.
+**Timeline (UTC):** among the jobs resumed by the 03:04 ddp-sync restart; Fargate collection done 05:37:25; RDS load done 05:51:14 (`cloud_scrape: done duration_seconds=10005.4`); unmatched-voter check 05:51:16: **`new_names=0 alerted=False`**; archive done 09:14:48; `openstates_pipeline: done archived=True failed=0 status=completed`, 12,214 s of pipeline.
+**Counts in production, session 2025-2026 (read-only):** bills **10,588**; vote events **710**; documents **11,794**; person votes **77,659**; **blank voters 0**. (The count line for earlier sessions is 0 bills.)
+**Notes:** same `no usable filing figures: expected marker missing` warning as the other first runs (not chased). Minnesota's people count printed `unknown` in the broker's coverage read earlier today (BROKER-715 reply 3561390-era); I did not look into why. The Minnesota status and settings are unchanged.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
