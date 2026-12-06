@@ -1074,7 +1074,7 @@ nv:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-588); legbot_replica stays false, LegBot has its own go
-    legbot_replica: false
+    legbot_replica: true    # OPEN-1322 (Ramon 2026-12-05: "Go live now, fix and reject bad rows later"): LegBot writes Nevada artifacts; known bad rows (AGENTS-310, AGENTS-313) fixed or rejected later
     broker_bill_event_signal: false
   waf:
     profile: none  # probe gate B 2026-10-31: no WAF resilience profile found; the dry scrape ran clean (10 bills, 13 vote events)
