@@ -2262,7 +2262,7 @@ sd:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-994: none. core ddp/main has no clean_text in openstates/ddp_states/sd.py (only readers(): the PDF reader, OPEN-988); text noise is not measured on South Dakota data yet
+    diff_cleaner: sd_lines  # OPEN-1321: Enrolled prints: blank lines, cover and certification block dropped (ddp_states/sd.py); needs the openstates-core change that adds it (core #244)
   chambers:                    # OPEN-556/OPEN-994: confirmed by Ramon 2026-12-01 ("Yes: SD and OH House of Representatives, WV House of Delegates"): Senate and House of Representatives
     unicameral: false
     upper: Senate
