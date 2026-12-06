@@ -360,10 +360,11 @@ UTC**. Left behind by the 2026-10-07 write test (this IAM user cannot delete it)
    because CI compares the manifest with ddp-sync's `main`; then the manifest change goes green. (Since OPEN-521 the
    ddp-sync lists left are embedding, search refresh, cloud path and the timing map; scraping and archiving follow
    the manifest by themselves.)
-4. The two env lists live on each host, not in git: `DDP_OPENSTATES_JURISDICTIONS` (broker and ddp-sync,
-   `enrollment.replica_routing`) and `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST` (ddp-sync,
-   `enrollment.legbot_replica`). Change them on each host's env and restart, then check the real value:
-   `python3 check-jurisdiction-drift.py --live broker-prod:DDP_OPENSTATES_JURISDICTIONS=<the value>`. ddp-sync's
+4. A state is switched on in the broker by its go-live `status` (OPEN-1328, BROKER-715): there is no routing flag
+   and no `DDP_OPENSTATES_JURISDICTIONS` list to edit. One env list is still on a host, not in git:
+   `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST` (ddp-sync, `enrollment.legbot_replica`). Change it on the host's
+   env and restart, then check the real value:
+   `python3 check-jurisdiction-drift.py --live ddp-sync-prod:LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST=<the value>`. ddp-sync's
    daily check (OPEN-330) does this for its own env. Not checked yet: ddp-broker-py's own code, votebot and
    ddp-agents (OPEN-329).
 
@@ -2387,10 +2388,10 @@ goes through `https://api.digitaldemocracyproject.org/openstates` and needs a dd
 
 A **read-scoped** managed key (`ddp-ro-…`) was issued for OpenStates consumers and loaded into
 **prod ddp-broker-py** as `DDP_OPENSTATES_BEARER_TOKEN` (with `DDP_OPENSTATES_API_ROOT=https://api.digitaldemocracyproject.org/openstates`).
-ddp-broker-py routes **only the jurisdictions in `DDP_OPENSTATES_JURISDICTIONS`** (comma-separated)
-through the replica — everything else still hits real OpenStates. So cutover is **gradual and
-per-jurisdiction**: start that var empty (credential staged, zero traffic), then add canary
-jurisdictions (e.g. `UT,MI` — ones with validated data; **not MA yet**, vote data unvalidated).
+ddp-broker-py decides which jurisdictions it switches on from each state's go-live `status` in the manifest
+(OPEN-1328, BROKER-715); the old `DDP_OPENSTATES_JURISDICTIONS` list and the manifest's routing flag
+are gone. (Historical: cutover used to be gradual and per-jurisdiction through that list, starting empty and adding
+canaries such as `UT,MI`.)
 
 **Key management** (admin auth — `Bearer $API_BEARER_TOKEN` or a `ddp-admin-…` key):
 ```bash

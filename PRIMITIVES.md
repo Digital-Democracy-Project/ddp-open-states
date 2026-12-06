@@ -2274,13 +2274,14 @@ scope line was deliberate, not an oversight.
   other repos' consumers: ddp-sync's own lists stay where they are until the dual-read migration the plan's
   §4.1 requires (OPEN-328). Written by hitting two real
   stale manifest values on its first run (`ma` allow_duplicates, MI's archive timeout), which the
-  hand-written spot checks in `test_validate_jurisdictions.py` had pinned wrong. **OPEN-330** added the two
-  env-var lists (`enrollment.replica_routing` = `DDP_OPENSTATES_JURISDICTIONS`, `enrollment.legbot_replica` =
-  `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST`) and `--live LABEL:NAME=a,b,c`, which compares a value read from a
-  host's real environment with the manifest (the caller reads it; nothing here can see another host's `.env`).
-  `replica_routing` is a rollout state, not a `status` question: MA is `live` but not routed (BROKER-16). **Not yet covered** (each a
+  hand-written spot checks in `test_validate_jurisdictions.py` had pinned wrong. **OPEN-330** added the
+  env-var list `enrollment.legbot_replica` = `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST` and `--live LABEL:NAME=a,b,c`,
+  which compares a value read from a host's real environment with the manifest (the caller reads it; nothing here can
+  see another host's `.env`). **OPEN-1328** removed the other env list and its manifest routing flag
+  (Ramon 2026-12-06): the broker switches a state on from its go-live `status` (BROKER-715); the validator rejects the key
+  if it comes back, and the drift check has no comparison for it. **Not yet covered** (each a
   follow-up under OPEN-318): ddp-sync's in-code fallbacks and manual-trigger allow-list (SYNC-57), the
-  `DDP_OPENSTATES_JURISDICTIONS` / `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST` env values, ddp-broker-py,
+  `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST` env value, ddp-broker-py,
   votebot, ddp-agents, and the per-feature opt-in lists (`sweep_import`, `scrape_retry`, `full_walk`).
 - **`quality.diff_cleaner` (OPEN-462, 2026-10-30).** Names the jurisdiction-specific function
   `openstates-core/openstates/cli/text_extract.py`'s `apply_prediff_cleaning()` selects for that
@@ -2588,9 +2589,9 @@ without it. Two pieces make that impossible now:
   `archive.enabled` and `enrollment.cloud_path` (left alone with a warning when `waf.fargate_safe` is false); `live`
   (from `scraping`, `validating`, `archived` or `paused`) sets the status and the same flags (nothing more since OPEN-521). `--dry-run` prints the
   lines it would change.
-- **Never touches** `legbot_replica`, `embedding`, `replica_routing`, `search_refresh`, `qa_sweep`,
+- **Never touches** `legbot_replica`, `embedding`, `search_refresh`, `qa_sweep`,
   `api_smoke_test`, `waf` or `quality.diff_cleaner`. LegBot stays the one switch a human flips (Ramon, 2026-11-03: it
-  depends on the data being good); embedding and routing stay behind their own gates (backfill, parity check).
+  depends on the data being good); embedding stays behind its own gate (backfill); switch-on is the status (no routing flag, OPEN-1328).
 - Same safety shape as `new-jurisdiction`: line-for-line edits of one state's block (comments and every other state's bytes
   survive), the result is validated before anything is written, and a re-run changes nothing. It does **not** edit ddp-sync's
   yaml lists or any host; those are separate rows of the 2026-11-03 friction audit (OPEN-328, SYNC-142).

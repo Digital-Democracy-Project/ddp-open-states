@@ -49,7 +49,6 @@ def _valid_entry():
             "cloud_path": True,
             "api_smoke_test": True,
             "qa_sweep": True,
-            "replica_routing": True,
             "legbot_replica": True,
             "broker_bill_event_signal": False,
         },
@@ -463,14 +462,22 @@ def test_cli_exits_nonzero_and_reports_problems_on_invalid_input(tmp_path):
     assert "missing required field" in result.stderr
 
 
-def test_the_two_env_list_fields_are_required_booleans():
-    for field in ("replica_routing", "legbot_replica"):
-        entry = _valid_entry()
-        del entry["enrollment"][field]
-        assert any(field in e for e in validate({"ts": entry})), field
-        entry = _valid_entry()
-        entry["enrollment"][field] = "yes"
-        assert any(f"ts.enrollment.{field}: expected bool" in e for e in validate({"ts": entry})), field
+def test_the_env_list_field_is_a_required_boolean():
+    entry = _valid_entry()
+    del entry["enrollment"]["legbot_replica"]
+    assert any("legbot_replica" in e for e in validate({"ts": entry}))
+    entry = _valid_entry()
+    entry["enrollment"]["legbot_replica"] = "yes"
+    assert any("ts.enrollment.legbot_replica: expected bool" in e for e in validate({"ts": entry}))
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_a_leftover_routing_flag_is_rejected_with_the_reason(value):
+    # OPEN-1328: the broker decides from status; a stray copy (on a host, or in a rebased draft) must not pass quietly.
+    entry = _valid_entry()
+    entry["enrollment"]["replica_routing"] = value
+    errors = validate({"ts": entry})
+    assert any("ts.enrollment.replica_routing: unknown field" in e and "OPEN-1328" in e for e in errors), errors
 
 
 # ---------------------------------------------------------------------------------------------------
