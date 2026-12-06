@@ -1501,8 +1501,8 @@ ok:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true    # OPEN-1325: HELD until Ramon's go naming Oklahoma (routing and LegBot together, the Iowa #637 / Maine #631 shape)
-    legbot_replica: true    # OPEN-1325: see replica_routing; LegBot starts only from a scrape/archive that touches documents
+    replica_routing: false
+    legbot_replica: true    # OPEN-1325: HELD until Ramon's go naming Oklahoma (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
