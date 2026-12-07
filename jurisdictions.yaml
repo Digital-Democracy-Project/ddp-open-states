@@ -2117,7 +2117,7 @@ md:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false   # OPEN-674: left unchanged on purpose: Ramon 2026-12-06 removes the routing flag (BROKER-715); the broker derives "switched on" from status
+    replica_routing: true    # OPEN-674 (Ramon 2026-12-07: the Mac api-v3 serves bills to LegBot for every state; the per-state gate only guarded replica data existing, and the 30-bill LegBot sample now shows it does; OPEN-1360 will drop the setting)
     legbot_replica: true     # OPEN-674 (Ramon 2026-12-06: close #531, replace with status live and legbot_replica true; rolls out only after OPEN-1225 passes and a separate go)
     broker_bill_event_signal: false
   waf:
