@@ -3076,7 +3076,7 @@ tx:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1230: stays none: no measured check of a Texas bill text has been made (no guess). Revisit after the first scrape and archive.
+    diff_cleaner: clean_tx_text  # OPEN-1356: page wrapper (title, style, filing code, By: block), blank lines and indentation dropped (_clean_tx_text, ddp_states/tx.py, OPEN-1355); needs the openstates-core change that adds it (core #252)
   chambers:  # OPEN-1230: Senate / House of Representatives, bicameral (Texas Constitution Art. III, s.1: "The Legislature shall consist of a Senate and House of Representatives"; not re-fetched this session)
     unicameral: false
     upper: Senate
