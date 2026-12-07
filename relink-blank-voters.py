@@ -35,6 +35,10 @@ Cases (OPEN-611, read on the production replica 2026-11-17):
                                   people #136 (OPEN-1332, the "Michael Motschenbacher" other name) loaded first, else 0
                                   fill. ND's roll calls print his legal first name, his file carried only "Mike".
                                   Added 2026-12-06
+  ak lower "Rauscher"        297  George Rauscher (House until 2025-11-29, then Senate); needs people #139 (OPEN-1336,
+                                  House roles that cover 2025) loaded first, else 0 fill: the old roles ended 2023-01-16.
+                                  Session 34, 297 roll calls, 87 bills (shared with Tilton). Added 2026-12-06
+  ak lower "Tilton"          297  Cathy Tilton, same cause and same people load as Rauscher. Added 2026-12-06
 Journal events (OPEN-1183, `--state ma --events FILE`): the 8 Massachusetts House journal vote events written on 2026-08-23
 by the journal scraper hold 34 blank rows whose names are spelled as the House roll sheet prints them ("Finn *",
 "Moran M.", "Mr. Speaker"). The scraper now spells them as the people data does (scrapers/ma/voter_names.py,
@@ -82,6 +86,8 @@ CASES = [
     ("nc", "upper", "Tillett"),
     ("sd", "upper", "Nelson (Lauren)"),
     ("nd", "lower", "Michael Motschenbacher"),
+    ("ak", "lower", "Rauscher"),
+    ("ak", "lower", "Tilton"),
 ]
 
 
