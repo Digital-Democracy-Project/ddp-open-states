@@ -1226,8 +1226,8 @@ def test_govbot_bill_end_to_end_through_compare_bills(tmp_path):
 # a fake cursor with real, recognizable note strings instead of a monkeypatched return value.
 
 class _FakeVersionCursor:
-    """Rows are (note, not_a_version): `notes` items are a note, or a (note, True) pair for a paper
-    whose document is flagged not-a-version. The SQL itself (the flag join) is measured against the
+    """Rows are (note, not_a_version, jurisdiction name, text): `notes` items are a note, a (note, True) pair
+    for a paper whose document is flagged not-a-version, or a (note, flag, name, text) row (OPEN-1380). The SQL itself (the flag join) is measured against the
     replica, not here; `sql` is kept so a test can assert the query reads the flag."""
     def __init__(self, notes):
         self._notes = notes
@@ -1237,7 +1237,8 @@ class _FakeVersionCursor:
         self.sql = sql
 
     def fetchall(self):
-        return [n if isinstance(n, tuple) else (n, False) for n in self._notes]
+        rows = [n if isinstance(n, tuple) else (n, False) for n in self._notes]
+        return [r + ("Some State", None)[len(r) - 2:] for r in rows]
 
 
 class _FakeVersionConn:
@@ -1596,3 +1597,56 @@ def test_coverage_with_fallback_uses_govbot_group_for_one_of_our_sessions(tmp_pa
     assert result["source"] == "govbot"
     assert gov.call_args.args[3] == "132"
     assert gov.call_args.kwargs["local_sessions"] == ["132R1", "132S1", "132R2"]
+
+
+# ── OPEN-1380: the gate passes the stored page text to a state's text-reading stage rule ──────────────────────
+
+class _FakeOrdering:
+    """A stand-in for core's version_ordering with the OPEN-1361 hook: South Carolina reads the text."""
+    STAGE_UNKNOWN = 0
+    _DOCUMENT_RANKS = {"South Carolina": object()}
+
+    @staticmethod
+    def note_stage(note):
+        return (0, 0.0)  # a dated note alone has no stage
+
+    @staticmethod
+    def version_stage(name, note, text=None):
+        if name == "South Carolina" and text and text.startswith("Committee Report"):
+            return (2, 0.0)
+        return (0, 0.0)
+
+
+def _use_ordering(monkeypatch, module):
+    import sys
+    import types
+    pkg = types.ModuleType("openstates.utils")
+    pkg.version_ordering = module
+    monkeypatch.setitem(sys.modules, "openstates.utils", pkg)
+    monkeypatch.setitem(sys.modules, "openstates.utils.version_ordering", module)
+
+
+def test_version_stage_gate_passes_page_text_to_a_state_that_reads_it(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("04/16/2026", False, "South Carolina", "Committee Report ...")] * 9 + \
+           [("04/17/2026", False, "South Carolina", "cover sheet")]
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "sc")
+    assert result == {"total": 10, "no_stage": 1}
+
+
+def test_version_stage_gate_ignores_text_for_a_state_that_does_not_read_it(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("04/16/2026", False, "Texas", "Committee Report ...")] * 4
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "tx")
+    assert result == {"total": 4, "no_stage": 4}
+
+
+def test_version_stage_gate_falls_back_to_the_note_when_core_has_no_text_hook(monkeypatch):
+    import types
+    old = types.ModuleType("openstates.utils.version_ordering")
+    old.note_stage = lambda note: (0, 0.0)
+    old.STAGE_UNKNOWN = 0
+    _use_ordering(monkeypatch, old)
+    rows = [("04/16/2026", False, "South Carolina", "Committee Report ...")] * 4
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "sc")
+    assert result == {"total": 4, "no_stage": 4}

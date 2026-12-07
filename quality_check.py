@@ -1773,7 +1773,15 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
     is_bill_version` false, OPEN-492; the same test api-v3 uses, OPEN-422: any flagged document)
     has no stage by design, so it is left out of the count and reported in the detail (OPEN-1293).
     A version with no document row, or an undecided (null) flag, still counts."""
+    from openstates.utils import version_ordering
     from openstates.utils.version_ordering import note_stage, STAGE_UNKNOWN
+
+    # OPEN-1380: a state whose stage rule reads the stored page text (core's `version_stage` / `_DOCUMENT_RANKS`,
+    # OPEN-1361: South Carolina's dated printings) is classified from each version's text as well as its note.
+    # Only such a state's text is fetched, so every other state runs the same query and classifier as before; a core
+    # without the hook (no `version_stage`) falls back to the note alone.
+    version_stage = getattr(version_ordering, "version_stage", None)
+    reads_text = getattr(version_ordering, "_DOCUMENT_RANKS", None) or {}
 
     cur = conn.cursor()
     cur.execute(
@@ -1781,17 +1789,30 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
         SELECT v.note,
                EXISTS (SELECT 1 FROM ddp_bill_version_document d
                        WHERE d.bill_id = v.bill_id AND d.version_note = v.note
-                         AND d.is_bill_version IS FALSE) AS not_a_version
+                         AND d.is_bill_version IS FALSE) AS not_a_version,
+               j.name,
+               CASE WHEN j.name = ANY(%s) THEN
+                 (SELECT d.raw_text FROM ddp_bill_version_document d
+                  WHERE d.bill_id = v.bill_id AND d.version_note = v.note AND d.raw_text IS NOT NULL
+                  ORDER BY d.id LIMIT 1) END AS text
         FROM opencivicdata_billversion v
         JOIN opencivicdata_bill b ON b.id = v.bill_id
         JOIN opencivicdata_legislativesession ls ON ls.id = b.legislative_session_id
+        JOIN opencivicdata_jurisdiction j ON j.id = ls.jurisdiction_id
         WHERE ls.jurisdiction_id = %s
         """,
-        (_ocd_id(jurisdiction_code),),
+        (list(reads_text) if version_stage is not None else [], _ocd_id(jurisdiction_code)),
     )
     rows = cur.fetchall()
-    notes = [note for note, not_a_version in rows if not not_a_version]
-    excluded = len(rows) - len(notes)
+    kept = [r for r in rows if not r[1]]
+    excluded = len(rows) - len(kept)
+    if version_stage is not None and kept and kept[0][2] in reads_text:
+        name = kept[0][2]
+        texts = [(note, text) for note, _, _, text in kept]
+        return _record_version_stage_coverage(
+            report, jurisdiction_code, texts,
+            lambda pair: version_stage(name, pair[0], pair[1]), STAGE_UNKNOWN, excluded=excluded)
+    notes = [r[0] for r in kept]
     return _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, STAGE_UNKNOWN,
                                           excluded=excluded)
 
