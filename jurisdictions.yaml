@@ -2741,6 +2741,64 @@ nh:
     epic: OPEN-146
     evidence: notes/probe-all-20261031/nh/report.md   # on notes/ops-handoff (10-31 RED: gate D RemoteDisconnected after 133 s; votes_scraper and start_filter are the 10-31 gate B facts, re-read against scrapers main on 2026-12-04 and unchanged: only bills and events are registered, and scrape(self, chamber=None, session=None, scrape_from_web=None) has no start=); v117 probe unread; go-live ticket OPEN-1030
 
+# Connecticut (OPEN-1347, go-live OPEN-1031): entry only, nothing enrolled, NO timing, NO cloud-list entry. Written by hand in the shape of the new-jurisdiction output (nj, OPEN-1295) from the 2026-10-31 probe (notes/probe-all-20261031/ct on notes/ops-handoff; RED, gate D FTPError on ftp://ftp.cga.ct.gov/pub/data/committee.csv) and the scraper on openstates-scrapers origin/main (scrapers/ct). The 12-05 prod read (notes/reply-ct-ftp-rule-shapes-and-listing-probe-read-20261205.md, probe v114 RED, same gate D failure) says the scrapers task's FTP rule covers a different address than ftp.cga.ct.gov, so a first scrape would fail at the FTP read until Ramon adds the rule (OPEN-1041). This entry does NOT make Connecticut scrapable or approved
+ct:
+  name: Connecticut
+  status: probing
+  scraper_module: ct      # OPEN-555: the openstates-scrapers module
+  ocd_id: "ocd-jurisdiction/country:us/state:ct/government"
+  scrape:
+    probe_urls: [https://www.cga.ct.gov, https://search.cga.state.ct.us]   # OPEN-887: the https hosts the scraper reads (www.cga.ct.gov: bill pages, events, vote PDFs, scrapers/ct/bills.py, events.py, votes.py; search.cga.state.ct.us: the session list, __init__.py get_session_list). ftp.cga.ct.gov is NOT listed: bills.py (bill_info/bill_history/subject/committee CSVs, bill-text PDF folders), events.py (committee.csv) and votes.py (ftplib listing of the vote PDF folders) read it over FTP, and probe_urls only takes https:// or http:// hosts (the start check is a TCP connect to 443/80; Texas's FTP host is left out the same way). FTP reachability is gate D's job and is the open OPEN-1041 firewall step
+    allow_duplicates: false
+    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ct-specific entry in ddp-sync yet; NOT a measured value (no probe has completed a full session: both CT dry scrapes died at the FTP read)
+    session_arg: null                # ALWAYS null (OPEN-24 resolution)
+    votes_scraper: true            # probe gate B: "votes scraper registered: True" (scrapers/ct/__init__.py registers bills, events, votes)
+    start_filter: false            # probe gate B: "bills scraper accepts start=: False" (CTBillScraper.scrape(self, chamber=None, session=None))
+    sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
+    full_walk: false               # SYNC-157: periodic forced full walk
+    retry: false                   # SYNC-157: bounded retry (never with a WAF)
+    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    session_list_attempts: null    # OPEN-555: only ut retries its session list
+    session_list_backoff_s: null
+  archive:
+    enabled: false
+    timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ct-specific entry in ddp-sync yet
+  enrollment:
+    people_refresh: false
+    search_refresh: false
+    embedding: false
+    cloud_path: false
+    api_smoke_test: false
+    qa_sweep: false
+    replica_routing: false
+    legbot_replica: false
+    broker_bill_event_signal: false
+  waf:
+    profile: none  # OPEN-1347: none, from probe gate B ("WAF resilience profile: none", 10-31) and the scraper source (no cookie, no credentials). Not re-tested here. Both dry scrapes failed at the FTP read, not at a block; the 12-01 v114 save of https://www.cga.ct.gov/asp/menu/legdownload.asp got status 200
+    fargate_safe: true  # OPEN-1347: true for the https host only (v114 save: status 200, no refusal). Nothing read from the FTP host has succeeded from Fargate, so this is NOT a statement about ftp.cga.ct.gov
+    scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
+    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
+    max_consecutive_blocks: null
+    max_attempts: null
+    cooldown_after_failures: null
+    cooldown_s: null
+  quality:
+    diff_cleaner: none  # OPEN-1347: none. No Connecticut text has been read for a measured need; revisit after the first scrape (text checks)
+  chambers:  # OPEN-1347: House and Senate. The legislature's own download page (https://www.cga.ct.gov/asp/menu/legdownload.asp, saved by probe v114 on 12-01, read from notes/attachments-20261205 on notes/ops-handoff) labels its links "House" / "Senate" ("House Bill Status", "Senate Bill Status", "House Members List"); core metadata agrees. No live fetch was made for this entry. Connecticut is bicameral
+    unicameral: false
+    upper: Senate
+    lower: House
+  votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
+    house_speaker_by_session: null
+    senate_president_by_session: null
+    bare_key_session: null
+  api_keys: []
+  onboarding:
+    epic: OPEN-146
+    evidence: notes/probe-all-20261031/ct/report.md   # on notes/ops-handoff (10-31 RED: gate D FTPError on committee.csv, 0 objects; gates A and B PASS: 36 sessions, 1 active); notes/reply-ct-ftp-rule-shapes-and-listing-probe-read-20261205.md (v114 RED, same gate D failure; the legdownload page saved, 49,987 bytes, data CSVs linked over https under /ftp/pub/data/, bill-text PDF folders over ftp); go-live ticket OPEN-1031, FTP OPEN-1041
+
 # hand-written from the Fargate probes (10-31 RED: key missing; v110 and v112 YELLOW: gates A, C, D, I pass; prod notes 5417ca9 and 27afd83) on 2026-12-01 (OPEN-1176). new-jurisdiction could not be used: the only saved result.json is the 10-31 RED one (gate A failed at import, so gate B recorded nothing); values below are checked against the scraper code at scrapers main.
 dc:
   name: District of Columbia
