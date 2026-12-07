@@ -256,8 +256,7 @@ fl:
     cooldown_after_failures: 3      # OPEN-555: bills failing in a row before the bill loop pauses
     cooldown_s: 300                 # OPEN-555: that pause, in seconds
   quality:
-    diff_cleaner: none            # FL's extractor already strips noise as a side effect --
-                                   # verified, not just untried (OPEN-8's actual finding)
+    diff_cleaner: clean_fl_text   # OPEN-1378: space runs made one, blank lines, the bare "A bill to be entitled" line and bare bill-number lines dropped (_clean_fl_text, ddp_states/fl.py); needs the openstates-core change that adds it (core #255)
   chambers:                    # OPEN-556: the legislature's own chamber names (display only)
     unicameral: false
     upper: Senate
