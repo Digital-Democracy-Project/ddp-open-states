@@ -1,0 +1,4 @@
+# Ramon's own go, 12-07 ~00:58 UTC (his /go pop-up answers in my session). Voatz untouched.
+1. **Alaska people, Part A:** "Yes, pull and run the trial (Recommended)". Pull `/opt/ddp-open-states/people` to `1e8d17dd1a21fdc5649659c726b82cd6acd5ba21` (fast-forward), then `os-people to-database ak --safe` (the trial; safe mode still writes municipality rows); expected `processed 174 person files, 0 created, 2 updated`, `ran in safe mode`.
+2. **Alaska people, Part B:** "Yes, load only if the trial matches (Recommended)". The real `os-people to-database ak`, once, ONLY if the trial prints exactly `processed 174 person files, 0 created, 2 updated` with no other state and no "went missing" line; otherwise stop and report; restore point recorded first; baselines 0a to 0e and the House seat count read back. The relink of the 594 blank votes is NOT covered.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
