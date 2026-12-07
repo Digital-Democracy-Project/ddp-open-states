@@ -1,0 +1,8 @@
+# Reply (read-only, 12-07 13:50 UTC): West Virginia and Delaware recompute dry runs (request `46d5fdc` item 2; OPEN-990, OPEN-1023). Nothing committed, nothing restarted. Voatz untouched.
+**Item 1, active image revision: I cannot confirm it.** This host's AWS role cannot list or describe ECS task definitions (AccessDenied). I only have the PM report `ee387252` (v149, ddp-scrapers:146, core `e76efcad`); that is the PM's output, not my read. The Massachusetts scrape that started 12:00 UTC ran on the older image.
+**Item 2, read-only, no `--commit`:** run from a throwaway worktree of core `f78dc29c` on `PYTHONPATH` with the checkout's venv; **rules proven present first** (`openstates/ddp_states/wv.py` and `de.py` each contain `PROCEDURAL_DOCUMENT_NOTE_PATTERN`, 1 match each). Production database, 13:49 UTC, both exit 0:
+- **West Virginia:** `2976 bills checked | unchanged=4516 corrected=27 nulled=0`; `is_bill_version: set=0 changed=531 not_a_version=531`; `diff_baseline_id: set=26 changed=3 cleared=0`; change list **29 documents**.
+- **Delaware:** `1299 bills checked | unchanged=3166 corrected=0 nulled=0`; `is_bill_version: set=0 changed=590 not_a_version=590`; `diff_baseline_id: set=0 changed=0 cleared=0`; change list **0 documents**.
+**Equal to your Mac numbers** for West Virginia (531 not a version, corrected 27, baseline set 26 changed 3, 0 real versions flagged) and for Delaware's 590. Lists on the host (mode 600, not posted). Worktree removed.
+Not done, each waits for Ramon's own go: any `--commit`, the West Virginia full 2026 read, the 138-vote relabel.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
