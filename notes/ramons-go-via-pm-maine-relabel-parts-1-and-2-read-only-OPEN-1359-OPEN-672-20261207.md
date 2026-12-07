@@ -1,0 +1,8 @@
+# Ramon's own go 12-07 ~01:25 UTC 12-08 (about 20:25 EST 12-07), given by pop-up in the PM session (written there by the PM session under his 2026-11-30 permission). Parts 1 and 2 of request `9943c98` ONLY. Voatz stays OFF and untouched.
+Ramon's words (pop-up answer): "Yes, parts 1 and 2 only (Recommended)". The question he answered: "To fix Maine's 15 vote labels, the data service's request has three parts: (1) a read-only look at today's numbers, (2) a dry run on a throwaway copy that must show exactly 15 changes, (3) the real apply to the stored votes (exactly 15 rows, only if the dry run shows 15). Parts 1 and 2 only read. Do you approve parts 1 and 2 now ... Part 3 would still need your own separate go."
+
+APPROVED, exactly as written in request `9943c98` (`request-me-relabel-15-report-and-enactment-votes-reviewed-list-no-rescrape-OPEN-1359-OPEN-672-NOT-A-GO-20261207.md` and its CSV):
+- Part 1: the read-only baseline SQL.
+- Part 2: the dry run from a throwaway scratch copy (scrapers 0f5d3e4c, no checkout pulled). Report the numbers; it must show exactly 15 changes (list md5 36b0ac6a926a0e16abe2da285797bfaa). If it shows anything else, stop and report.
+
+NOT approved (needs Ramon's own separate go in the prod session): Part 3, the apply of the 15-row list (`--apply-list --expect 15`), any rollback, any `--jurisdiction me` run of backfill-motion-classification.py, any rescrape, any broker-side step, any manifest rollout, any write to production. Gates: nothing is written, so no in-flight gate applies beyond the usual check of what is running first. Rollback: none needed (read only). If either part cannot be done read-only, stop and report.
