@@ -24,6 +24,23 @@ _LOADER.exec_module(nj)
 
 from validate_jurisdictions import validate as vj_validate
 
+
+# OPEN-1305: nothing in this file may write the checked-in jurisdictions.yaml. Two guards:
+# (1) the script's default path (cwd-relative "jurisdictions.yaml", i.e. the real file when pytest runs from the
+# repo) is pointed at a missing temp path, so a call that forgets --manifest fails instead of writing the real file;
+# (2) the real file's bytes are compared before and after every test.
+_REAL_MANIFEST = os.path.join(_HERE, "jurisdictions.yaml")
+
+
+@pytest.fixture(autouse=True)
+def _real_manifest_is_never_written(tmp_path, monkeypatch):
+    with open(_REAL_MANIFEST, "rb") as f:
+        before = f.read()
+    monkeypatch.setattr(nj, "DEFAULT_MANIFEST_PATH", str(tmp_path / "no-default-manifest.yaml"))
+    yield
+    with open(_REAL_MANIFEST, "rb") as f:
+        assert f.read() == before, "a test changed the checked-in jurisdictions.yaml"
+
 # The real Colorado onboarding probe result (notes/probe-co-20261030/result.json on this repo's
 # notes/ops-handoff branch, fetched 2026-10-30 -- OPEN-461's named acceptance fixture). Trimmed of
 # "sample_files" only (a hash manifest of the bounded sample, never read by new-jurisdiction).
@@ -415,3 +432,31 @@ def test_existing_differing_entry_reports_conflict_and_is_not_overwritten(tmp_pa
     assert "clean_co_text" in out
     # the human's edit must survive untouched
     assert real_manifest_copy.read_text() == before_conflict
+
+
+# ── OPEN-1305: the real manifest is never the target ────────────────────────
+
+
+def test_the_manifest_copy_and_the_script_target_are_not_the_real_file(tmp_path, real_manifest_copy):
+    assert os.path.realpath(real_manifest_copy) != os.path.realpath(_REAL_MANIFEST)
+    assert os.path.realpath(real_manifest_copy).startswith(os.path.realpath(tmp_path))
+    # the script's default must not be the real file under test: a call without --manifest has nowhere real to write
+    assert os.path.realpath(nj.DEFAULT_MANIFEST_PATH) != os.path.realpath(_REAL_MANIFEST)
+
+
+def test_a_call_without_manifest_does_not_reach_the_real_file(tmp_path, capsys):
+    probe_path = _write_json(tmp_path / "result.json", CO_RESULT)
+    assert nj.main(["co", "--from-probe", probe_path]) == 1  # "cannot read" the missing temp default
+    assert "no-default-manifest.yaml" in capsys.readouterr().err
+
+
+def test_rewriting_the_needs_review_line_in_the_copy_leaves_the_real_file_alone(tmp_path, real_manifest_copy):
+    with open(_REAL_MANIFEST, "rb") as f:
+        real_before = f.read()
+    probe_path = _write_json(tmp_path / "result.json", CO_RESULT)
+    assert _run(real_manifest_copy, "co", probe_path) == 0
+    real_manifest_copy.write_text(
+        real_manifest_copy.read_text().replace("diff_cleaner: none  # NEEDS HUMAN REVIEW", "diff_cleaner: x")
+    )
+    with open(_REAL_MANIFEST, "rb") as f:
+        assert f.read() == real_before

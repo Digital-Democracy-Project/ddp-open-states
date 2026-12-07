@@ -800,6 +800,56 @@ def test_a_state_cleaner_calling_two_cleaners_is_an_error(world, ddp_states_core
     assert "2 distinct cleaner" in out
 
 
+# OPEN-1312: Mississippi's clean_text chains two helpers after its cleaner (OPEN-1263/1311); the cleaner is still the one
+# function handed the text itself.
+CHAINED_CLEAN_TEXT = (
+    "def clean_text(prior_text, raw_text, *, is_bill, prior_media_type, cur_media_type):\n"
+    "    prior = _clean_al_text(prior_text)\n"
+    "    return prior, _match_rewrapped_blocks(prior, _match_case_only_lines(prior, _clean_al_text(raw_text)))\n"
+)
+
+
+def _chained_al(core, text=CHAINED_CLEAN_TEXT):
+    _write(os.path.join(core, "openstates", "ddp_states", "al.py"), "def classify_action(**kw):\n    return []\n\n\n" + text)
+
+
+def test_helpers_chained_after_the_cleaner_are_not_counted(world, ddp_states_core):
+    _chained_al(ddp_states_core)
+    code, out = _run(world, with_sync=False, core=ddp_states_core)
+    assert code == 0, out
+
+
+def test_the_cleaner_is_still_read_by_name_through_a_chain(world, ddp_states_core):
+    _chained_al(ddp_states_core, CHAINED_CLEAN_TEXT.replace("_clean_al_text", "_clean_alabama_text_v2"))
+    code, out = _run(world, with_sync=False, core=ddp_states_core)
+    assert code == 1, out
+    assert "al: code dispatches to 'clean_alabama_text_v2', manifest says 'clean_al_text'" in out
+
+
+def test_a_cleaner_handed_the_text_by_keyword_is_still_found(world, ddp_states_core):
+    _chained_al(ddp_states_core, CHAINED_CLEAN_TEXT.replace("_clean_al_text(raw_text)", "_clean_al_text(text=raw_text)").replace("_clean_al_text(prior_text)", "_clean_al_text(text=prior_text)"))
+    code, out = _run(world, with_sync=False, core=ddp_states_core)
+    assert code == 0, out
+
+
+def test_a_chain_with_two_different_cleaners_on_the_text_is_an_error(world, ddp_states_core):
+    _chained_al(ddp_states_core, CHAINED_CLEAN_TEXT.replace("_clean_al_text(raw_text)", "_clean_other_text(raw_text)"))
+    code, out = _run(world, with_sync=False, core=ddp_states_core)
+    assert code == 2, out
+    assert "2 distinct cleaner" in out
+
+
+def test_a_clean_text_that_hands_no_parameter_to_any_helper_is_an_error(world, ddp_states_core):
+    _chained_al(ddp_states_core, (
+        "def clean_text(prior_text, raw_text, *, is_bill, prior_media_type, cur_media_type):\n"
+        "    prior = prior_text.strip()\n"
+        "    return prior, _match_case_only_lines(prior, raw_text.strip())\n"
+    ))
+    code, out = _run(world, with_sync=False, core=ddp_states_core)
+    assert code == 2, out
+    assert "0 distinct cleaner" in out
+
+
 # OPEN-1053: the matrix has no legbot_send_abstract column any more. A missing
 # REQUIRED flag is still an error, not a quiet "-".
 def _matrix_rows(manifest):

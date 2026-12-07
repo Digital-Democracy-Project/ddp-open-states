@@ -27,6 +27,18 @@ Cases (OPEN-611, read on the production replica 2026-11-17):
                                   2025's stored end date (2026-07-01) is before his start; the source fix is that
                                   date (OPEN-765). Commit only after OPEN-765 is live: a re-import under the old date
                                   blanks them again. Added 2026-11-22 (Ramon: "Yes, build it", "Yes, fix the end date")
+  sd upper "Nelson (Lauren)" 356  Lauren Nelson (Senate district 18, since 2025-01-14); needs people #74 (OPEN-1259,
+                                  the "Nelson (Lauren)" other name) loaded first, else 0 fill. SD's first scrape stored
+                                  the 356 rows blank because her file lacked that form (the legislature prints
+                                  "Surname (First)" where a surname is shared; four Nelsons). Added 2026-12-03
+  nd lower "Michael Motschenbacher" 1174  Mike Motschenbacher (House district 47; 69: 1157, 69S1: 12, 69S2: 5); needs
+                                  people #136 (OPEN-1332, the "Michael Motschenbacher" other name) loaded first, else 0
+                                  fill. ND's roll calls print his legal first name, his file carried only "Mike".
+                                  Added 2026-12-06
+  ak lower "Rauscher"        297  George Rauscher (House until 2025-11-29, then Senate); needs people #139 (OPEN-1336,
+                                  House roles that cover 2025) loaded first, else 0 fill: the old roles ended 2023-01-16.
+                                  Session 34, 297 roll calls, 87 bills (shared with Tilton). Added 2026-12-06
+  ak lower "Tilton"          297  Cathy Tilton, same cause and same people load as Rauscher. Added 2026-12-06
 Journal events (OPEN-1183, `--state ma --events FILE`): the 8 Massachusetts House journal vote events written on 2026-08-23
 by the journal scraper hold 34 blank rows whose names are spelled as the House roll sheet prints them ("Finn *",
 "Moran M.", "Mr. Speaker"). The scraper now spells them as the people data does (scrapers/ma/voter_names.py,
@@ -72,6 +84,10 @@ CASES = [
     ("fl", "lower", "Garcia"),
     ("nc", "lower", "Helfrich"),
     ("nc", "upper", "Tillett"),
+    ("sd", "upper", "Nelson (Lauren)"),
+    ("nd", "lower", "Michael Motschenbacher"),
+    ("ak", "lower", "Rauscher"),
+    ("ak", "lower", "Tilton"),
 ]
 
 

@@ -159,7 +159,7 @@ recreate until ddp-broker has been switched to the EC2 api-v3); read that commen
 mac|ec2 --ddp-sync-root <ddp-sync checkout> [--dry-run] [--state XX]` (the gates, the pull, the checks on the pulled file, then the
 copy for api-v3, then the container checks and the values read back; see PRIMITIVES.md). Run it with `--dry-run` first and
 paste both outputs into the evidence comment. The dry run checks the incoming list with the incoming validator and drift
-check (OPEN-532), so a merge that changes the list's rules no longer needs "pull first, then the script". It restarts nothing. Its "is a scrape running?" gate also sees a job started by hand behind `nohup`, `caffeinate`, `time`, `sudo` and the like (OPEN-488). **If a check fails after the pull, the pulled checkout stays but
+check (OPEN-532), so a merge that changes the list's rules no longer needs "pull first, then the script". It restarts nothing. It does not wait for cloud (Fargate) scrape tasks: they run the image's own copy and never read the checkout (OPEN-1334; `--check-ecs` asks for the old check); it still refuses within 10 minutes of the 02:00, 02:30 and 03:00 UTC ddp-sync jobs, which read the checkout as they start. Its "is a scrape running?" gate also sees a job started by hand behind `nohup`, `caffeinate`, `time`, `sudo` and the like (OPEN-488). **If a check fails after the pull, the pulled checkout stays but
 api-v3 keeps serving the previous list** (its copy is made only after the checks pass): fix the list on `main`, pull, rerun.
 
 **`com.ddp.openstates-api` and `com.ddp.openstates-db-backup` are system LaunchDaemons**
@@ -846,6 +846,22 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   --browser-pages https://www.kslegislature.gov/ <bill list URL> <a bill URL> <the vote list URL> <a roll-call URL> --dry-run` first. The
   prod agent reads `report.md` and `result.json` as for any probe. **A browser that is let through says the site serves a cloud browser; it
   does not make the scraper work (the scraper is a plain client), and nothing here is a way around a challenge.**
+* **Loading a published cookie into that browser (`--browser-cookies`, OPEN-1238).** For Kansas's Michigan-style route (a Mac browser mints the Cloudflare cookie, ddp-sync publishes it,
+  the Fargate run loads it; the Mac runs no scrape). `--browser-cookies` (only with `--browser-pages`) makes the task read
+  `<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json` from the memory store (the same `{name: {value, expires}, "_meta": {user_agent}}` file core's CookieProvider
+  writes and Michigan's publisher uploads) from THIS run's own prefix, put its unexpired cookies in the browser for the declared site's hosts only, then open the pages as above. No
+  file or no unexpired cookie: no page is loaded (a cookie-less load only shows the challenge again). The report names cookies and expiry, never a value; the browser's own
+  User-Agent is NOT changed by default (OPEN-1206's no-stealth rule). Tests use a fake file only.
+  **`--browser-cookies-ua` (OPEN-1307; Ramon's 2026-12-05 decision, a probe option for Kansas only).** The first Kansas probe (`probe-ks-20261205`) loaded the cookies and still got the
+  Cloudflare 403, so Ramon decided to try the minting browser's identity string. With `--browser-cookies-ua` (only with `--browser-cookies`; the launcher and the task both refuse it
+  without) the browser context is created with the file's `_meta.user_agent` (a non-empty string) as its User-Agent, and nothing else changes: no other header, no stealth
+  setting, no fingerprint change, no retry, no solving service. The report line says `presented to the browser: <the string>` (the string is not a secret), or that the file records
+  none (the run then goes on with the browser's own User-Agent), or that no page was loaded. Add it to the launch command in step (2) below for the one UA probe; it needs a scrapers image built after OPEN-1307 and a freshly minted cookie.
+  **When a real minted cookie exists** (a request note on `notes/ops-handoff` for the prod agent, probe only, GO 6f58ed0): (1) copy the published file to the probe's own prefix
+  `dev-probe-ks-<date>/ks/_cache/ks_waf_cookies.json` (the probe never reads `prod/`); (2) launch from the Mac:
+  `probe-on-fargate ks --prefix dev-probe-ks-<date> --out probe-ks-<date>-cookie --sample-bills 1 --max-objects 1 --browser-pages https://www.kslegislature.gov/ https://www.kslegislature.gov/b2025_26/measures/fragment/?per_page=20 --browser-cookies`
+  (two pages at most, no retry; `--browser-cookies` is the one way past a `waf.fargate_safe: false` refusal, and the probe's bounded dry scrape still makes its first request cookie-less, one object); (3) prod reads `probe/ks/<run id>/` (`report.md` `browser-pages:` lines): a real page = the route works from Fargate, the challenge again = it does not (Cloudflare ties the cookie
+  to address and browser) and OPEN-1226 (the request to Kansas IT) is the way. Nothing here tries to defeat the challenge.
 * **Fetching specific pages (`--save-pages URL ...`, OPEN-1021).** For a site that refuses this Mac but answers the cloud
   address and wants the scraper's own headers (Colorado answers HTTP 406 without its browser-like User-Agent and Accept),
   `probe-on-fargate <st> --save-pages URL [URL ...]` (one state, at most 8 URLs, default none) makes the task fetch exactly
@@ -1251,6 +1267,8 @@ this PR as the chamber-swap fix without reading that note first.
 ---
 
 ## Incremental scraping
+
+**The watermark moves only after a good load (SYNC-226, 2026-12-03).** The cloud collector no longer publishes `<key>.ts`. It stages the watermark with its run (`working-tier/<source>/<run>/_pending/<key>.ts`, outside the manifest's objects, written before the manifest) and `cloud_loader.py` publishes it as the real `.ts` only after a good import, and only if it is newer than the published one (a late manual load of an older run never moves it back). Before this, a load that failed after a good collect left the watermark advanced and the next incremental run skipped the never-loaded bills (every `start_filter` state). A failed load now leaves the old watermark, so the next run covers the same window again; the first-ever run gets a watermark only from its load. **On deploy no existing watermark is rewritten.** Mixed versions: the protection exists only once the NEW COLLECTOR image is live; until then the old collector still publishes `.ts` itself and the old hole remains (no new risk). A new collector with an old loader never advances `.ts` (a bigger window each run, or a full walk if there is none: slower, never a skipped bill), so deploy the loader first (the scrapers image for Fargate loads; the Mac checkout for Mac-side loads) and the collector image with or after it; do not run old and new collectors for one state at the same time. An old collector's run, loaded by the new loader, finds nothing staged ("watermark none") and changes nothing. Promotion runs inside the loader's per-key import lock (cloud_loader.main), so two loads of one key cannot interleave; it publishes only after os-update exits 0. **The watermark's value is when the collect STARTED (SYNC-227)**, not when it ended: the next incremental run covers everything from that cutoff, so a bill read early in a long walk (Minnesota: 3 days) and changed later in the same walk is still inside the next window. The next window is larger by the length of the run before its watermark (lock wait, hydrate and scrape), once, and never smaller; no stored watermark is rewritten. The Mac-side `run-scrape.sh` also writes its watermark at the end of its run (`date -u` after the import): the same issue applies there, not changed here. A load that fails is still recovered by hand: `cloud_loader.py <source> <run-id>` loads that exact run and then publishes its watermark.
 
 After each successful import, `run-scrape.sh` writes a UTC timestamp to
 `logs/last-run/<key>.ts`. On the next run it reads this file, subtracts 1 hour
@@ -2231,7 +2249,7 @@ blind spot, wired into `--coverage`'s existing Stage 3 report:
 |---|---|---|
 | People loaded | `count_people_loaded()` (shared with `verify-jurisdiction`'s gate H, `qa_primitives.py`) > 0 for the jurisdiction | Yes — FAIL on 0 |
 | Unique vote keys | For jurisdictions with >1 session that has votes, every `VoteEvent.dedupe_key` is unique across sessions/bills (OPEN-397's rule, run over the full imported dataset instead of `verify-jurisdiction` gate I's bounded sample) | Yes — FAIL on any collision. **Not applicable** (reported, not failed) with ≤1 session with votes |
-| Version stage coverage | Share of the jurisdiction's `BillVersion.note` rows that classify as `STAGE_UNKNOWN` via openstates-core's canonical `note_stage()` (never reimplemented) | Yes — FAIL above `VERSION_STAGE_UNKNOWN_CEILING` (`quality_check.py`). **Not applicable** with 0 bill versions |
+| Version stage coverage | Share of the jurisdiction's `BillVersion.note` rows that classify as `STAGE_UNKNOWN` via openstates-core's canonical `note_stage()` (never reimplemented). **Database mode leaves out papers flagged not-a-version** (`ddp_bill_version_document.is_bill_version` false, OPEN-492) and says how many in the detail ("332 flagged not-a-version excluded", OPEN-1293); a version with no document row or an undecided flag still counts. `--api-url` mode cannot see the flag and counts every note | Yes — FAIL above `VERSION_STAGE_UNKNOWN_CEILING` (`quality_check.py`). **Not applicable** with 0 bill versions |
 | Attribution resolution | Share of `PersonVote`/person-type `BillSponsorship` rows with a NULL `voter_id`/`person_id` (a name with no resolved person — NC's exact failure mode) | Yes — FAIL above `ATTRIBUTION_UNRESOLVED_CEILING` (`quality_check.py`), **votes and sponsorships checked separately**. **Not applicable** with 0 rows on either side |
 
 ```bash
@@ -2391,6 +2409,14 @@ falling back to a local file. Exact role/secret names are in `RUNBOOK.internal.m
 is removed; see ddp-api README).
 
 ---
+
+## Session dates: upstream versus our fork (OPEN-1265)
+Why: Voatz polls expire on the last day of a state's regular session, taken from our `legislative_sessions` list in the scrapers fork.
+* **Run it by hand:** `python3 check-session-dates.py --out /tmp/session-date-status.json --candidates /tmp/c.json` (about 90 s for 40 states; read-only). Read `summary` first (`states_failed` must be empty), then each state's `differences` and `needs_candidate`.
+* **Record a candidate you found on the legislature's own calendar:** `python3 check-session-dates.py --candidates logs/session-date-candidates.json --record-candidate oh 136 2026-12-31 --source https://<the legislature's page> --read-on 2026-12-03`. A candidate is a note, not a change.
+* **To change a date:** a pull request to the scrapers fork with the official source in its comment (OPEN-1247 is the pattern); never edit the list from this check.
+* **What an alert looks like and how often (ddp-sync job):** one message listing the NEW differences (first 8 and the count) and how many sessions need a real source; a difference already reported is not repeated, and one that goes away and comes back is reported again. **The first time the job is enabled it reports every difference that exists then, once** (a backlog message, expected). A state that could not be read (GitHub error, a missing or unparsable file) is a failure for that state, never "no change": it alerts on the first and third consecutive run, then weekly; a run with a failed state never forgets the differences already reported.
+* **The schedule row** is in ddp-sync (`openstates_scrape.session_date_check`, ships disabled); enabling it is a one-line yaml change that a running ddp-sync picks up within a minute (SYNC-232).
 
 ## Cutover (future — not yet)
 
