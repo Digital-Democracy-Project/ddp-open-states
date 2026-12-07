@@ -1039,6 +1039,7 @@ modes are unchanged.
   version with no document row or a null flag still counts. South Dakota read 332/1,554 (21.4%, FAIL) before, 0/1,222 after.
   `--api-url` mode is unchanged: api-v3's version rows carry no flag, so it cannot tell a flagged paper from a version core cannot
   place; do not guess it from the note. **Do not** add a second list of procedural notes here: the flag is the one definition.
+* **Version stage coverage reads the page text where the state's rule does (OPEN-1380).** `run_version_stage_coverage_gate` fetches each version's first stored `ddp_bill_version_document.raw_text` only for a state in core's `_DOCUMENT_RANKS` (South Carolina, core OPEN-1361 / #254) and classifies with core's `version_stage(name, note, text)`; every other state, and a core without that hook, stays note-only (`note_stage`). Database mode only; api-v3 mode has no text. Do not add a second text-reading classifier here.
 * **The version-stage rules must be the core api-v3 runs (OPEN-579).** api-v3 returns the notes; this script classifies
   them, and a core without DDP's per-state note rules reads most notes as "no stage" (the dev venv's core, ~280 commits
   behind main, read KY 25.5%, NV 8.4%, HI 40.3% on 2026-11-28; core's main reads 0, 0, 1 of 2,561, 262, 10,703).
