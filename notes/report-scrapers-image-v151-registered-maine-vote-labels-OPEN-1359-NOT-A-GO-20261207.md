@@ -1,0 +1,5 @@
+# Report (NOT A GO): scrapers image v151 built, pushed and registered 2026-12-07 ~19:55 EST (~00:55 UTC 12-08), by the PM session under Ramon's own words in its session: "Yes, I build and register it now".
+- Tag v151, ddp-scrapers revision 148, ddp-scrapers-db 75, California image ca-v151 with ddp-scrapers-ca 38. Registering is the cutover: the next task ECS launches uses v151.
+- Carries openstates-scrapers main with PR #464 (0f5d3e4c; Maine vote labels, OPEN-1359) on top of v150's content. Core is pinned to fec877eb3a58e9e4613b16a250b675c395321d53, the same core api-v3 and ddp-sync already run: NO api-v3 or ddp-sync rebuild is needed, no pin cycle.
+- Rollback: `aws ecs deregister-task-definition --region us-east-1 --task-definition ddp-scrapers:148` (and ddp-scrapers-db:75, ddp-scrapers-ca:38) returns to the previous revisions (147, 74, 37).
+- Not approved by this note (each needs Ramon's own go): a Maine relabel or rescrape, the backfill, validate_scorecards, any manifest rollout. Please verify the new revisions are ACTIVE on the next read.
