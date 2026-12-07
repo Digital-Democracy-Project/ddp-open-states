@@ -39,4 +39,7 @@ Routing, LegBot dispatch, `status: live`, the counted-vote list approval (stays 
 - DC voice votes: already decided 12-05 (final reading only); revisit after the first test scrape.
 - IN INDIANA_API_KEY: not a blocker (key is on the collection task, accepted in the v111 probe).
 
+## Added 2026-12-07 (NJ scorecard rules, ddp-broker-py #927, BROKER-688): what it still needs from Ramon (NOT A GO; nothing here is asked of you)
+The PR is updated (head a08806e6, CLEAN, OPEN, not merged; migration now common.0154 after main's 0153; the 21 NJ tests pass, same 15 environment-only failures as main). It is HELD and not measured: (1) the rules are re-measured on 20+ real NJ bills after the first NJ scrape (NJ has none yet); (2) Ramon approves the rule set, including his two choices: do concurrence votes (CONCUR IN SA, CONCUR ASMB AMEND) count on a scorecard, and does ADOPT GR count and replace the earlier vote. A broker release and the scorecard run steps are separate and wait for his go. The migration number must be re-checked against main again at merge time.
+
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
