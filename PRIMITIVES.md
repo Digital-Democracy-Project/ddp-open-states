@@ -996,6 +996,19 @@ and 7 pages off), and two events of ONE scrape are never merged (HB 289 #1911 / 
 to `GOVBOT_SUPERSEDED_COPY_STATES` only after showing its extras are superseded copies the same way; do not build a
 second dedup of govbot's votes, and do not change the scraper or the vote key for this.
 
+**govbot's 0-0 placeholder vote events are not votes (OPEN-1375).** govbot writes a `vote_event_logs.jsonl` event with an
+all-zero tally and no voters for bill actions that only mention a vote ("Laid on Clerk's Desk", "Prefiled and laid on
+Speaker's table"). Virginia 2026S1: 731 of 762 events; `--coverage va 2026S1` reported 299 bills as "local is MISSING votes
+vs live" (the 31 real votes were all in the replica). `is_govbot_placeholder_vote()` / `drop_govbot_placeholder_votes()` in
+`quality_check.py` (used by `run_govbot_coverage_check()` only for states in `GOVBOT_PLACEHOLDER_VOTE_STATES`, now `{"va"}`,
+before the OPEN-1340 collapse) leave out an event with no named voters whose counts are all zero or absent; an event
+with any real count (a voice vote with a result and a count) or any named voter is kept. Why only Virginia: measured on
+every govbot clone, Arizona (1,782 of 3,446 events), Delaware (370 of 2,064, "SM" voice votes) and Nebraska (2) also have
+such events, but our own DB holds the same kind (AZ 96, DE 369, NE 2), so they are recorded votes with no tally and
+leaving them out would hide them. Add a state only after the same check. The output says how many were left out and the result carries
+`placeholder_votes_dropped`. Check-side only: no scraper, data or vote-key change. A Virginia bill with only
+placeholders on govbot's side now counts as "no govbot votes", which is what the OPEN-1093 "vote comparison did not run" means.
+
 **Florida (OPEN-1364).** `--coverage fl 2026` showed 198 "local is MISSING votes" bills; 197 were govbot's own copies (HB 79:
 the same committee vote, VoteId 75237, as a 17-voter event and a later 0-voter re-scrape, both dated 2026-01-14). On the
 govbot clone at 3587b0ece the rule drops 453 copies, and each one has a kept event with the same flhouse/flsenate source
