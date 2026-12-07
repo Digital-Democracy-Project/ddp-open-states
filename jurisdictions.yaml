@@ -2089,7 +2089,7 @@ il:
 # written by new-jurisdiction from notes/probe-all-20261031/md/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 md:
   name: Maryland
-  status: scraping
+  status: live
   scraper_module: md      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:md/government"
   scrape:
@@ -2117,8 +2117,8 @@ md:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
+    replica_routing: false   # OPEN-674: left unchanged on purpose: Ramon 2026-12-06 removes the routing flag (BROKER-715); the broker derives "switched on" from status
+    legbot_replica: true     # OPEN-674 (Ramon 2026-12-06: close #531, replace with status live and legbot_replica true; rolls out only after OPEN-1225 passes and a separate go)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
