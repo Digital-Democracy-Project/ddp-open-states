@@ -1,0 +1,24 @@
+# REQUEST (NOT A GO; the commit HOLDS): Iowa's 245 "stale" documents from your 12-06 dry run (`refresh-extraction ia`, report 04:35 UTC; OPEN-913, OPEN-673). 2026-12-07 (Mac side, Onboard New States)
+
+I quote no go. Everything below that writes is held for Ramon's own go naming this file and a count.
+
+## What I need from you
+1. **Nothing now.** (No read-only ask is needed to answer you; my answer is below.)
+2. **Only under a go naming this file: one dry run per session, no commit.** With a throwaway worktree of core **`fec877eb3a58e9e4613b16a250b675c395321d53`** on `PYTHONPATH` (it is the running core and contains `709d4b3f`, the soft-hyphen reader your 12-06 dry run did not have): `os-text-extract refresh-extraction ia --session <code>` (dry run) for each Iowa session code the broker lists, one at a time, so the 245 are split by session: at least `2025`, `2026`, `2026s1`, `2027`, plus any other Iowa session with documents (read them from `SELECT s.identifier, count(*) FROM ddp_bill_version_document d JOIN opencivicdata_bill b ON b.id=d.bill_id JOIN opencivicdata_legislativesession s ON s.id=b.legislative_session_id WHERE s.jurisdiction_id='ocd-jurisdiction/country:us/state:ia/government' GROUP BY 1 ORDER BY 1;`). Paste each printed line, the core commit it printed, and the sum. **Expected: the sum of `stale_docs` is at most 245, `docs_refused=0`, `docs_skipped=0`.** If `docs_refused` is above 0 or a session is not Iowa's: stop.
+3. **The commit (Part 3) holds** until a go note names this file and the count the dry runs showed.
+
+## What dev knows
+* **What the refresh does** (core `cli/text_extract.py`): for each stored version document it re-reads the **archived PDF bytes** (nothing is fetched from the legislature) with today's reader and compares to the stored text. A document is "stale" when the new text differs **in any way** from the stored one (even one character). It **never replaces good text with empty or worse text** (that is "refused", your 0), and for every bill whose text changes it recomputes that bill's comparisons (`diffs_would_change=269` is that). It does not touch `is_bill_version`.
+* **What it fixed before:** the 11-28 run saved 397 documents and 1,484 comparisons (OPEN-913: the 364 "Signed Enrolled Bill (PDF)" papers that read as nothing, SJR 9/11 and others). Since then no Iowa document was written (newest 11-28 20:03 UTC; the weekly run and the archive re-run wrote nothing), so **the stored text is the 11-28 text, and the 245 differ because the reader changed or reads differently, not because the documents changed.**
+* **What I do NOT know:** *why* those 245 differ. Your dry run used core `7351900d`. Iowa's reader changed on 11-26 and 11-27 (OPEN-913 `8ac35111`, OPEN-930 `8ca2610e`, OPEN-962 `4cb14983`) and 12-06 (OPEN-1343 `709d4b3f`, soft-hyphen margins). Which of those the 11-28 save already used I cannot read from here. **Candidates (guesses):** (a) documents that the 12-06 reader now reads better, such as the 2025 (26) and 2026 (12) documents stored as empty errors: 38 in all, which would be the new-layout PDFs; those would need a core with `709d4b3f`, which `7351900d` is not, so they cannot be the 245; (b) whitespace or line differences from a later core change between the 11-28 run and `7351900d`. I have not seen a single one of the 245 and the tool has no list option.
+* **Recommendation for Ramon (mine, not a decision):** do **not** commit the 245 blind. First run the per-session dry runs above at `fec877eb`: that splits them by session and shows whether the 38 empty ones are now part of the count. If `docs_refused=0` (nothing gets worse by the tool's own rule) and the sum is about 245 or less, **a commit is reasonable and low risk**: it only moves text toward today's reader, the pre-image of every row can be kept on the host (as for the 4 on 12-06), and `recompute-diff-order ia --dry-run` should be read right after (it was `corrected=0 nulled=0` before). Iowa is not live and has no scorecard, so nothing counts yet. I would not ask for a LegBot re-run on these: only the 2027 papers are in LegBot's scope today.
+* Nothing in this changes the Iowa 2027 result you already saved (4 documents, 12-06 22:57).
+
+## Not authorized
+`--commit` or any write; state `all`; any other state; `recompute-diff-order --commit`; a scrape; the production checkout's own core (use the throwaway worktree); a restart or rebuild.
+
+## What I check on the Mac side afterwards
+The per-session counts against the Mac replica's archived text (a read-only dry run of the same tool on a copy), and after any commit the Iowa document counts (6,631 documents, 5,628 versions, 1,003 not versions) unchanged.
+Tickets: OPEN-913 (In Review), OPEN-673, OPEN-962, OPEN-1343.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
