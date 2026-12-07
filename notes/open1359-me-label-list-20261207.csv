@@ -1,0 +1,16 @@
+id,jurisdiction,bill,date,chamber,motion_text,floor_step,voters,yes,no,field,old,new
+ocd-vote/869514d0-af5c-433a-aa6d-c237dfa8bcee,me,LD 1498,2025-06-16,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/978d0a7d-7b9b-4933-a0b0-4d35dc8a0175,me,LD 161,2026-02-12,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/83f413c8-5637-44f1-bea8-e4c0dce6dcaf,me,LD 916,2026-04-06,upper,ACCEPTANCE OF REPORT,,35,,,,,passage
+ocd-vote/64a327df-38ff-40a3-bf98-109aeffecabf,me,LD 364,2026-04-02,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/c61beb11-1235-4678-b37f-ca5beff7c4dc,me,LD 2173,2026-04-13,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/37969338-1d1f-4c8a-b266-e6a53fb1cf3c,me,LD 128,2026-02-12,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/84920698-aa7a-4979-9682-75d5e9847f0d,me,LD 2149,2026-04-06,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/1aee8b74-04ea-43b9-ad5e-5b18f45d97e3,me,LD 1587,2026-02-24,lower,"OTP-AM BY CA ""A""",,149,,,,,passage
+ocd-vote/bf7fdd4b-6e62-419b-be79-7075e9ad9163,me,LD 524,2026-02-10,upper,ACCEPTANCE OF REPORT,,35,,,,,passage
+ocd-vote/a8d0cab1-cf52-4d42-a4b3-edb7b97e81ad,me,LD 1705,2025-06-11,lower,FINAL ENACTMENT,,151,,,,,passage
+ocd-vote/7f59d0b3-bb3f-401c-aa14-2f76d1193447,me,LD 209,2025-02-11,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/0f011c20-22cf-400f-9032-0adb83d839f7,me,LD 1893,2026-04-08,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/645b61e2-58a3-4862-801c-4357064ada8b,me,LD 2127,2026-02-24,upper,ACCEPT REPORT,,35,,,,,passage
+ocd-vote/0f7a6997-5630-4f07-b279-6d36ba92c251,me,LD 2066,2026-03-05,lower,"AC OTP-AM BY CA ""A""",,150,,,,,passage
+ocd-vote/13372f65-79f5-4460-9e49-121effc120cf,me,LD 2059,2026-03-03,lower,"OTP-AM BY CA ""A""",,150,,,,,passage
