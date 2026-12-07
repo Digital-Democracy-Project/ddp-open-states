@@ -651,6 +651,14 @@ def test_california_names_its_own_task_family_and_enrolls_nothing():
     assert ca["archive"]["enabled"] is False
 
 
+def test_connecticut_is_a_probing_entry_that_enrolls_nothing():
+    """OPEN-1347: entry only. Moving Connecticut past probing or enrolling it anywhere is a later, gated step."""
+    ct = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ct"]
+    assert ct["status"] == "probing"
+    assert len(ct["enrollment"]) == 9 and not any(ct["enrollment"].values())
+    assert ct["archive"]["enabled"] is False
+
+
 def test_the_real_manifest_names_each_legislatures_chambers():
     """OPEN-556: the values checked against each legislature's own site (see the PR). Pinned so a wrong edit is seen."""
     with open(DEFAULT_MANIFEST_PATH) as fh:
@@ -668,8 +676,9 @@ def test_the_real_manifest_names_each_legislatures_chambers():
     assert names["nj"] == ("Senate", "Assembly")  # OPEN-1295: the legislature's site navigation; "General Assembly" is the formal name only
     assert names["sc"] == ("Senate", "House of Representatives")  # OPEN-1302: scstatehouse.gov home page (checked 2026-11-29)
     assert names["wi"] == ("Senate", "Assembly")  # OPEN-1235: Blue Book (legis.wisconsin.gov); the lower house is the Assembly
+    assert names["ct"] == ("Senate", "House")  # OPEN-1347: the legislature's download page labels "House" / "Senate"; not re-read live
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj", "ny", "ca", "wi"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj", "ny", "ca", "wi", "ct"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
