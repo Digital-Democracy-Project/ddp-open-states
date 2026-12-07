@@ -17,15 +17,15 @@ Each line is what Ramon says in his own words. Nothing here changes production u
 ## Exact wording
 **A. CT console step (no wording; his action):** "I added the two outbound rules (TCP 21, TCP 1024-65535) to the shared scrapers security group for ftp.cga.ct.gov's address." Then he tells the Onboard session.
 
-**B. NJ probe (read-only probe on Fargate, one launch):** "Go: ddp-open-states ops-handoff request a8f49ea (amends 24f5db6). New Jersey only. probe-on-fargate nj --sample-bills 100 --max-objects 400 --record-responses 20 --prefix dev-probe-nj-20261207-v151-100 --out probe-nj-20261207-v151-100, on the newest ACTIVE revision, launched once, no retry. Stop at the first 403, 429 or challenge."
+**B. (DRAFT, not said) NJ probe (read-only probe on Fargate, one launch):** "Go: ddp-open-states ops-handoff request a8f49ea (amends 24f5db6). New Jersey only. probe-on-fargate nj --sample-bills 100 --max-objects 400 --record-responses 20 --prefix dev-probe-nj-20261207-v151-100 --out probe-nj-20261207-v151-100, on the newest ACTIVE revision, launched once, no retry. Stop at the first 403, 429 or challenge."
 
-**C. CT probe (after A):** "Go: Connecticut only. One 3-bill, 100-object Connecticut probe on Fargate on the newest ACTIVE scrapers revision, launched once, no retry. Stop at the first error or block. The prod agent reads the result back."
+**C. (DRAFT, not said) CT probe (after A):** "Go: Connecticut only. One 3-bill, 100-object Connecticut probe on Fargate on the newest ACTIVE scrapers revision, launched once, no retry. Stop at the first error or block. The prod agent reads the result back."
 
-**D1. DC map layer (BROKER-686 decision):** "DC's 8 wards get a fifth map layer called council (recommended)", OR "DC's wards are written into the state-senate layer". Plus, if he wants it: "Go: a dev-only run of the map tool for DC, with a ward file from 2022 or later (D.C. Law 24-74)."
+**D1. (DRAFT, not said) DC map layer (BROKER-686 decision):** "DC's 8 wards get a fifth map layer called council (recommended)", OR "DC's wards are written into the state-senate layer". Plus, if he wants it: "Go: a dev-only run of the map tool for DC, with a ward file from 2022 or later (D.C. Law 24-74)."
 
-**D2. DC people + first scrape:** "Yes, load DC's people, then run one bounded test scrape of DC's 2025-26 council period (Council Period 26), no retry." Not covered by this go: manifest rollout, routing, LegBot, status live.
+**D2. (DRAFT, not said) DC people + first scrape:** "Yes, load DC's people, then run one bounded test scrape of DC's 2025-26 council period (Council Period 26), no retry." Not covered by this go: manifest rollout, routing, LegBot, status live.
 
-**E. NJ bundle (after B reads clean):** "Go: New Jersey only. Roll out the nj manifest entry, load the 120 current legislators from the people fork main, and run ONE bounded test scrape of the 2025-26 session, no retry."
+**E. (DRAFT, not said) NJ bundle (after B reads clean):** "Go: New Jersey only. Roll out the nj manifest entry, load the 120 current legislators from the people fork main, and run ONE bounded test scrape of the 2025-26 session, no retry."
 
 **F. IN:** no wording yet. Later, after OPEN-1087 motion rules exist: "Go: Indiana only. Roll out the in manifest entry, load its people, and run its first full-session scrape, once, no retry."
 
