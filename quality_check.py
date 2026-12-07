@@ -897,6 +897,33 @@ def collapse_superseded_govbot_votes(events):
     return [e for k, e in enumerate(events) if k not in dropped]
 
 
+# OPEN-1375: states whose govbot 0-0 / no-voter events are shown to be bill actions, not votes
+# (Virginia 2026S1: 731 of 762 events, none with a real result, none in our DB). Measured
+# 2026-12-07 on every govbot clone: Arizona (1,782 of 3,446), Delaware (370 of 2,064, "SM" voice
+# votes) and Nebraska (2) also have such events, but our own DB holds the same kind of event for
+# them (AZ 96, DE 369, NE 2), so they are real recorded votes with no tally: leaving them out would
+# hide them. Add a state only after the same check.
+GOVBOT_PLACEHOLDER_VOTE_STATES = {"va"}
+
+
+def is_govbot_placeholder_vote(event):
+    """True for a govbot vote event that records no roll call (OPEN-1375): every count is
+    zero (or there are no counts) and no voter is named. govbot writes one of these for
+    bill actions that only mention a vote ("Laid on Clerk's Desk", "Prefiled and laid on
+    Speaker's table"). Virginia 2026S1: 731 of 762 events. An event with a real count, or
+    with named voters, is never a placeholder, so a voice vote that has a result and a count
+    is kept."""
+    if event.get("votes"):
+        return False
+    return all(not (c.get("value") or 0) for c in (event.get("counts") or []))
+
+
+def drop_govbot_placeholder_votes(events):
+    """(events without govbot's placeholder vote events, how many were left out)."""
+    kept = [e for e in events if not is_govbot_placeholder_vote(e)]
+    return kept, len(events) - len(kept)
+
+
 def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index, tier2_limit=None,
                                tier2_random=False, blast_radius_cache=None, local_sessions=None,
                                api_bills=None):
@@ -989,6 +1016,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     print(f"  Running Tier 2 sub-record checks on {len(tier2_ids)} of {len(both)} "
           f"bills present in both...")
     superseded_dropped = 0  # OPEN-1340: govbot's superseded copies not counted as votes
+    placeholders_dropped = 0  # OPEN-1375: govbot's 0-0 no-roll-call events not counted as votes
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
         bill_session = own_session[identifier]
@@ -998,6 +1026,10 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         else:
             local = fetch_bill(LOCAL_API, LOCAL_KEY, jurisdiction, bill_session, identifier)
         live = govbot_index.get(identifier)
+        if live and jurisdiction in GOVBOT_PLACEHOLDER_VOTE_STATES:
+            kept, n_placeholders = drop_govbot_placeholder_votes(live.get("votes") or [])
+            live = {**live, "votes": kept}
+            placeholders_dropped += n_placeholders
         if live and jurisdiction in GOVBOT_SUPERSEDED_COPY_STATES:
             before = len(live.get("votes") or [])
             live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [])}
@@ -1014,6 +1046,9 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         if i % 250 == 0:
             print(f"    ...{i}/{len(tier2_ids)}")
 
+    if placeholders_dropped:
+        print(f"  ...left out {placeholders_dropped} govbot placeholder vote events "
+              f"(0-0 tally, no voters: no roll call, OPEN-1375)")
     if superseded_dropped:
         print(f"  ...left out {superseded_dropped} superseded govbot vote copies "
               f"(re-published after the legislature edited them, OPEN-1340)")
@@ -1035,6 +1070,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "tier2_checked": len(tier2_ids),
         "bills_with_votes_ours": ours_with_votes, "bills_with_votes_both": both_with_votes,
         "superseded_vote_copies_dropped": superseded_dropped,
+        "placeholder_votes_dropped": placeholders_dropped,
     }
 
 
