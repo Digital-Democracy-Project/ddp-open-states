@@ -988,13 +988,22 @@ never removed. Alaska 34: 20 of 856 bills held 1 to 5 extra copies (33 in all) a
 "local is MISSING votes vs live". Our ETL drops nothing: `scrapers/ak/bills.py` makes one VoteEvent per journal-linked
 action row, and 11 live akleg.gov bill pages (HB 25, HB 193, SB 174 and 8 more, checked 2026-12-06) hold exactly the
 roll calls we store. `collapse_superseded_govbot_votes(events)` (used by `run_govbot_coverage_check()` only for states
-in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak"}`) leaves the copies out: an event from a newer govbot scrape
+in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak", "fl"}`) leaves the copies out: an event from a newer govbot scrape
 (`_batch` = the vote_event's `bill` id, `_first_seen` = the line's `first_seen`) that has the same chamber, tally and
 amendment numbers as an unused older-scrape event, with wording within `SUPERSEDED_COPY_MIN_TEXT_RATIO` (0.85) and the
 same day or identical text, is that vote's copy. The journal page is deliberately not used (the stale copy was 1, 2
 and 7 pages off), and two events of ONE scrape are never merged (HB 289 #1911 / #1912 are two real votes). Add a state
 to `GOVBOT_SUPERSEDED_COPY_STATES` only after showing its extras are superseded copies the same way; do not build a
 second dedup of govbot's votes, and do not change the scraper or the vote key for this.
+
+**Florida (OPEN-1364).** `--coverage fl 2026` showed 198 "local is MISSING votes" bills; 197 were govbot's own copies (HB 79:
+the same committee vote, VoteId 75237, as a 17-voter event and a later 0-voter re-scrape, both dated 2026-01-14). On the
+govbot clone at 3587b0ece the rule drops 453 copies, and each one has a kept event with the same flhouse/flsenate source
+URL (the legislature's own vote id); only SB 7040 is left. `GOVBOT_DATE_MOVED_COPY_STATES` (now `{"ak"}`, not Florida)
+lists the states where a copy's date may have moved, so identical wording on another day also makes a twin; for any other
+state a twin must be on the same day (`date_may_move=False`). Reason: Senate committees record two
+real votes with identical wording and tally on different days (SB 436, SB 892: "Favorable" 8-0 twice), and the
+identical-wording-any-day rule that Alaska needs for HB 193 dropped 11 such real votes in Florida (464 instead of 453).
 
 **Failed whole-chamber votes with no passage label (OPEN-1342, advisory).** `qa_primitives.unlabelled_failed_votes_summary(conn, st)`
 lists vote events that failed (`result = 'fail'`), by `upper` or `lower`, with an empty `motion_classification`, at least
