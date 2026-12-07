@@ -797,7 +797,14 @@ def build_govbot_bill_index(jurisdiction_code, session, repo_path):
 # votes the legislature later edited (Alaska 34: 20 of 856 bills, 11 of them checked
 # against the legislature's own page, see PRIMITIVES.md). A state is added here only after
 # its own copies are shown to be superseded ones, never by assumption.
-GOVBOT_SUPERSEDED_COPY_STATES = {"ak"}
+# OPEN-1364: Florida added (197 of its 198 "missing votes" bills were such copies).
+GOVBOT_SUPERSEDED_COPY_STATES = {"ak", "fl"}
+
+# States where a re-published copy may carry a different date (Alaska HB 193 AM NO 8, seven
+# weeks off), so identical wording alone makes a twin. NOT Florida: its Senate committees
+# record two real votes with identical wording and tally on different days (SB 436 and SB 892:
+# "Favorable" 8-0 on two dates), and identical wording across days would drop one of them.
+GOVBOT_DATE_MOVED_COPY_STATES = {"ak"}
 
 # Two govbot copies of one vote differ only by wording: "(ADOPTING)" -> "(ADOPTED)",
 # "CC RPT" -> "CC REPORT", "FOR" -> "TO". Measured on Alaska 34 the genuine twins score
@@ -822,12 +829,12 @@ def _vote_tally(vote):
     return sorted((c.get("option"), c.get("value")) for c in (vote.get("counts") or []))
 
 
-def _is_superseded_twin(older, newer):
+def _is_superseded_twin(older, newer, date_may_move=True):
     """True when `newer` is govbot's re-published copy of the vote `older` holds.
 
     Same chamber and tally, the same amendment/bill numbers, wording within
-    SUPERSEDED_COPY_MIN_TEXT_RATIO, and the same day or the identical text (HB 193's
-    re-published AM NO 8 carries a date seven weeks off). The journal page is NOT used:
+    SUPERSEDED_COPY_MIN_TEXT_RATIO, and the same day or (only when date_may_move) the identical
+    text (HB 193's re-published AM NO 8 carries a date seven weeks off). The journal page is NOT used:
     the stale copy's page was 1, 2 and 7 pages off in Alaska (HB 25, SB 200, HB 302)."""
     if older.get("organization") != newer.get("organization"):
         return False
@@ -838,13 +845,13 @@ def _is_superseded_twin(older, newer):
         return False
     same_day = (older.get("start_date") or "")[:10] == (newer.get("start_date") or "")[:10]
     same_text = " ".join((a or "").split()) == " ".join((b or "").split())
-    if not (same_day or same_text):
+    if not (same_day or (date_may_move and same_text)):
         return False
     return difflib.SequenceMatcher(None, _vote_text_core(a), _vote_text_core(b)).ratio() \
         >= SUPERSEDED_COPY_MIN_TEXT_RATIO
 
 
-def collapse_superseded_govbot_votes(events):
+def collapse_superseded_govbot_votes(events, date_may_move=True):
     """govbot's vote events for one bill with the superseded copies removed (OPEN-1340).
 
     When the legislature edits a journal entry, govbot rescrapes the bill and writes the
@@ -860,7 +867,7 @@ def collapse_superseded_govbot_votes(events):
     older scrape, and events of the same batch are never merged: Alaska records genuine same-day, same-tally votes one page apart in a
     single scrape (HB 289 #1911 / #1912), and only the batch tells those from a
     re-published copy. Events without batch information (the old logs/ layout) are
-    returned unchanged."""
+    returned unchanged. date_may_move=False (Florida, OPEN-1364) lets only a same-day event be a twin."""
     if not any(e.get("_batch") for e in events):
         return list(events)
     first_seen = {}
@@ -881,7 +888,7 @@ def collapse_superseded_govbot_votes(events):
         for j, older in enumerate(events):
             if (j in claimed or j in dropped or j == i or not older.get("_batch")
                     or first_seen[older["_batch"]] >= first_seen[newer["_batch"]]
-                    or not _is_superseded_twin(older, newer)):
+                    or not _is_superseded_twin(older, newer, date_may_move)):
                 continue
             ratio = difflib.SequenceMatcher(None, _vote_text_core(older["motion_text"]),
                                             _vote_text_core(newer["motion_text"])).ratio()
@@ -895,6 +902,33 @@ def collapse_superseded_govbot_votes(events):
             else:
                 dropped.add(i)
     return [e for k, e in enumerate(events) if k not in dropped]
+
+
+# OPEN-1375: states whose govbot 0-0 / no-voter events are shown to be bill actions, not votes
+# (Virginia 2026S1: 731 of 762 events, none with a real result, none in our DB). Measured
+# 2026-12-07 on every govbot clone: Arizona (1,782 of 3,446), Delaware (370 of 2,064, "SM" voice
+# votes) and Nebraska (2) also have such events, but our own DB holds the same kind of event for
+# them (AZ 96, DE 369, NE 2), so they are real recorded votes with no tally: leaving them out would
+# hide them. Add a state only after the same check.
+GOVBOT_PLACEHOLDER_VOTE_STATES = {"va"}
+
+
+def is_govbot_placeholder_vote(event):
+    """True for a govbot vote event that records no roll call (OPEN-1375): every count is
+    zero (or there are no counts) and no voter is named. govbot writes one of these for
+    bill actions that only mention a vote ("Laid on Clerk's Desk", "Prefiled and laid on
+    Speaker's table"). Virginia 2026S1: 731 of 762 events. An event with a real count, or
+    with named voters, is never a placeholder, so a voice vote that has a result and a count
+    is kept."""
+    if event.get("votes"):
+        return False
+    return all(not (c.get("value") or 0) for c in (event.get("counts") or []))
+
+
+def drop_govbot_placeholder_votes(events):
+    """(events without govbot's placeholder vote events, how many were left out)."""
+    kept = [e for e in events if not is_govbot_placeholder_vote(e)]
+    return kept, len(events) - len(kept)
 
 
 def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index, tier2_limit=None,
@@ -989,6 +1023,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     print(f"  Running Tier 2 sub-record checks on {len(tier2_ids)} of {len(both)} "
           f"bills present in both...")
     superseded_dropped = 0  # OPEN-1340: govbot's superseded copies not counted as votes
+    placeholders_dropped = 0  # OPEN-1375: govbot's 0-0 no-roll-call events not counted as votes
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
         bill_session = own_session[identifier]
@@ -998,9 +1033,14 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         else:
             local = fetch_bill(LOCAL_API, LOCAL_KEY, jurisdiction, bill_session, identifier)
         live = govbot_index.get(identifier)
+        if live and jurisdiction in GOVBOT_PLACEHOLDER_VOTE_STATES:
+            kept, n_placeholders = drop_govbot_placeholder_votes(live.get("votes") or [])
+            live = {**live, "votes": kept}
+            placeholders_dropped += n_placeholders
         if live and jurisdiction in GOVBOT_SUPERSEDED_COPY_STATES:
             before = len(live.get("votes") or [])
-            live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [])}
+            live = {**live, "votes": collapse_superseded_govbot_votes(
+                live.get("votes") or [], date_may_move=jurisdiction in GOVBOT_DATE_MOVED_COPY_STATES)}
             superseded_dropped += before - len(live["votes"])
         if local and local.get("votes"):
             ours_with_votes += 1
@@ -1014,9 +1054,12 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         if i % 250 == 0:
             print(f"    ...{i}/{len(tier2_ids)}")
 
+    if placeholders_dropped:
+        print(f"  ...left out {placeholders_dropped} govbot placeholder vote events "
+              f"(0-0 tally, no voters: no roll call, OPEN-1375)")
     if superseded_dropped:
         print(f"  ...left out {superseded_dropped} superseded govbot vote copies "
-              f"(re-published after the legislature edited them, OPEN-1340)")
+              f"(re-published after the legislature edited them, OPEN-1340/1364)")
 
     # OPEN-1093: a vote comparison that saw no vote on govbot's side for ANY bill where ours
     # has votes did not compare votes at all (the per-bill "local has MORE votes" warnings
@@ -1035,6 +1078,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "tier2_checked": len(tier2_ids),
         "bills_with_votes_ours": ours_with_votes, "bills_with_votes_both": both_with_votes,
         "superseded_vote_copies_dropped": superseded_dropped,
+        "placeholder_votes_dropped": placeholders_dropped,
     }
 
 
