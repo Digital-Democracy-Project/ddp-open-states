@@ -46,6 +46,6 @@ The PR is updated (head a08806e6, CLEAN, OPEN, not merged; migration now common.
 Probes are NOT launched or read by the prod agent. Ramon names ONE state's probe in a go to the PM session; that session first checks the Mac's AWS access (the account that built the images) and, if it reaches ECS and the probe storage, launches that one probe, reads the saved result and posts only numbers on the ticket; if the access does not reach, it stops and tells Ramon (no workaround). So draft wordings B (NJ) and C (CT) above are go texts for the PM session, not requests to the prod agent, and each go must name the state and the probe (for NJ: `probe-on-fargate nj --sample-bills 100 --max-objects 400 --record-responses 20`, once, no retry). The earlier lines saying the prod agent writes the probe read are withdrawn (see also note 266fce5).
 
 ## Merge check for broker #927 (BROKER-688): the migration number
-#927 is `common.0154_new_jersey_vote_event_eligibility`. Minnesota's PR #965 (BROKER-683) is also being reworked to 0154. Only one can be 0154: whichever merges second renumbers to 0155 and merges main in right before it merges. Re-check main's latest migration at merge time.
+UPDATE: Minnesota's #965 (BROKER-683) merged first as `common.0154_minnesota_vote_event_eligibility` (5cd0a51f), so #927 is now `common.0155_new_jersey_vote_event_eligibility` (head 3c85db5c, depends on 0154, CLEAN, not merged). Whoever merges next must again re-check main's latest migration and merge main in right before merging.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
