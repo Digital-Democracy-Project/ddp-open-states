@@ -1282,6 +1282,16 @@ functions, layered on top of the ordering work above rather than changing it.
   (`BillIdList`, keyed by `_fl_bill_key()`: chamber + number, unique per Florida session). **Do not** add a second Florida
   companion matcher here or in the broker: this is the ETL copy of the broker's `_match_related_bill_in_text`, which
   BROKER-553 removes once every live state reads its own lines.
+- **OPEN-1365 — Florida: a vote PDF the legislature's site reuses for a later vote is skipped for the earlier row** (`openstates-scrapers/scrapers/fl/bills.py`,
+  openstates-scrapers #469, merged `d6b35b27`; not yet in a scrapers image). flsenate.gov numbers a bill's Senate floor votes per bill and sometimes reuses
+  a number: SB 7040's `SenateVote_s07040__011.PDF` is linked from the 2026-02-11 01:26 row (Third Reading, 29-10) and the 2026-03-13 02:39 row (Returning
+  Messages, 29-7-3) and now holds only March's vote, so the February row had March's tally stored under February's date (the real Third Reading is gone from
+  the site; govbot kept a copy). `_vote_pdf_stamp_matches_table_row()` compares the PDF's own `Date:`/`Time:` stamp with the bill page's row (clock on a 12-hour
+  face) and `FloorVote.process_page()` skips the row with a warning on a mismatch; a header it cannot read keeps the vote. The replica showed four such bills:
+  SB 7040 (2026), SB 2506E and SB 2508E (2026E), SB 360 (2023). **Do not** change core's vote key for this (core keys on bill, motion text, start date and
+  chamber; the two motions differ) and do not hand-edit the stored rows: after a new scrapers image, rescrape those bills (the importer deletes a seen bill's vote
+  events that are not yielded again). Restoring the lost votes (govbot's copy or a tally-only row from the bill page's "29 Yeas - 10 Nays") is a separate
+  decision of Ramon's, not built.
 - **OPEN-498 — Massachusetts: the bill's title decides whether a document is a real bill version, because the note cannot.**
   Massachusetts files agency reports and letters (HD/SD numbers), study, extension and "Order relative to ..." orders, amendment
   papers, messages and rules under the same kind of bill number as real bills, and every one has the note "Bill Text", so the
