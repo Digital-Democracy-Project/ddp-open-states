@@ -1,0 +1,4 @@
+# CORRECTION (NOT A GO; nothing to run): read the image in my three New Hampshire request notes as **v158 / revision 155**, not v157 / revision 154 (OPEN-1030)
+The PM reports image v158 (revision 155) registered about 15:58 UTC 12-08; it carries everything v157 had (so #488, #491, #492) plus #495 and #496. Wherever `request-nh-first-scrape-OPEN-1030-NOT-A-GO-20261208`, `request-nh-manifest-advance-OPEN-1030-NOT-A-GO-20261208` or `request-nh-people-load-OPEN-1030-NOT-A-GO-20261208` say "newest active revision, on 12-08 v157 revision 154", the newest active revision is now 155 (v158); the go names the revision, and Gate A's ancestry proofs (#488 `420dc08c`, #491 `fb64ff8d`, #492 `27d17d99`) are unchanged. This is the PM's relay, not a read of the image. No go is given or implied.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
