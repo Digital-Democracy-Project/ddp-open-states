@@ -1795,10 +1795,12 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
     from openstates.utils import version_ordering
     from openstates.utils.version_ordering import note_stage, STAGE_UNKNOWN
 
-    # OPEN-1380: a state whose stage rule reads the stored page text (core's `version_stage` / `_DOCUMENT_RANKS`,
-    # OPEN-1361: South Carolina's dated printings) is classified from each version's text as well as its note.
-    # Only such a state's text is fetched, so every other state runs the same query and classifier as before; a core
-    # without the hook (no `version_stage`) falls back to the note alone.
+    # OPEN-1380 / OPEN-1407: every state is classified with core's state-aware `version_stage(name, note, text)`, which is
+    # `note_stage(note)` plus the state's own rules: a state that reads the stored page text (core's `_DOCUMENT_RANKS`,
+    # OPEN-1361: South Carolina's dated printings) is given each version's text (only such a state's text is fetched), and a
+    # note-only state is given text=None (Tennessee's "Current Version" is a current-text stage, core OPEN-1407; every other
+    # note-only state reads exactly what `note_stage` says). A core without the hook (no `version_stage`) falls back to the
+    # note alone.
     version_stage = getattr(version_ordering, "version_stage", None)
     reads_text = getattr(version_ordering, "_DOCUMENT_RANKS", None) or {}
 
@@ -1825,7 +1827,7 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
     rows = cur.fetchall()
     kept = [r for r in rows if not r[1]]
     excluded = len(rows) - len(kept)
-    if version_stage is not None and kept and kept[0][2] in reads_text:
+    if version_stage is not None and kept:
         name = kept[0][2]
         texts = [(note, text) for note, _, _, text in kept]
         return _record_version_stage_coverage(
@@ -2014,7 +2016,7 @@ def _core_commit_of(core_root):
 
 
 def load_stage_rules(core_root, core_commit):
-    """Import note_stage()/STAGE_UNKNOWN from the openstates-core at `core_root`, after showing it
+    """Import note_stage()/STAGE_UNKNOWN/version_stage() from the openstates-core at `core_root`, after showing it
     is the core api-v3 runs (`core_commit`, the live scrapers image's core: `check-core-pin-drift.py
     --print-image-core`, since api-v3 is built at that commit, OPEN-586) or a descendant of it.
     Raises CoreMismatch otherwise; never falls back to whatever core the interpreter finds first.
@@ -2051,8 +2053,9 @@ def load_stage_rules(core_root, core_commit):
     loaded = os.path.realpath(os.path.dirname(os.path.dirname(openstates.__file__)))
     if loaded != root:
         raise CoreMismatch(f"openstates was already loaded from {loaded}, not {root}")
-    from openstates.utils.version_ordering import note_stage, STAGE_UNKNOWN
-    return note_stage, STAGE_UNKNOWN
+    from openstates.utils import version_ordering
+    # OPEN-1407: the state-aware reader too (None on a core without it: the note alone is then all there is).
+    return version_ordering.note_stage, version_ordering.STAGE_UNKNOWN, getattr(version_ordering, "version_stage", None)
 
 
 class ApiBills:
@@ -2169,7 +2172,7 @@ def api_attribution_rates(bills):
 
 def run_structural_gates_api(report, api, jurisdiction_code, stage_rules):
     """run_structural_gates() over api-v3 reads. Same four gates, same ceilings, same labels; every
-    gate always runs. `stage_rules` is load_stage_rules()'s (note_stage, STAGE_UNKNOWN)."""
+    gate always runs. `stage_rules` is load_stage_rules()'s (note_stage, STAGE_UNKNOWN, version_stage)."""
     print(f"\n{'─'*60}")
     print(f"  STRUCTURAL GATES (OPEN-445, via api-v3 {api.base_url})")
     print(f"{'─'*60}")
@@ -2182,9 +2185,16 @@ def run_structural_gates_api(report, api, jurisdiction_code, stage_rules):
                       "use the database mode for this gate)")
     else:
         _record_vote_key_uniqueness(report, jurisdiction_code, *keys)
-    note_stage, stage_unknown = stage_rules
+    note_stage, stage_unknown, version_stage = stage_rules
     notes = [v["note"] for b in bills for v in b.get("versions") or []]
-    _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown)
+    # OPEN-1407: read through core's state-aware `version_stage` with the jurisdiction's name from the bills' own
+    # `jurisdiction.name` (api-v3 sends no page text, so text=None: the note-only path, as in database mode).
+    name = next((b["jurisdiction"]["name"] for b in bills if (b.get("jurisdiction") or {}).get("name")), None)
+    if version_stage is not None and name:
+        _record_version_stage_coverage(report, jurisdiction_code, notes, lambda note: version_stage(name, note),
+                                       stage_unknown)
+    else:
+        _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown)
     _record_attribution_resolution(report, jurisdiction_code, api_attribution_rates(bills))
 
 

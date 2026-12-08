@@ -1662,6 +1662,8 @@ class _FakeOrdering:
     def version_stage(name, note, text=None):
         if name == "South Carolina" and text and text.startswith("Committee Report"):
             return (2, 0.0)
+        if name == "Tennessee" and note == "Current Version":
+            return (5, 0.0)  # OPEN-1407: core's explicit current-text stage, for Tennessee only
         return (0, 0.0)
 
 
@@ -1686,6 +1688,22 @@ def test_version_stage_gate_ignores_text_for_a_state_that_does_not_read_it(monke
     _use_ordering(monkeypatch, _FakeOrdering)
     rows = [("04/16/2026", False, "Texas", "Committee Report ...")] * 4
     result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "tx")
+    assert result == {"total": 4, "no_stage": 4}
+
+
+# ── OPEN-1413: a note-only state is read through the state-aware version_stage too (Tennessee's "Current Version") ──
+
+def test_version_stage_gate_counts_tennessees_current_version_as_staged(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("Current Version", False, "Tennessee", None)] * 53
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "tn")
+    assert result == {"total": 53, "no_stage": 0}
+
+
+def test_version_stage_gate_leaves_another_states_current_version_unstaged(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("Current Version", False, "Kentucky", None)] * 4
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "ky")
     assert result == {"total": 4, "no_stage": 4}
 
 
