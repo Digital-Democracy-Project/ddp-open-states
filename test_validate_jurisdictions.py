@@ -376,7 +376,8 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["nc"]["quality"]["diff_cleaner"] == "clean_nc_text"  # was "none"; the code already cleaned NC
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA
     assert data["il"]["quality"]["diff_cleaner"] == "clean_il_text"  # OPEN-1304: the code already cleans IL
-    for code in ("us", "fl", "ut"):
+    assert data["fl"]["quality"]["diff_cleaner"] == "clean_fl_text"  # OPEN-1378
+    for code in ("us", "ut"):
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
 
@@ -797,7 +798,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: v for c, v in speakers.items() if v is not None} == {
         "ma": {"192nd": "Ronald Mariano", "193rd": "Ronald Mariano", "194th": "Ronald Mariano"},
         "id": {"2026": "Mike Moyle"},  # OPEN-664: scrapers/id/voter_names.py
-        "ms": {s: "Jason White" for s in ("2024", "20241E", "20242E", "2025", "20251E", "2026", "20261E")},  # OPEN-731
+        "ms": {s: "Jason White" for s in ("2024", "20241E", "20242E", "2025", "20251E", "2026", "20261E", "20262E", "2027")},  # OPEN-731, OPEN-1389
         "mo": {"2023": "Dean Plocher", "2024": "Dean Plocher",  # OPEN-738: scrapers/mo/voter_names.py
                **{s: "Jonathan Patterson" for s in ("2025", "2025S1", "2025S2", "2026")}},
         "la": {s: "Phillip DeVillier" for s in LA_2024_TERM},  # OPEN-764: scrapers/la/voter_names.py
@@ -970,3 +971,27 @@ def test_load_timeout_s_may_be_left_out_and_only_minnesota_in_the_real_manifest_
 @pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800], 604801, 10**30])
 def test_load_timeout_s_rejects_what_is_not_a_positive_whole_number(bad):
     assert any("xx.scrape.load_timeout_s" in e for e in _with_load_limit(bad))
+
+
+# --- OPEN-1421: votes.named_votes_source (optional; only "legiscan") -------------------------------------------------
+
+def test_named_votes_source_is_optional_and_legiscan_is_accepted():
+    entry = _valid_entry()
+    assert validate({"xx": entry}) == []                    # absent: every other state
+    entry["votes"]["named_votes_source"] = None
+    assert validate({"xx": entry}) == []
+    entry["votes"]["named_votes_source"] = "legiscan"
+    assert validate({"xx": entry}) == []
+
+
+@pytest.mark.parametrize("value", ["LegiScan", "openstates", "", " ", 1, True, ["legiscan"]])
+def test_named_votes_source_rejects_anything_but_legiscan(value):
+    entry = _valid_entry()
+    entry["votes"]["named_votes_source"] = value
+    assert any(e.startswith("xx.votes.named_votes_source") for e in validate({"xx": entry})), validate({"xx": entry})
+
+
+def test_votes_block_still_rejects_an_unknown_field():
+    entry = _valid_entry()
+    entry["votes"]["named_votes_sauce"] = "legiscan"
+    assert any("named_votes_sauce" in e and "unknown field" in e for e in validate({"xx": entry}))

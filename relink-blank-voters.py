@@ -39,6 +39,18 @@ Cases (OPEN-611, read on the production replica 2026-11-17):
                                   House roles that cover 2025) loaded first, else 0 fill: the old roles ended 2023-01-16.
                                   Session 34, 297 roll calls, 87 bills (shared with Tilton). Added 2026-12-06
   ak lower "Tilton"          297  Cathy Tilton, same cause and same people load as Rauscher. Added 2026-12-06
+  fl lower "Campbell, Daryl" 823  Daryl Campbell (House district 99; 2023: 175, 2024: 167, 2025: 228, 2025B: 1, 2026: 252);
+                                  needs people #144 (the "Campbell, Daryl" alias) loaded first, else 0 fill
+  fl lower "Rayner-Goolsby"  466  Michele Rayner-Goolsby (House district 62; 2023: 458, 2023B: 8); needs people #144
+                                  (the "Rayner-Goolsby" alias) loaded first, else 0 fill
+  fl lower "Altman"           12  Altman, 2023B; a legacy duplicate person file made the bare surname ambiguous in the
+                                  2023B window; needs people #145 (end-dates 6 legacy duplicate roles) loaded first
+  fl lower "Bell"             11  same cause and people load as Altman (2023B)
+  fl lower "Fine"             11  same cause and people load as Altman (2023B)
+  fl lower "Beltran"           8  same cause and people load as Altman (2023B)
+  fl upper "Powell"           11  Bobby Powell (Senate district 24; 2023B), same cause and people load as Altman
+                                  Counts read on the Mac replica 2026-12-08. Florida's Robinson, Alvarez and Holley stay
+                                  blank by decision (fl quality.accepted_unmatched_voters), so they are not cases.
 Journal events (OPEN-1183, `--state ma --events FILE`): the 8 Massachusetts House journal vote events written on 2026-08-23
 by the journal scraper hold 34 blank rows whose names are spelled as the House roll sheet prints them ("Finn *",
 "Moran M.", "Mr. Speaker"). The scraper now spells them as the people data does (scrapers/ma/voter_names.py,
@@ -88,6 +100,13 @@ CASES = [
     ("nd", "lower", "Michael Motschenbacher"),
     ("ak", "lower", "Rauscher"),
     ("ak", "lower", "Tilton"),
+    ("fl", "lower", "Campbell, Daryl"),
+    ("fl", "lower", "Rayner-Goolsby"),
+    ("fl", "lower", "Altman"),
+    ("fl", "lower", "Bell"),
+    ("fl", "lower", "Fine"),
+    ("fl", "lower", "Beltran"),
+    ("fl", "upper", "Powell"),
 ]
 
 

@@ -202,3 +202,98 @@ def test_two_scrapes_with_the_same_first_seen_are_not_ordered_so_nothing_collaps
     a = _ev("(H) CC RPT ADOPTED Y33 N7  CCS HB 55 #1354", 33, 7, batch="b1", first_seen=OLD)
     b = _ev("(H) CC REPORT ADOPTED Y33 N7  CCS HB 55 #1354", 33, 7, batch="b2", first_seen=OLD)
     assert len(collapse_superseded_govbot_votes([a, b])) == 2
+
+
+# ── Florida (OPEN-1364) ─────────────────────────────────────────────────────────
+
+def _fl(text, votes, batch, first_seen, date="2026-01-14", y=17, n=0):
+    ev = _ev(text, y, n, date=date, batch=batch, first_seen=first_seen)
+    ev["votes"] = [{"voter_name": f"M{i}", "option": "yes"} for i in range(votes)]
+    return ev
+
+
+def test_florida_hb79_the_same_committee_vote_scraped_twice_is_one_vote():
+    # HB 79: 17 voters in the first scrape, 0 in the re-scrape, same day, same text, same tally
+    text = "Favorable With Committee Substitute (Civil Justice & Claims Subcommittee)"
+    events = [_fl(text, 17, "b9e9fb48", "2026-02-12T13:31:11+00:00"), _fl(text, 0, "7f070e1e", "2026-07-27T02:56:28-05:00")]
+    for order in (events, events[::-1]):
+        assert len(collapse_superseded_govbot_votes(list(order), date_may_move=False)) == 1
+
+
+def test_florida_same_wording_and_tally_on_two_days_are_two_votes():
+    # SB 892: "Favorable" 8-0 on 2026-01-20 and on 2026-01-28 (two committees), found in two scrapes
+    a = _fl("Favorable", 8, "66eab4f8", "2026-01-21T00:00:00+00:00", date="2026-01-20T03:30:00-05:00", y=8)
+    b = _fl("Favorable", 8, "c8050700", "2026-01-31T00:00:00+00:00", date="2026-01-28T03:45:00-05:00", y=8)
+    assert len(collapse_superseded_govbot_votes([a, b], date_may_move=False)) == 2
+    # Alaska's rule (the default) would call them twins: the guard is what keeps them apart
+    assert len(collapse_superseded_govbot_votes([a, b])) == 1
+
+
+def test_florida_two_different_votes_at_one_minute_are_not_collapsed():
+    # SB 7040: Third Reading and Returning Messages, one minute apart: different wording
+    a = _fl("Third Reading", 39, "b1", "2026-01-21T00:00:00+00:00", y=39)
+    b = _fl("Returning Messages", 39, "b2", "2026-07-27T00:00:00+00:00", y=39)
+    assert len(collapse_superseded_govbot_votes([a, b], date_may_move=False)) == 2
+
+
+def test_the_florida_check_drops_the_copy_and_counts_it(monkeypatch):
+    report, result = _run(monkeypatch, "fl")
+    assert not any(s == FAIL for s, _, _ in report.checks)
+    assert result["superseded_vote_copies_dropped"] == 1
+
+
+def test_the_florida_check_keeps_same_wording_votes_on_two_days(monkeypatch):
+    # wired through run_govbot_coverage_check: Florida passes date_may_move=False, Alaska does not
+    text = "Favorable"
+    mk = lambda **kw: _ev(text, 8, 0, chamber="upper", **kw)
+    two = [mk(date="2026-01-20", batch="b1", first_seen=OLD), mk(date="2026-01-28", batch="b2", first_seen=NEW)]
+    local = {"identifier": "SB 892", "session": "2026", "title": "t", "versions": [], "actions": [], "sponsorships": [],
+             "votes": [_our_vote(text, 8, 0, date="2026-01-20", chamber="upper"),
+                       _our_vote(text, 8, 0, date="2026-01-28", chamber="upper")]}
+    govbot = {"SB 892": {"identifier": "SB 892", "title": "t", "latest_action_description": "", "sponsorships": [],
+                         "votes": two}}
+
+    class Api:
+        def identifiers(self, session): return {"SB 892"}
+        def bill(self, session, identifier): return local
+        def shared_date_count(self, session): return lambda *a: 0
+
+    fl = run_govbot_coverage_check(Report(), None, "fl", "2026", govbot, api_bills=Api())
+    ak = run_govbot_coverage_check(Report(), None, "ak", "2026", govbot, api_bills=Api())
+    assert fl["superseded_vote_copies_dropped"] == 0
+    assert ak["superseded_vote_copies_dropped"] == 1
+
+
+# ── South Carolina (OPEN-1366) ──────────────────────────────────────────────────
+
+def _sc_run(state):
+    # H 3013: the House passage roll call (votehistory KEY=27124) was written by two govbot scrapes
+    text, day = "Passage of Bill", "2026-03-31"
+    ours = _our_vote(text, 112, 0, date=day)
+    ours["counts"].append({"option": "other", "value": 12})
+    local = {"identifier": "H 3013", "session": "2025-2026", "title": "t", "versions": [], "actions": [],
+             "sponsorships": [], "votes": [ours]}
+    old = _ev(text, 112, 0, 12, date=day, batch="e995d79a", first_seen="2026-07-14T00:13:41-05:00")
+    new = _ev(text, 112, 0, 12, date=day, batch="0142a9c4", first_seen="2026-07-21T03:25:31+00:00")
+    govbot = {"H 3013": {"identifier": "H 3013", "title": "t", "latest_action_description": "",
+                         "sponsorships": [], "votes": [old, new]}}
+
+    class Api:
+        def identifiers(self, session): return {"H 3013"}
+        def bill(self, session, identifier): return local
+        def shared_date_count(self, session): return lambda *a: 0
+
+    report = Report()
+    return report, run_govbot_coverage_check(report, None, state, "2025-2026", govbot, api_bills=Api())
+
+
+def test_south_carolina_one_roll_call_rewritten_by_a_rescrape_is_one_vote():
+    report, result = _sc_run("sc")
+    assert not any(s == FAIL for s, _, _ in report.checks)
+    assert result["superseded_vote_copies_dropped"] == 1
+
+
+def test_the_same_two_govbot_events_for_an_unlisted_state_are_still_compared_raw():
+    report, result = _sc_run("ky")
+    assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks)
+    assert result["superseded_vote_copies_dropped"] == 0

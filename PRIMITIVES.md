@@ -509,7 +509,7 @@ matching the name (name, other name or family name, as core's `resolve_person()`
 chamber on the vote's own date, and never twice on one roll call. Dry run by default; `--commit` needs `--list`
 (the per-vote record the scorecard gate reviews; it takes its name only after the commit). Its cases are a list at
 the top of the script (OPEN-611: wa "Hunt" 673, ma "Garcia" 8, mi "Myers-Phillips" 9 of 11, fl "Garcia" 469
-after people #27 loads, nc "Helfrich" 807 after people #22 loads, nc "Tillett" 5, whose source fix is NC's session end date, OPEN-765; sd upper "Nelson (Lauren)" 356 after people #74 loads, OPEN-1259; nd lower "Michael Motschenbacher" 1,174 after people #136 loads, OPEN-1332; ak lower "Rauscher" 297 and "Tilton" 297 after people #139 loads, OPEN-1345); a new case goes to the source first (people or scraper), then a line there, not a new
+after people #27 loads, nc "Helfrich" 807 after people #22 loads, nc "Tillett" 5, whose source fix is NC's session end date, OPEN-765; sd upper "Nelson (Lauren)" 356 after people #74 loads, OPEN-1259; nd lower "Michael Motschenbacher" 1,174 after people #136 loads, OPEN-1332; ak lower "Rauscher" 297 and "Tilton" 297 after people #139 loads, OPEN-1345; fl lower "Campbell, Daryl" 823 and "Rayner-Goolsby" 466 after people #144 loads, fl lower "Altman" 12, "Bell" 11, "Fine" 11, "Beltran" 8 and fl upper "Powell" 11 after people #145 loads, OPEN-1405); a new case goes to the source first (people or scraper), then a line there, not a new
 script. Each state's commit is under the scorecard gate.
 `--state ma --events FILE` (OPEN-1183) is the same rule for the vote events listed in FILE (explicit ids, House only): it respells the roll sheet's
 names first ("Finn *", "Moran M.", "Mr. Speaker" via the manifest's `house_speaker_by_session`, the three rules of
@@ -904,6 +904,29 @@ step matters — a newer pip breaks one of the pinned deps' build.
   `ddp-scrapers` or a leftover name on the DB family. Names only are ever printed; **don't print or log a definition's
   `environment` or `secrets` values, and don't add a second script for this**. Tests: `test_deploy_scrapers_image.py`.
 
+## `legiscan_dataset.py` — the weekly LegiScan dataset fetch before a scrape (repo root, OPEN-1421)
+
+**What:** for a state whose manifest says `votes.named_votes_source: legiscan` (only `il`; PLAN-illinois-legiscan-named-votes.md), `cloud_collector.py`
+calls `legiscan_dataset.fetch_dataset()` just before `os-update` (one run, not two passes). It makes `getDatasetList` (state=IL; reads the current
+regular-session dataset's `dataset_hash` and access key), compares the hash with the one kept from the last fetch, and only if it differs makes
+`getDataset` once. **At most 2 requests per run**, enforced in the client (`MAX_CALLS`), never a per-bill call. The zip is written to the work dir and
+the scrape is handed its path in `<CODE>_LEGISCAN_DATASET` (`IL_LEGISCAN_DATASET`; the scrapers fork's reader, OPEN-1420, reads it). **Where it keeps
+state (reuse of the existing run-state store, nothing new):** `S3Memory.cache_key(source, ...)` in the collection bucket, i.e.
+`<MEMORY_PREFIX>/il/_cache/legiscan_dataset.zip` (the last dataset, so an unchanged hash needs no download in a fresh Fargate task) and
+`legiscan_dataset_state.json` (`dataset_hash`, `dataset_date`, `session_id`; no key of any kind). Zip first, hash after.
+* **Secrets stay in memory.** `LEGISCAN_API_KEY` comes from the task's environment (ECS from Secrets Manager); the dataset access key is a value the list
+  returns. Neither is written to a file, a log line, an object name, the report or an exception: every message is fixed words plus a status code or an
+  exception CLASS name (`urllib_get` re-raises with `from None`), and the collector drops `LEGISCAN_API_KEY` from the scraper's environment. A test
+  scans the report, errors, bucket keys and bodies and the work dir for the dummy key.
+* **A failed fetch never fails the scrape.** A 403, any non-200, non-JSON, a bad zip, a missing key or anything unexpected ends the fetch with a plain
+  error (`LegiScan answered HTTP 403 to getDatasetList`) and the scrape runs WITHOUT the variable: counts only. The run report (stderr) prints the
+  dataset's date and the calls made.
+* Identifying client name `DDP-open-states-legiscan/1.0 (Digital Democracy Project)` (the default Python name is refused with 403).
+* **Do not duplicate:** a second fetcher, a second state store (use `S3Memory`'s cache keys), a manifest read of this key outside this repo's ETL
+  (PLAN-state-specific-handling's binding rule), per-bill API calls, or a key in a manifest value. The answer shapes are from LegiScan's public API
+  manual; no session has made a real request, so the first bounded Illinois run reads them for real (PLAN section 10 step 4).
+* Tests: `test_legiscan_dataset.py` (fake HTTP layer and fake S3; no network, dummy key). Needs an image built after OPEN-1421 (Dockerfile copies the module).
+
 ## `unmatched-voters.py` — one state's unmatched roll-call voter names, as JSON (repo root, OPEN-855)
 
 `DATABASE_URL=... python3 unmatched-voters.py <state>` prints `{"state", "sessions": {session: {total, unresolved}},
@@ -988,13 +1011,43 @@ never removed. Alaska 34: 20 of 856 bills held 1 to 5 extra copies (33 in all) a
 "local is MISSING votes vs live". Our ETL drops nothing: `scrapers/ak/bills.py` makes one VoteEvent per journal-linked
 action row, and 11 live akleg.gov bill pages (HB 25, HB 193, SB 174 and 8 more, checked 2026-12-06) hold exactly the
 roll calls we store. `collapse_superseded_govbot_votes(events)` (used by `run_govbot_coverage_check()` only for states
-in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak"}`) leaves the copies out: an event from a newer govbot scrape
+in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak", "fl", "sc"}`) leaves the copies out: an event from a newer govbot scrape
 (`_batch` = the vote_event's `bill` id, `_first_seen` = the line's `first_seen`) that has the same chamber, tally and
 amendment numbers as an unused older-scrape event, with wording within `SUPERSEDED_COPY_MIN_TEXT_RATIO` (0.85) and the
 same day or identical text, is that vote's copy. The journal page is deliberately not used (the stale copy was 1, 2
 and 7 pages off), and two events of ONE scrape are never merged (HB 289 #1911 / #1912 are two real votes). Add a state
 to `GOVBOT_SUPERSEDED_COPY_STATES` only after showing its extras are superseded copies the same way; do not build a
 second dedup of govbot's votes, and do not change the scraper or the vote key for this.
+
+**govbot's 0-0 placeholder vote events are not votes (OPEN-1375).** govbot writes a `vote_event_logs.jsonl` event with an
+all-zero tally and no voters for bill actions that only mention a vote ("Laid on Clerk's Desk", "Prefiled and laid on
+Speaker's table"). Virginia 2026S1: 731 of 762 events; `--coverage va 2026S1` reported 299 bills as "local is MISSING votes
+vs live" (the 31 real votes were all in the replica). `is_govbot_placeholder_vote()` / `drop_govbot_placeholder_votes()` in
+`quality_check.py` (used by `run_govbot_coverage_check()` only for states in `GOVBOT_PLACEHOLDER_VOTE_STATES`, now `{"va"}`,
+before the OPEN-1340 collapse) leave out an event with no named voters whose counts are all zero or absent; an event
+with any real count (a voice vote with a result and a count) or any named voter is kept. Why only Virginia: measured on
+every govbot clone, Arizona (1,782 of 3,446 events), Delaware (370 of 2,064, "SM" voice votes) and Nebraska (2) also have
+such events, but our own DB holds the same kind (AZ 96, DE 369, NE 2), so they are recorded votes with no tally and
+leaving them out would hide them. Add a state only after the same check. The output says how many were left out and the result carries
+`placeholder_votes_dropped`. Check-side only: no scraper, data or vote-key change. A Virginia bill with only
+placeholders on govbot's side now counts as "no govbot votes", which is what the OPEN-1093 "vote comparison did not run" means.
+
+**Florida (OPEN-1364).** `--coverage fl 2026` showed 198 "local is MISSING votes" bills; 197 were govbot's own copies (HB 79:
+the same committee vote, VoteId 75237, as a 17-voter event and a later 0-voter re-scrape, both dated 2026-01-14). On the
+govbot clone at 3587b0ece the rule drops 453 copies, and each one has a kept event with the same flhouse/flsenate source
+URL (the legislature's own vote id); only SB 7040 is left. `GOVBOT_DATE_MOVED_COPY_STATES` (now `{"ak"}`, not Florida)
+lists the states where a copy's date may have moved, so identical wording on another day also makes a twin; for any other
+state a twin must be on the same day (`date_may_move=False`). Reason: Senate committees record two
+real votes with identical wording and tally on different days (SB 436, SB 892: "Favorable" 8-0 twice), and the
+identical-wording-any-day rule that Alaska needs for HB 193 dropped 11 such real votes in Florida (464 instead of 453).
+
+**South Carolina (OPEN-1366).** `--coverage sc 2025-2026` listed 393 bills as "local is MISSING votes". Our scraper drops no
+vote row: govbot writes the same roll call (the same scstatehouse.gov `votehistory.php?KEY=` source URL) once per rescrape,
+2 or 3 lines per vote (H 3013 "Passage of Bill" 112-0-12, KEY=27124, in two scrapes), and the check counted every copy. South
+Carolina uses the Alaska rule with the same-day guard (it is not in `GOVBOT_DATE_MOVED_COPY_STATES`).
+Measured on govbot clone 688d4c58: 1914 copies left out, and in all 453 bills with votes the events kept equal the bill's
+distinct `KEY=` source URLs (none merged that should stay apart, none left over). "MISSING votes" fails 393 to 0; the 9
+bills govbot has and we do not (OPEN-1368) still fail Tier 1.
 
 **Failed whole-chamber votes with no passage label (OPEN-1342, advisory).** `qa_primitives.unlabelled_failed_votes_summary(conn, st)`
 lists vote events that failed (`result = 'fail'`), by `upper` or `lower`, with an empty `motion_classification`, at least
@@ -1039,6 +1092,8 @@ modes are unchanged.
   version with no document row or a null flag still counts. South Dakota read 332/1,554 (21.4%, FAIL) before, 0/1,222 after.
   `--api-url` mode is unchanged: api-v3's version rows carry no flag, so it cannot tell a flagged paper from a version core cannot
   place; do not guess it from the note. **Do not** add a second list of procedural notes here: the flag is the one definition.
+* **Version stage coverage reads the page text where the state's rule does (OPEN-1380).** `run_version_stage_coverage_gate` fetches each version's first stored `ddp_bill_version_document.raw_text` only for a state in core's `_DOCUMENT_RANKS` (South Carolina, core OPEN-1361 / #254) and classifies with core's `version_stage(name, note, text)`; every other state, and a core without that hook, stays note-only (`note_stage`). Database mode only; api-v3 mode has no text. Do not add a second text-reading classifier here.
+* **Version stage reads through core's state-aware `version_stage(name, note, text=None)` for every state (OPEN-1407 / OPEN-1413).** Tennessee's "Current Version" note counts as staged via core's `ddp_states/tn.py` (OPEN-1407, core #258); `note_stage()` still gives it no stage, so any other state's "Current Version" does not. Both modes read it: database mode passes the state's name (`j.name`), api-v3 mode the bills' own `jurisdiction.name`, and `load_stage_rules()` now also returns `version_stage` (None on a core without it: the note alone). Needs a core with #258 on the path. Do not add a Tennessee list here.
 * **The version-stage rules must be the core api-v3 runs (OPEN-579).** api-v3 returns the notes; this script classifies
   them, and a core without DDP's per-state note rules reads most notes as "no stage" (the dev venv's core, ~280 commits
   behind main, read KY 25.5%, NV 8.4%, HI 40.3% on 2026-11-28; core's main reads 0, 0, 1 of 2,561, 262, 10,703).
@@ -1259,6 +1314,16 @@ functions, layered on top of the ordering work above rather than changing it.
   (`BillIdList`, keyed by `_fl_bill_key()`: chamber + number, unique per Florida session). **Do not** add a second Florida
   companion matcher here or in the broker: this is the ETL copy of the broker's `_match_related_bill_in_text`, which
   BROKER-553 removes once every live state reads its own lines.
+- **OPEN-1365 — Florida: a vote PDF the legislature's site reuses for a later vote is skipped for the earlier row** (`openstates-scrapers/scrapers/fl/bills.py`,
+  openstates-scrapers #469, merged `d6b35b27`; not yet in a scrapers image). flsenate.gov numbers a bill's Senate floor votes per bill and sometimes reuses
+  a number: SB 7040's `SenateVote_s07040__011.PDF` is linked from the 2026-02-11 01:26 row (Third Reading, 29-10) and the 2026-03-13 02:39 row (Returning
+  Messages, 29-7-3) and now holds only March's vote, so the February row had March's tally stored under February's date (the real Third Reading is gone from
+  the site; govbot kept a copy). `_vote_pdf_stamp_matches_table_row()` compares the PDF's own `Date:`/`Time:` stamp with the bill page's row (clock on a 12-hour
+  face) and `FloorVote.process_page()` skips the row with a warning on a mismatch; a header it cannot read keeps the vote. The replica showed four such bills:
+  SB 7040 (2026), SB 2506E and SB 2508E (2026E), SB 360 (2023). **Do not** change core's vote key for this (core keys on bill, motion text, start date and
+  chamber; the two motions differ) and do not hand-edit the stored rows: after a new scrapers image, rescrape those bills (the importer deletes a seen bill's vote
+  events that are not yielded again). Restoring the lost votes (govbot's copy or a tally-only row from the bill page's "29 Yeas - 10 Nays") is a separate
+  decision of Ramon's, not built.
 - **OPEN-498 — Massachusetts: the bill's title decides whether a document is a real bill version, because the note cannot.**
   Massachusetts files agency reports and letters (HD/SD numbers), study, extension and "Order relative to ..." orders, amendment
   papers, messages and rules under the same kind of bill number as real bills, and every one has the note "Bill Text", so the
@@ -1446,6 +1511,12 @@ functions, layered on top of the ordering work above rather than changing it.
   * **Not chosen:** only joining a line-end hyphen (0 empties); the existing word view `WORDWISE_DIFF` alone (22 empties, and it changes the stored format the website reads).
   * **Release:** a scrapers image with core including this change, then `os-text-extract recompute-diff-order mo` on RDS by the prod agent (dry run first, Ramon's go). Nothing changes until then. Merge order: core #223 first, then this manifest change (the drift check flags `mo` while core's `main` lacks the cleaner).
   * **Do not** add a second Missouri comparison cleaner or a downstream (ddp-sync, LegBot) whitespace filter; extend `_clean_mo_text`.
+- **OPEN-1378: Florida's spacing, blank lines, "A bill to be entitled" and bare bill-number lines are not changes (pre-diff cleaner).**
+  * **Why:** the Florida PDF reader keeps the page layout, so the same words come with other runs of spaces from one print to the next, and the Enrolled PDF has no "A bill to be entitled" line. Read on the Mac replica (2026-12-07): 505 of 8,265 stored comparisons (6.1%) were 95% or more such noise.
+  * **Where:** openstates-core `ddp_states/fl.py`, `clean_text` (-> `_clean_fl_text`), through the one `apply_prediff_cleaning` chain (core #255, not merged yet); manifest `quality.diff_cleaner: clean_fl_text`. Each line is cut to its words, blank lines go, and the exact line "A bill to be entitled" and a line that is only a bill number ("HB 5001E") go. Nothing is re-wrapped.
+  * **Effect (replay of all 8,519):** comparisons that are 95%+ noise 508 -> 1; 489 comparisons become empty (all 100% noise before); changed lines 1,553,311 -> 1,465,012; the only words removed are those two bare lines.
+  * **Release:** a scrapers image with core including this change, then `os-text-extract recompute-diff-order fl` on RDS by the prod agent (dry run first, Ramon's go; `--commit` only on his go). Nothing changes until then. Merge order: core #255 first.
+  * **Do not** add a second Florida comparison cleaner or a downstream whitespace filter; extend `_clean_fl_text`. Not covered (own ticket if wanted): the running header "Legislature CS for SB 612, 1st Engrossed" on Enrolled PDFs.
 - **OPEN-511 — Louisiana: Conference Committee Reports are not bill versions either.** Louisiana's entry in
   `_PROCEDURAL_DOCUMENT_NOTE_PATTERNS` (openstates-core `utils/version_ordering.py`, the table OPEN-491 used for its amendment
   papers) also matches `Conference Committee Report, #<N>, House <Adopted|Proposed|Rejected|Withdrawn>, Senate <same>`. The
@@ -2270,7 +2341,7 @@ scope line was deliberate, not an oversight.
   `cooldown_after_failures`, `cooldown_s` (null without a WAF profile; the first two required with one);
   `scrape.session_list_attempts` / `session_list_backoff_s` (ut); `votes.house_speaker_by_session` (ma, id, ms, mo, la, ri, ok),
   `votes.senate_president_by_session` (la, ri; OPEN-764: who "Mr. President" is on a Senate roll call, same shape) and
-  `votes.bare_key_session` (nc). OPEN-785: a session whose presiding officer changed maps each quoted first day held
+  `votes.bare_key_session` (nc). **`votes.named_votes_source` (OPEN-1421, optional, only `il`: `legiscan`)** says the state's voter names come from LegiScan's weekly dataset (see the `legiscan_dataset.py` section); read only by the ETL, the validator accepts only `legiscan` or absent/null. OPEN-785: a session whose presiding officer changed maps each quoted first day held
   to a name (ri 2026 House: `'2026-01-06': Joe Shekarchi`, `'2026-05-07': Chris Blazejewski`); only the shared
   scrapers reader `scrapers/utils/presiding_officers.py` (la, ri) understands that form, so the validator allows it
   only for the states in its `DATED_OFFICER_STATES` (id/ms/mo/ma's own Speaker readers take a plain name). Readers: here, `validate_jurisdictions.scraper_module_for()` /
@@ -2427,6 +2498,22 @@ Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and cou
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
 (one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
 
+**`--save-pages` also saves PDFs and text files (OPEN-1417).** The `--save-pages` branch of `run_gate_d` passes `typed=True` to the same
+`save_pages()` (no second saver, no new option, `probe-on-fargate` unchanged). `page_kind(resp, body, typed)` decides from the answer:
+`application/pdf` or a body starting `%PDF` is "pdf" (`document_problem("pdf", ...)`: a body that is not a PDF ends the run, as a refusal),
+`TEXT_PAGE_TYPES` (`text/plain`, `text/csv`, `application/json`, `text/xml`, `application/xml`) is "text" (no challenge-wording check: a CSV
+may contain the word captcha), everything else stays "html" with the old checks. The bytes are written as received to
+`_probe/<st>/pages/page_<url path>.<pdf|txt|csv|json|xml>`; every saved entry in `result.json` (`pages.pages`, `pages.saved`) and every report
+line of `--save-pages` only (the bill-pages and vote-pages output keeps its old shape) carries `content_type` (the media type only, no parameters), byte length and `sha256`; an over-cap file (`--max-page-mb`, default 5)
+carries type and size and is not written (`pages.skipped_oversize`), never truncated. Only the media type of the response is read: no request
+or response header, cookie or key is recorded. `--save-bill-pages` and `--save-vote-pages` do not pass `typed` and behave as before. **Saved
+files are UNTRUSTED data**: un-tar `sample.tar.gz` into a new empty folder; text/JSON with `python3 -I` from another directory, a PDF with
+`pdftotext`; never execute or import anything from it. `sample.tar.gz` has no size limit of its own (see RUNBOOK). **Not built, on purpose:** a
+"text layer: yes/no" flag. Core's reader (`openstates.fulltext.utils.pdfdata_to_text`, used by `extract_simple_pdf`) runs `pdftotext` over the
+WHOLE file with no page limit or timeout, so it is not a first-page check; use `pdftotext -f 1 -l 1` on the saved file instead. **Do not**
+add a PDF library to the probe image or a second save path. Tests: `test_verify_jurisdiction.py` (`test_save_pages_*` OPEN-1417 block). Needs
+a new scrapers image (`verify-jurisdiction` is in the Dockerfile COPY line).
+
 **Gate A names the session difference (OPEN-1123).** `session_diff_lines(juris, site_sessions)` adds two lines, names only, to gate A's
 details (so to `report.md` and `result.json`, on a pass and on the failure that stops the run): "site lists, our scraper's list lacks: ..."
 (what core's `check_session_list()` refuses, e.g. a 2027 session we do not know) and "our list has, the site does not list: ...". A
@@ -2481,6 +2568,8 @@ Authorization, key/token-named; Location is cut to scheme, host and path) and th
 under its own cap `MAX_RECORD_ERRORS` (5, apart from N; the rest counted in `errors_over_cap`); the same exception object is re-raised, and
 an error with no response (timeout, connection) saves nothing. Summary keys `errors`, `error_limit`, `errors_over_cap`. **Gate A's `get_session_list()` is covered by the same `save_refusal()` (OPEN-1130)**
 (it runs outside the scraper's request method): `new_response_summary()` makes one summary in `main`, gate A and gate D both fill it, so the cap is shared; gate A's error line is unchanged and its details name the saved file. **Do not** add a second request wrapper, copy these bodies out of the file cache, or record headers/form data.
+**Sampling a given list of bills (OPEN-1415).** `verify-jurisdiction <st> --fargate --only-bills A317,S12,...` (and `probe-on-fargate <st> --only-bills IDS`, which sends the list inline as one task-command argument, no file) samples exactly those bills, by the scraper's own `bill.identifier`, instead of the first `--sample-bills` in scraper order (the NJ probe of 2026-12-08 got the first 100 in MAINBILL order and none had a floor vote). It is `cap_scrape_output(..., only_bills=)`: a bill's group (its votes, then the bill) of an unlisted bill is dropped and counts toward no cap; the run ends when every listed bill has gone by (`stopped_by: bill list done`); gate D reports `--only-bills: N asked for, M sampled; not found: ...`. Needs the scraper to yield each bill's votes before the bill (NJ does); the scraper itself still builds everything it normally builds (NJ: one bulk download), so this saves nothing on request count for such scrapers, it only chooses the sample. Refused before AWS: not `--fargate`, more than one state or `--all`, more than 200 ids, an id that is not letters then digits, a repeated id, more ids than `--sample-bills`. Gate I's other-session sample is unchanged. **Do not** add a bill filter to the scrapers for this. Needs an image built after this change (an older image exits 2 on the unknown option).
+
 **The request log (OPEN-1287, so a 429 or 403 can be placed in the run).** The same wrapper, with `--record-responses` set (no new option), also keeps a `RequestLog` and writes `_probe/<st>/responses/request-log.jsonl`: one line per request the scraper's own client made, answered or raised, in order: `n`, `t` (seconds since the dry scrape started, taken as the request began), `method`, `url` (scheme, host, path; the query is dropped), `kind` (host and path with digit runs as `N`, e.g. `docs.legis.wisconsin.gov/document/votes/N/avN`), `status` (null with `error` when no answer came), `hops` (redirects followed, `len(response.history)`), `saved`, `since_same_kind` (seconds since the previous request of the same kind; null for the first of its kind) and `final_url` when a redirect changed it (a 429 on the 302 target shows there). Never headers, form data or query values. **Cap: 2000 request lines** (`MAX_REQUEST_LOG_LINES`, about 0.5 MB); the last line of the file is always `{"end": true, "requests", "lines_written", "cut", "line_cap", "seconds"}` and says whether the log was cut. The file is inside `_probe/`, so it is in `sample.tar.gz` and `sample_manifest()` lists it (its sha256 in `result.json` `sample_files`). Gate D adds the report lines `request log:` (requests made, lines written, cut or not; the refusals (403/429) by request number, each with its time, kind, redirect hops and the seconds since the previous request of its kind, or "the first request of its kind"), and `result.json` `responses.request_log` carries the same numbers. Time is request start, so a gap is start to start, and a line is one call of the scraper's client: scrapelib's own retries inside that call (`retry_attempts`) are not separate lines. Gate A's `get_session_list()` is not in the log (it runs outside the scraper's request method). Nothing scraped changes and Wisconsin's pacing is not touched. **Do not** add a second request logger. Needs a new scrapers image (a probe on the old image has no log).
 Needs a new scrapers image.
 **FTP data ports (OPEN-1134):** `record_ftp_data_ports(summary)` (a context manager in `verify-jurisdiction`, wrapped around gate D under `--fargate` only) wraps

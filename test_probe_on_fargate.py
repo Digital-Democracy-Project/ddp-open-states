@@ -697,3 +697,27 @@ def test_dry_run_shows_max_page_mb_and_the_default_output_is_unchanged(tmp_path,
         assert pof.main(["oh", "--dry-run", "--date", "20261202", "--out", str(tmp_path / "o"), "--save-pages", url, "--max-page-mb", "40"]) == 0
         after = capsys.readouterr().out
     assert "max-page-mb" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --max-page-mb 40"
+
+
+# ── OPEN-1415: --only-bills IDS is one comma list in the task command ──
+
+def test_task_command_carries_only_bills_only_when_asked_for():
+    base = ["nj", "--fargate", "--sample-bills", "100", "--max-objects", "400"]
+    assert pof.task_command("nj", 100, 400) == base
+    assert pof.task_command("nj", 100, 400, only_bills="A317,S12") == base + ["--only-bills", "A317,S12"]
+    assert pof.task_command("nj", 100, 400, 0, None, None, 20, only_bills="A1") == base + ["--record-responses", "20", "--only-bills", "A1"]
+
+
+def test_dry_run_shows_only_bills_and_refuses_bad_lists_before_any_launch(tmp_path, capsys):
+    import pytest
+    import shlex
+
+    out = str(tmp_path / "o")
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("must not call AWS")):
+        assert pof.main(["nj", "--dry-run", "--date", "20261208", "--out", out, "--sample-bills", "100", "--only-bills", "A317, S12"]) == 0
+        assert shlex.split(capsys.readouterr().out.split("task command: ", 1)[1])[-2:] == ["--only-bills", "A317,S12"]
+        for argv in (["nj", "--only-bills", "A1;x"], ["nj", "--only-bills", "A1,A1"], ["nj", "--only-bills", "A1,S2", "--sample-bills", "1"],
+                     ["nj", "wv", "--only-bills", "A1"], ["--all", "--only-bills", "A1"],
+                     ["nj", "--sample-bills", "300", "--only-bills", ",".join(f"A{i}" for i in range(201))]):
+            with pytest.raises(SystemExit):
+                pof.main(argv + ["--dry-run", "--out", out])
