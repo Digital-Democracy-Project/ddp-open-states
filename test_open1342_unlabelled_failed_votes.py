@@ -167,6 +167,7 @@ def test_lines_say_it_is_unverified_and_the_cutoff_is_a_heuristic():
 def _all_gates_pass(monkeypatch):
     monkeypatch.setattr(qc, "count_people_loaded", lambda conn, st: 50)
     monkeypatch.setattr(qc, "find_db_vote_key_collisions", lambda conn, st: ({}, 2))
+    monkeypatch.setattr(qc, "count_db_votes_with_dedupe_key", lambda conn, st: (10, 10))
     monkeypatch.setattr(qc, "attribution_resolution_rates", lambda conn, st: {
         "votes": {"total": 100, "unresolved": 0}, "sponsorships": {"total": 100, "unresolved": 0}})
     monkeypatch.setattr(qc, "run_version_stage_coverage_gate", lambda report, conn, st: report.record(PASS, "v", ""))

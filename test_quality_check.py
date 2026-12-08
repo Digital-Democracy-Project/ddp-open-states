@@ -30,6 +30,8 @@ from quality_check import (
     _resolve_db_url,
     run_people_loaded_gate,
     run_vote_key_uniqueness_gate,
+    NOT_RUN,
+    count_db_votes_with_dedupe_key,
     run_version_stage_coverage_gate,
     run_attribution_resolution_gate,
     run_structural_gates,
@@ -1269,7 +1271,12 @@ def test_people_loaded_gate_passes_on_positive_count(monkeypatch):
 
 # ── Gate 2: unique vote keys ─────────────────────────────────────────────────────
 
+def _keyed(monkeypatch, keyed=10, total=10):
+    monkeypatch.setattr("quality_check.count_db_votes_with_dedupe_key", lambda conn, st: (keyed, total))
+
+
 def test_vote_key_uniqueness_gate_not_applicable_for_single_session(monkeypatch):
+    _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 1))
     report = Report()
@@ -1278,6 +1285,7 @@ def test_vote_key_uniqueness_gate_not_applicable_for_single_session(monkeypatch)
 
 
 def test_vote_key_uniqueness_gate_not_applicable_for_zero_sessions(monkeypatch):
+    _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 0))
     report = Report()
@@ -1286,6 +1294,7 @@ def test_vote_key_uniqueness_gate_not_applicable_for_zero_sessions(monkeypatch):
 
 
 def test_vote_key_uniqueness_gate_passes_with_no_collision_multi_session(monkeypatch):
+    _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 2))
     report = Report()
@@ -1294,6 +1303,7 @@ def test_vote_key_uniqueness_gate_passes_with_no_collision_multi_session(monkeyp
 
 
 def test_vote_key_uniqueness_gate_fails_on_collision(monkeypatch):
+    _keyed(monkeypatch)
     # OPEN-397 shape: one dedupe_key shared by two (session, bill) pairs.
     monkeypatch.setattr(
         "quality_check.find_db_vote_key_collisions",
@@ -1304,6 +1314,43 @@ def test_vote_key_uniqueness_gate_fails_on_collision(monkeypatch):
     symbol, label, detail = report.checks[0]
     assert symbol == FAIL
     assert "key-a" in detail
+
+
+def test_vote_key_uniqueness_gate_is_not_run_when_no_vote_has_a_key(monkeypatch):
+    # OPEN-1081: Florida/Michigan/Utah/Washington shape: votes exist, none keyed, so "0 sessions" must not read as a pass
+    monkeypatch.setattr("quality_check.find_db_vote_key_collisions", lambda conn, st: ({}, 0))
+    _keyed(monkeypatch, keyed=0, total=12106)
+    report = Report()
+    run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="fl")
+    symbol, label, detail = report.checks[0]
+    assert symbol == NOT_RUN
+    assert "0 of 12106" in detail and "dedupe_key" in detail
+
+
+def test_vote_key_uniqueness_gate_no_votes_at_all_stays_a_skip(monkeypatch):
+    monkeypatch.setattr("quality_check.find_db_vote_key_collisions", lambda conn, st: ({}, 0))
+    _keyed(monkeypatch, keyed=0, total=0)
+    report = Report()
+    run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="us")
+    assert [s for s, _, _ in report.checks] == [SKIP]
+
+
+def test_summary_names_a_not_run_gate_and_is_not_a_failure(capsys):
+    report = Report()
+    report.record(PASS, "FL: people loaded", "539 people")
+    report.record(NOT_RUN, "FL: unique vote keys", "NOT RUN: 0 of 5 stored votes carry a dedupe_key")
+    assert report.summary() is True  # exit status is unchanged (a gate change is Ramon's call)
+    out = capsys.readouterr().out
+    assert "1 NOT RUN" in out and "NOT VERIFIED" in out and "FL: unique vote keys" in out
+
+
+def test_count_db_votes_with_dedupe_key_reads_keyed_and_total():
+    class Cur:
+        def execute(self, sql, params): self.sql = sql
+        def fetchone(self): return (3, 7)
+    class Conn:
+        def cursor(self): return Cur()
+    assert count_db_votes_with_dedupe_key(Conn(), "fl") == (3, 7)
 
 
 # ── Gate 3: version stage coverage ──────────────────────────────────────────────
@@ -1467,6 +1514,7 @@ def test_nc_today_passes_people_and_attribution_gates_with_the_documented_itemiz
 
 def test_run_structural_gates_runs_all_four_gates_independently(monkeypatch):
     monkeypatch.setattr("quality_check.count_people_loaded", lambda conn, st: 0)
+    monkeypatch.setattr("quality_check.count_db_votes_with_dedupe_key", lambda conn, st: (10, 10))
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({"k": [("2025", "HB1"), ("2026", "HB1")]}, 2))
     monkeypatch.setattr("quality_check.attribution_resolution_rates", lambda conn, st: {
