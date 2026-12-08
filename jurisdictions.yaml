@@ -257,6 +257,10 @@ fl:
     cooldown_s: 300                 # OPEN-555: that pause, in seconds
   quality:
     diff_cleaner: clean_fl_text   # OPEN-1378: space runs made one, blank lines, the bare "A bill to be entitled" line and bare bill-number lines dropped (_clean_fl_text, ddp_states/fl.py); needs the openstates-core change that adds it (core #255)
+    accepted_unmatched_voters:   # OPEN-1405: names the roll call prints that core cannot resolve to one person; a durable fix is a scraper change (roster VoteDisplayName / member id), not built here
+      - Robinson   # House committee-page rows, 395 votes 2023-2024: the bare name is Felicia Robinson per the House roster, but two Robinsons sit together, so core cannot resolve the surname (floor votes print "Robinson, F."/"Robinson, W.")
+      - Alvarez    # 288 votes 2025-2026: Jose Alvarez per the House roster; two Alvarezes since 2024-11, so the bare name is ambiguous
+      - Holley     # 1 vote, HB 399 passage 2026-03-13: the roll prints "Holley-51" but Hilary Holley's term starts 2026-03-24 in her people file; date unresolved (her dates are not edited on one row)
   chambers:                    # OPEN-556: the legislature's own chamber names (display only)
     unicameral: false
     upper: Senate
