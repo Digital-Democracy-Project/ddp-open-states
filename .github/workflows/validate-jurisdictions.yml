@@ -85,6 +85,8 @@ jobs:
         run: python3 -m pytest test_cloud_collector.py -v
       - name: Run the manifest readers' tests (OPEN-555 scraper_module / ocd_id, each with its old fallback)
         run: python3 -m pytest test_open555_manifest_readers.py -v
+      - name: Run the LegiScan dataset fetch's tests (OPEN-1421; fake HTTP layer, dummy key, no network)
+        run: python3 -m pytest test_legiscan_dataset.py -v
       - name: Check the scrapers image's extra CA certificates (OPEN-1037)
         run: python3 -m pytest test_extra_ca.py -v
       - name: Check every hard-coded jurisdiction list against the manifest (OPEN-318)

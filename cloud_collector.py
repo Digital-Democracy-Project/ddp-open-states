@@ -54,6 +54,8 @@ from pathlib import Path
 import boto3
 from botocore.exceptions import ClientError
 
+import legiscan_dataset
+
 REPO_ROOT = Path(__file__).resolve().parent
 
 # Contract SS3's retry signal, identical to run-scrape.sh's EXIT_DO_NOT_RETRY. Kept as the same
@@ -633,10 +635,9 @@ def _incremental_start_arg(ts_path):
 _MANIFEST_CODE_FOR_SOURCE = {"usa": "us"}
 
 
-def _manifest_scrape_entry(source, manifest_path=None):
-    """The source's `scrape:` block from the manifest, or None when the source has no entry (a
-    brand-new onboarding candidate). A manifest that does not load or validate raises -- never
-    guess, for any state. Shared by scraper_takes_start() and scraper_has_votes()."""
+def _manifest_code_and_entry(source, manifest_path=None):
+    """(manifest code, the source's whole entry or None when it has none: a brand-new onboarding candidate).
+    A manifest that does not load or validate raises -- never guess, for any state."""
     from validate_jurisdictions import code_for_scraper_module, load_and_validate
 
     path = manifest_path or str(REPO_ROOT / "jurisdictions.yaml")
@@ -645,8 +646,47 @@ def _manifest_scrape_entry(source, manifest_path=None):
         raise RuntimeError(f"the jurisdiction manifest ({path}) does not validate, so "
                            f"its scrape settings cannot be read: {problems[0]}")
     # OPEN-555: the entry whose scraper_module is this source; the table above is the fallback until step 4.
-    entry = manifest.get(code_for_scraper_module(source, manifest, _MANIFEST_CODE_FOR_SOURCE))
+    code = code_for_scraper_module(source, manifest, _MANIFEST_CODE_FOR_SOURCE)
+    return code, manifest.get(code)
+
+
+def _manifest_scrape_entry(source, manifest_path=None):
+    """The source's `scrape:` block from the manifest, or None when the source has no entry (a
+    brand-new onboarding candidate). A manifest that does not load or validate raises -- never
+    guess, for any state. Shared by scraper_takes_start() and scraper_has_votes()."""
+    entry = _manifest_code_and_entry(source, manifest_path)[1]
     return None if entry is None else entry["scrape"]
+
+
+def named_votes_source(source, manifest_path=None):
+    """OPEN-1421: (manifest code, `votes.named_votes_source`) -- "legiscan" when this state's voter names come from
+    LegiScan's weekly dataset (the fetch step runs before its scrape), else None. Read ONLY here, by the ETL
+    (PLAN-state-specific-handling's binding rule: no downstream repo reads this key). A source with no entry, or an
+    entry without the key, is None; a manifest that does not validate raises."""
+    code, entry = _manifest_code_and_entry(source, manifest_path)
+    return code, (entry or {}).get("votes", {}).get("named_votes_source")
+
+
+def fetch_named_votes_dataset(code, source, memory, staging, scrape_env):
+    """OPEN-1421: the LegiScan fetch before the scrape (legiscan_dataset.py has the rules). Returns the environment the
+    scraper runs with: `<CODE>_LEGISCAN_DATASET` names the zip when the fetch worked; the scraper then attaches names.
+    A failed fetch only costs the names: any failure anywhere in this step (the fetch, the report, the variable) is
+    reported by class name and the scrape runs without them, never failing the run."""
+    scrape_env = dict(scrape_env)
+    try:
+        result = legiscan_dataset.fetch_dataset(code, memory, source, staging, os.environ)
+        for line in legiscan_dataset.report_lines(code, result):
+            print(f"{line} (OPEN-1421)", file=sys.stderr)
+        if result.status != "failed":
+            scrape_env[f"{code.upper()}_LEGISCAN_DATASET"] = result.zip_path
+    except Exception as exc:  # fetch_dataset does not raise; a belt for the one rule that matters
+        scrape_env.pop(f"{code.upper()}_LEGISCAN_DATASET", None)
+        try:
+            print(f"LegiScan named votes ({code}): fetch failed (unexpected {type(exc).__name__}); scraping WITHOUT "
+                  f"voter names (counts only) (OPEN-1421)", file=sys.stderr)
+        except Exception:
+            pass
+    return scrape_env
 
 
 def scraper_takes_start(source, manifest_path=None):
@@ -961,6 +1001,7 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
         try:
             takes_start = scraper_takes_start(source)
             has_votes = scraper_has_votes(source)
+            named_code, named_source = named_votes_source(source)
         except RuntimeError as e:
             print(f"ERROR: {e} -- not scraping {source} (OPEN-501/OPEN-592)", file=sys.stderr)
             emit_completion_record(status="failed", mode="full", source=source, run_id=run_id,
@@ -1028,6 +1069,14 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
         # get_jurisdiction ordering after a real run showed _read_cache() missing a cookie
         # file that was hydrated to the right directory on disk.
         scrape_env = dict(os.environ, CACHE_DIR=cache_dir)
+        # OPEN-1421: no scraper has any use for the LegiScan key (only the fetch step below reads it, from os.environ), so no
+        # scraper of any state is handed it, whether or not this state fetches.
+        scrape_env.pop(legiscan_dataset.KEY_ENV, None)
+
+        # OPEN-1421: a state whose voter names come from LegiScan gets its weekly dataset fetched here, just before
+        # the scrape (one run, not two passes). Its failure never fails the scrape: it only costs the names.
+        if named_source == "legiscan":
+            scrape_env = fetch_named_votes_dataset(named_code, source, memory, staging, scrape_env)
 
         # Streamed line-by-line to stderr as it's produced, not buffered to a file and only
         # printed afterward. A buffer-then-print (even one printed unconditionally rather than

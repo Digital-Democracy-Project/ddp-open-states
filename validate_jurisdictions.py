@@ -222,6 +222,14 @@ VOTES_FIELDS = {
     "bare_key_session": (str, type(None)),           # nc: the session whose votes keep a bare roll-call key (OPEN-397)
 }
 
+# OPEN-1421 (PLAN-illinois-legiscan-named-votes.md section 8): optional, so no other state carries it. Where a state's voter NAMES
+# come from when its own source gives only counts: "legiscan" = LegiScan's weekly bulk dataset, fetched by cloud_collector.py just
+# before the scrape. Read ONLY by this repo's ETL (cloud_collector.named_votes_source); no downstream repo reads it.
+VOTES_OPTIONAL_FIELDS = {
+    "named_votes_source": (str, type(None)),
+}
+NAMED_VOTES_SOURCES = {"legiscan"}
+
 SCRAPER_MODULE_RE = re.compile(r"^[a-z]+(_[a-z]+)*$")
 # OPEN-785: the scrapers that read the presiding officers through openstates-scrapers' utils/presiding_officers.py,
 # the only reader that understands a dated session (id, ms, mo and ma take a plain name)
@@ -447,7 +455,11 @@ def validate(data):
                               f"chamber's name, got null")
 
         if isinstance(entry.get("votes"), dict):
-            _check_block(entry["votes"], VOTES_FIELDS, f"{code}.votes", errors)
+            _check_block(entry["votes"], VOTES_FIELDS, f"{code}.votes", errors, optional=VOTES_OPTIONAL_FIELDS)
+            named = entry["votes"].get("named_votes_source")
+            if isinstance(named, str) and named not in NAMED_VOTES_SOURCES:
+                errors.append(f"{code}.votes.named_votes_source: must be one of {sorted(NAMED_VOTES_SOURCES)} or absent/null, "
+                              f"got {named!r}")
             for field, officer in (("house_speaker_by_session", "Speaker"),
                                    ("senate_president_by_session", "Senate President")):
                 officers = entry["votes"].get(field)
