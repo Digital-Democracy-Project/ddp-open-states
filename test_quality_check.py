@@ -30,6 +30,8 @@ from quality_check import (
     _resolve_db_url,
     run_people_loaded_gate,
     run_vote_key_uniqueness_gate,
+    NOT_RUN,
+    count_db_votes_with_dedupe_key,
     run_version_stage_coverage_gate,
     run_attribution_resolution_gate,
     run_structural_gates,
@@ -691,6 +693,29 @@ def test_govbot_latest_action_picks_max_by_date_not_array_order():
     assert _govbot_latest_action_description(actions) == "latest"
 
 
+def test_govbot_latest_action_same_day_takes_last_in_file_order():
+    """OPEN-1339: SJR 9 shape -- several actions on the last day; the file's last one
+    wins. Plain max() returns the first of equal dates ("READ THE THIRD TIME")."""
+    actions = [
+        {"date": "2026-05-10T00:00:00+00:00", "description": "earlier day"},
+        {"date": "2026-05-12T00:00:00+00:00", "description": "READ THE THIRD TIME SJR 9"},
+        {"date": "2026-05-12T00:00:00+00:00", "description": "PASSED Y10 N8"},
+        {"date": "2026-05-12T00:00:00+00:00", "description": "RETURNED TO RLS COMMITTEE UC"},
+    ]
+    assert _govbot_latest_action_description(actions) == "RETURNED TO RLS COMMITTEE UC"
+
+
+def test_govbot_latest_action_same_day_all_equal_dates_takes_last():
+    """OPEN-1339: SR 3 shape -- every action on one day, plus an out-of-order earlier
+    entry after them in the file must not win over the last same-day one."""
+    actions = [
+        {"date": "2026-07-11T00:00:00+00:00", "description": "Transmitted to Governor"},
+        {"date": "2026-07-11T00:00:00+00:00", "description": "PERMANENTLY FILED 7/11 SENATE RESOLVE 3"},
+        {"date": "2026-07-01T00:00:00+00:00", "description": "older, listed last"},
+    ]
+    assert _govbot_latest_action_description(actions) == "PERMANENTLY FILED 7/11 SENATE RESOLVE 3"
+
+
 def test_govbot_latest_action_empty_list_returns_empty_string():
     assert _govbot_latest_action_description([]) == ""
 
@@ -1203,14 +1228,19 @@ def test_govbot_bill_end_to_end_through_compare_bills(tmp_path):
 # a fake cursor with real, recognizable note strings instead of a monkeypatched return value.
 
 class _FakeVersionCursor:
+    """Rows are (note, not_a_version, jurisdiction name, text): `notes` items are a note, a (note, True) pair
+    for a paper whose document is flagged not-a-version, or a (note, flag, name, text) row (OPEN-1380). The SQL itself (the flag join) is measured against the
+    replica, not here; `sql` is kept so a test can assert the query reads the flag."""
     def __init__(self, notes):
         self._notes = notes
+        self.sql = None
 
     def execute(self, sql, params):
-        pass
+        self.sql = sql
 
     def fetchall(self):
-        return [(note,) for note in self._notes]
+        rows = [n if isinstance(n, tuple) else (n, False) for n in self._notes]
+        return [r + ("Some State", None)[len(r) - 2:] for r in rows]
 
 
 class _FakeVersionConn:
@@ -1241,7 +1271,12 @@ def test_people_loaded_gate_passes_on_positive_count(monkeypatch):
 
 # ── Gate 2: unique vote keys ─────────────────────────────────────────────────────
 
+def _keyed(monkeypatch, keyed=10, total=10):
+    monkeypatch.setattr("quality_check.count_db_votes_with_dedupe_key", lambda conn, st: (keyed, total))
+
+
 def test_vote_key_uniqueness_gate_not_applicable_for_single_session(monkeypatch):
+    _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 1))
     report = Report()
@@ -1250,6 +1285,7 @@ def test_vote_key_uniqueness_gate_not_applicable_for_single_session(monkeypatch)
 
 
 def test_vote_key_uniqueness_gate_not_applicable_for_zero_sessions(monkeypatch):
+    _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 0))
     report = Report()
@@ -1258,6 +1294,7 @@ def test_vote_key_uniqueness_gate_not_applicable_for_zero_sessions(monkeypatch):
 
 
 def test_vote_key_uniqueness_gate_passes_with_no_collision_multi_session(monkeypatch):
+    _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 2))
     report = Report()
@@ -1266,6 +1303,7 @@ def test_vote_key_uniqueness_gate_passes_with_no_collision_multi_session(monkeyp
 
 
 def test_vote_key_uniqueness_gate_fails_on_collision(monkeypatch):
+    _keyed(monkeypatch)
     # OPEN-397 shape: one dedupe_key shared by two (session, bill) pairs.
     monkeypatch.setattr(
         "quality_check.find_db_vote_key_collisions",
@@ -1276,6 +1314,43 @@ def test_vote_key_uniqueness_gate_fails_on_collision(monkeypatch):
     symbol, label, detail = report.checks[0]
     assert symbol == FAIL
     assert "key-a" in detail
+
+
+def test_vote_key_uniqueness_gate_is_not_run_when_no_vote_has_a_key(monkeypatch):
+    # OPEN-1081: Florida/Michigan/Utah/Washington shape: votes exist, none keyed, so "0 sessions" must not read as a pass
+    monkeypatch.setattr("quality_check.find_db_vote_key_collisions", lambda conn, st: ({}, 0))
+    _keyed(monkeypatch, keyed=0, total=12106)
+    report = Report()
+    run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="fl")
+    symbol, label, detail = report.checks[0]
+    assert symbol == NOT_RUN
+    assert "0 of 12106" in detail and "dedupe_key" in detail
+
+
+def test_vote_key_uniqueness_gate_no_votes_at_all_stays_a_skip(monkeypatch):
+    monkeypatch.setattr("quality_check.find_db_vote_key_collisions", lambda conn, st: ({}, 0))
+    _keyed(monkeypatch, keyed=0, total=0)
+    report = Report()
+    run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="us")
+    assert [s for s, _, _ in report.checks] == [SKIP]
+
+
+def test_summary_names_a_not_run_gate_and_is_not_a_failure(capsys):
+    report = Report()
+    report.record(PASS, "FL: people loaded", "539 people")
+    report.record(NOT_RUN, "FL: unique vote keys", "NOT RUN: 0 of 5 stored votes carry a dedupe_key")
+    assert report.summary() is True  # exit status is unchanged (a gate change is Ramon's call)
+    out = capsys.readouterr().out
+    assert "1 NOT RUN" in out and "NOT VERIFIED" in out and "FL: unique vote keys" in out
+
+
+def test_count_db_votes_with_dedupe_key_reads_keyed_and_total():
+    class Cur:
+        def execute(self, sql, params): self.sql = sql
+        def fetchone(self): return (3, 7)
+    class Conn:
+        def cursor(self): return Cur()
+    assert count_db_votes_with_dedupe_key(Conn(), "fl") == (3, 7)
 
 
 # ── Gate 3: version stage coverage ──────────────────────────────────────────────
@@ -1313,6 +1388,43 @@ def test_version_stage_coverage_gate_passes_below_ceiling():
     report = Report()
     run_version_stage_coverage_gate(report, conn, "xx")
     assert [s for s, _, _ in report.checks] == [PASS]
+
+
+def test_version_stage_coverage_gate_excludes_flagged_not_a_version_papers():
+    # OPEN-1293: 4 flagged no-stage papers must not count; 1 real version with a stage remains.
+    conn = _FakeVersionConn([("133B", True), ("218A", True), ("HCR6011A", True),
+                             ("Unrecognized", True), "Ratified"])
+    report = Report()
+    result = run_version_stage_coverage_gate(report, conn, "sd")
+    symbol, _, detail = report.checks[0]
+    assert (symbol, result) == (PASS, {"total": 1, "no_stage": 0})
+    assert "4 flagged not-a-version excluded" in detail
+
+
+def test_version_stage_coverage_gate_still_counts_unflagged_no_stage_version():
+    conn = _FakeVersionConn([("Unrecognized A", True), "Unrecognized B", "Unrecognized C", "Ratified"])
+    report = Report()
+    result = run_version_stage_coverage_gate(report, conn, "sd")
+    assert report.checks[0][0] == FAIL
+    assert result == {"total": 3, "no_stage": 2}
+
+
+def test_version_stage_coverage_gate_all_flagged_is_not_applicable():
+    conn = _FakeVersionConn([("133B", True), ("218A", True)])
+    report = Report()
+    run_version_stage_coverage_gate(report, conn, "sd")
+    symbol, _, detail = report.checks[0]
+    assert symbol == SKIP and "2 flagged not-a-version excluded" in detail
+
+
+def test_version_stage_coverage_gate_query_keeps_versions_without_a_document_row():
+    # A version with no document row, or a null flag, must still be counted: the query may only
+    # drop a version that HAS a document with is_bill_version false.
+    conn = _FakeVersionConn(["Ratified"])
+    run_version_stage_coverage_gate(Report(), conn, "sd")
+    sql = " ".join(conn._cursor.sql.split())
+    assert "d.is_bill_version IS FALSE" in sql and "EXISTS" in sql
+    assert "JOIN ddp_bill_version_document" not in sql  # no inner join that drops rows
 
 
 # ── Gate 1: attribution resolution ──────────────────────────────────────────────
@@ -1402,6 +1514,7 @@ def test_nc_today_passes_people_and_attribution_gates_with_the_documented_itemiz
 
 def test_run_structural_gates_runs_all_four_gates_independently(monkeypatch):
     monkeypatch.setattr("quality_check.count_people_loaded", lambda conn, st: 0)
+    monkeypatch.setattr("quality_check.count_db_votes_with_dedupe_key", lambda conn, st: (10, 10))
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({"k": [("2025", "HB1"), ("2026", "HB1")]}, 2))
     monkeypatch.setattr("quality_check.attribution_resolution_rates", lambda conn, st: {
@@ -1449,6 +1562,9 @@ from quality_check import _govbot_session_group, run_govbot_coverage_check, PASS
 def test_govbot_session_group_maps_govbot_folder_to_our_sessions():
     assert _govbot_session_group("me", "132") == ("132", ["132R1", "132S1", "132R2"])
     assert _govbot_session_group("md", "2026") == ("2026", ["2026", "2026s1"])
+    # OPEN-1227: govbot's one 2025-2026 folder is our 2025 (filed 2025) + 2026
+    assert _govbot_session_group("ok", "2026") == ("2026", ["2025", "2026"])
+    assert _govbot_session_group("ok", "2025") == ("2026", ["2025", "2026"])
 
 
 def test_govbot_session_group_accepts_one_of_our_sessions():
@@ -1529,3 +1645,74 @@ def test_coverage_with_fallback_uses_govbot_group_for_one_of_our_sessions(tmp_pa
     assert result["source"] == "govbot"
     assert gov.call_args.args[3] == "132"
     assert gov.call_args.kwargs["local_sessions"] == ["132R1", "132S1", "132R2"]
+
+
+# ── OPEN-1380: the gate passes the stored page text to a state's text-reading stage rule ──────────────────────
+
+class _FakeOrdering:
+    """A stand-in for core's version_ordering with the OPEN-1361 hook: South Carolina reads the text."""
+    STAGE_UNKNOWN = 0
+    _DOCUMENT_RANKS = {"South Carolina": object()}
+
+    @staticmethod
+    def note_stage(note):
+        return (0, 0.0)  # a dated note alone has no stage
+
+    @staticmethod
+    def version_stage(name, note, text=None):
+        if name == "South Carolina" and text and text.startswith("Committee Report"):
+            return (2, 0.0)
+        if name == "Tennessee" and note == "Current Version":
+            return (5, 0.0)  # OPEN-1407: core's explicit current-text stage, for Tennessee only
+        return (0, 0.0)
+
+
+def _use_ordering(monkeypatch, module):
+    import sys
+    import types
+    pkg = types.ModuleType("openstates.utils")
+    pkg.version_ordering = module
+    monkeypatch.setitem(sys.modules, "openstates.utils", pkg)
+    monkeypatch.setitem(sys.modules, "openstates.utils.version_ordering", module)
+
+
+def test_version_stage_gate_passes_page_text_to_a_state_that_reads_it(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("04/16/2026", False, "South Carolina", "Committee Report ...")] * 9 + \
+           [("04/17/2026", False, "South Carolina", "cover sheet")]
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "sc")
+    assert result == {"total": 10, "no_stage": 1}
+
+
+def test_version_stage_gate_ignores_text_for_a_state_that_does_not_read_it(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("04/16/2026", False, "Texas", "Committee Report ...")] * 4
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "tx")
+    assert result == {"total": 4, "no_stage": 4}
+
+
+# ── OPEN-1413: a note-only state is read through the state-aware version_stage too (Tennessee's "Current Version") ──
+
+def test_version_stage_gate_counts_tennessees_current_version_as_staged(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("Current Version", False, "Tennessee", None)] * 53
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "tn")
+    assert result == {"total": 53, "no_stage": 0}
+
+
+def test_version_stage_gate_leaves_another_states_current_version_unstaged(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrdering)
+    rows = [("Current Version", False, "Kentucky", None)] * 4
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "ky")
+    assert result == {"total": 4, "no_stage": 4}
+
+
+def test_version_stage_gate_falls_back_to_the_note_when_core_has_no_text_hook(monkeypatch):
+    import types
+    old = types.ModuleType("openstates.utils.version_ordering")
+    old.note_stage = lambda note: (0, 0.0)
+    old.STAGE_UNKNOWN = 0
+    _use_ordering(monkeypatch, old)
+    rows = [("04/16/2026", False, "South Carolina", "Committee Report ...")] * 4
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "sc")
+    assert result == {"total": 4, "no_stage": 4}

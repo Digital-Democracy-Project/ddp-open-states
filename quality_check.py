@@ -41,6 +41,7 @@ import os
 import re
 import sys
 import json
+import difflib
 import time
 import random
 import argparse
@@ -98,8 +99,11 @@ from validate_jurisdictions import load_and_validate
 from qa_primitives import (
     ocd_jurisdiction_id as _ocd_id,
     count_people_loaded,
+    count_db_votes_with_dedupe_key,
     find_db_vote_key_collisions,
     attribution_resolution_rates,
+    unlabelled_failed_votes_summary,
+    unlabelled_failed_votes_lines,
 )
 
 
@@ -212,6 +216,7 @@ PASS  = "✓"
 FAIL  = "✗"
 WARN  = "~"
 SKIP  = "-"
+NOT_RUN = "?"   # OPEN-1081: the check could not run on this data, so the state is NOT verified by it (not a pass, not a skip)
 
 
 class Tee:
@@ -235,7 +240,8 @@ class Report:
     def record(self, symbol, label, detail=""):
         self.checks.append((symbol, label, detail))
         icon = {"✓": "\033[32m✓\033[0m", "✗": "\033[31m✗\033[0m",
-                "~": "\033[33m~\033[0m", "-": "\033[90m-\033[0m"}.get(symbol, symbol)
+                "~": "\033[33m~\033[0m", "-": "\033[90m-\033[0m",
+                "?": "\033[33m?\033[0m"}.get(symbol, symbol)
         line = f"  {icon}  {label}"
         if detail:
             line += f"  [{detail}]"
@@ -247,9 +253,15 @@ class Report:
         warned = sum(1 for s, _, _ in self.checks if s == WARN)
         failed = sum(1 for s, _, _ in self.checks if s == FAIL)
         skipped = sum(1 for s, _, _ in self.checks if s == SKIP)
+        not_run = [label for s, label, _ in self.checks if s == NOT_RUN]
         print()
         print("─" * 60)
-        print(f"  {passed}/{total} passed  |  {warned} warnings  |  {failed} failures  |  {skipped} skipped")
+        line = f"  {passed}/{total} passed  |  {warned} warnings  |  {failed} failures  |  {skipped} skipped"
+        if not_run:
+            line += f"  |  {len(not_run)} NOT RUN"
+        print(line)
+        for label in not_run:
+            print(f"  NOT VERIFIED (a pass above does not cover it): {label}")
         print("─" * 60)
         return failed == 0
 
@@ -513,10 +525,13 @@ GOVBOT_REPO_SLUG = {"us": "usa"}
 # sessions, list ours here (govbot folder -> our sessions). Maine: govbot's `132` is
 # our 132R1+132S1+132R2 (2,450 bills both sides; specials are separate here, OPEN-747).
 # Maryland: govbot files the 2026 special-session bills under `2026`, we under 2026s1.
+# Oklahoma (OPEN-1227): govbot's `2026` is the whole 2025-2026 biennium (6,006 bills); we keep the
+# 3,252 bills filed in 2025 under session 2025 (OPEN-758) and 2,754 under 2026, none in both.
 # Absent here == govbot's folder and our session have the same name (every other state).
 GOVBOT_SESSION_GROUPS = {
     ("me", "132"): ("132R1", "132S1", "132R2"),
     ("md", "2026"): ("2026", "2026s1"),
+    ("ok", "2026"): ("2025", "2026"),
 }
 
 
@@ -628,17 +643,28 @@ def _govbot_latest_action_description(actions):
     govbot's metadata.json only has the full `actions` list. Sorts by date rather
     than trusting array order -- govbot's own actions do appear chronological in
     practice, but nothing in the schema guarantees it, and getting this wrong would
-    silently corrupt the one field compare_bills() diffs most often."""
+    silently corrupt the one field compare_bills() diffs most often.
+    Among actions on the same date the LAST one in file order wins (OPEN-1339): the
+    file is chronological within a day, and plain max() returns the FIRST of equal
+    keys, which made ~700 of Alaska's 856 bills show a false "latest_action differs"."""
     if not actions:
         return ""
-    return max(actions, key=lambda a: a.get("date") or "").get("description") or ""
+    _, latest = max(enumerate(actions), key=lambda ia: (ia[1].get("date") or "", ia[0]))
+    return latest.get("description") or ""
 
 
-def _govbot_vote_event_shape(raw):
+def _govbot_vote_event_shape(raw, first_seen=None):
     """One govbot vote event (a vote_event object, or an old per-file log) reshaped into
     the {start_date, motion_text, organization: {classification}, counts, votes} shape
-    compare_bills() expects from a live api-v3 bill's own votes[]."""
+    compare_bills() expects from a live api-v3 bill's own votes[].
+
+    `_batch` / `_first_seen` (OPEN-1340) say which govbot scrape wrote the event: the
+    vote_event's own `bill` id changes each time govbot rescrapes the bill, and the jsonl
+    line's `first_seen` is when it wrote it. compare_bills() ignores both;
+    collapse_superseded_govbot_votes() reads them."""
     return {
+        "_batch": raw.get("bill") or "",
+        "_first_seen": first_seen or "",
         "start_date": raw.get("start_date") or "",
         "motion_text": raw.get("motion_text") or "",
         "organization": _parse_govbot_ref(raw.get("organization")),
@@ -675,11 +701,13 @@ def _load_govbot_vote_events(bill_dir):
             if not line.strip():
                 continue
             try:
-                raw = json.loads(line).get("vote_event")
+                parsed = json.loads(line)
+                raw = parsed.get("vote_event")
+                line_first_seen = parsed.get("first_seen")
             except (json.JSONDecodeError, AttributeError):
                 continue
             if isinstance(raw, dict):
-                events.append(_govbot_vote_event_shape(raw))
+                events.append(_govbot_vote_event_shape(raw, first_seen=line_first_seen))
         return events
     logs_dir = os.path.join(bill_dir, "logs")
     if not os.path.isdir(logs_dir):
@@ -774,6 +802,145 @@ def build_govbot_bill_index(jurisdiction_code, session, repo_path):
     return index
 
 
+# OPEN-1340: states whose govbot vote_event_logs.jsonl is known to keep superseded copies of
+# votes the legislature later edited (Alaska 34: 20 of 856 bills, 11 of them checked
+# against the legislature's own page, see PRIMITIVES.md). A state is added here only after
+# its own copies are shown to be superseded ones, never by assumption.
+# OPEN-1364: Florida added (197 of its 198 "missing votes" bills were such copies).
+# OPEN-1366: South Carolina added (govbot stores each roll call 2 or 3 times, one line per rescrape).
+GOVBOT_SUPERSEDED_COPY_STATES = {"ak", "fl", "sc"}
+
+# States where a re-published copy may carry a different date (Alaska HB 193 AM NO 8, seven
+# weeks off), so identical wording alone makes a twin. NOT Florida: its Senate committees
+# record two real votes with identical wording and tally on different days (SB 436 and SB 892:
+# "Favorable" 8-0 on two dates), and identical wording across days would drop one of them.
+GOVBOT_DATE_MOVED_COPY_STATES = {"ak"}
+
+# Two govbot copies of one vote differ only by wording: "(ADOPTING)" -> "(ADOPTED)",
+# "CC RPT" -> "CC REPORT", "FOR" -> "TO". Measured on Alaska 34 the genuine twins score
+# 0.857 to 1.0 on this ratio; unrelated votes with equal tallies and equal numbers score
+# under 0.7 ("AM NO 4 FAILED" vs "RESCIND ACTION AM 4 FAILED" is 0.68).
+SUPERSEDED_COPY_MIN_TEXT_RATIO = 0.85
+
+
+def _vote_text_core(motion_text):
+    """The motion text without its journal page ("#2179"), upper-cased, letters and digits only."""
+    text = re.sub(r"#\s*\d+\s*$", "", motion_text or "").upper()
+    return re.sub(r"[^A-Z0-9]", "", text)
+
+
+def _vote_text_numbers(motion_text):
+    """Amendment / bill numbers in a motion text (not the Y/N/E/A tally, not the page)."""
+    text = re.sub(r"#\s*\d+\s*$", "", motion_text or "").upper()
+    return re.findall(r"\d+", re.sub(r"\b[YNEA]\d+\b", "", text))
+
+
+def _vote_tally(vote):
+    return sorted((c.get("option"), c.get("value")) for c in (vote.get("counts") or []))
+
+
+def _is_superseded_twin(older, newer, date_may_move=True):
+    """True when `newer` is govbot's re-published copy of the vote `older` holds.
+
+    Same chamber and tally, the same amendment/bill numbers, wording within
+    SUPERSEDED_COPY_MIN_TEXT_RATIO, and the same day or (only when date_may_move) the identical
+    text (HB 193's re-published AM NO 8 carries a date seven weeks off). The journal page is NOT used:
+    the stale copy's page was 1, 2 and 7 pages off in Alaska (HB 25, SB 200, HB 302)."""
+    if older.get("organization") != newer.get("organization"):
+        return False
+    if _vote_tally(older) != _vote_tally(newer):
+        return False
+    a, b = older.get("motion_text"), newer.get("motion_text")
+    if _vote_text_numbers(a) != _vote_text_numbers(b):
+        return False
+    same_day = (older.get("start_date") or "")[:10] == (newer.get("start_date") or "")[:10]
+    same_text = " ".join((a or "").split()) == " ".join((b or "").split())
+    if not (same_day or (date_may_move and same_text)):
+        return False
+    return difflib.SequenceMatcher(None, _vote_text_core(a), _vote_text_core(b)).ratio() \
+        >= SUPERSEDED_COPY_MIN_TEXT_RATIO
+
+
+def collapse_superseded_govbot_votes(events, date_may_move=True):
+    """govbot's vote events for one bill with the superseded copies removed (OPEN-1340).
+
+    When the legislature edits a journal entry, govbot rescrapes the bill and writes the
+    edited vote as a new event next to the old one: the old copy is never removed. A
+    scrape marks its events with the same `_batch`. An event from a NEWER batch that is
+    a wording / page / date variant of an unused event from an OLDER batch (see
+    _is_superseded_twin) is that vote's re-published copy, and one of the two is dropped:
+    the older, so the newer (the legislature's current wording, which is what our own
+    copy holds and what compare_bills() pairs on) is kept. The exception is a copy whose
+    date moved: the date is then wrong on one side, and the older one's matched the
+    legislature's page (HB 193 AM NO 8, 2026-05-16 vs 2026-07-22), so the newer is dropped.
+    Each older event is used by at most one newer one, a newer event takes at most one twin per
+    older scrape, and events of the same batch are never merged: Alaska records genuine same-day, same-tally votes one page apart in a
+    single scrape (HB 289 #1911 / #1912), and only the batch tells those from a
+    re-published copy. Events without batch information (the old logs/ layout) are
+    returned unchanged. date_may_move=False (Florida, OPEN-1364) lets only a same-day event be a twin."""
+    if not any(e.get("_batch") for e in events):
+        return list(events)
+    first_seen = {}
+    for e in events:
+        first_seen[e.get("_batch")] = min(first_seen.get(e.get("_batch"), "~"), e.get("_first_seen") or "")
+    dropped = set()
+    claimed = set()  # older events already paired with a newer copy
+    order = sorted(range(len(events)), key=lambda i: first_seen[events[i].get("_batch")], reverse=True)
+    for i in order:
+        newer = events[i]
+        if i in dropped or not newer.get("_batch"):
+            continue
+        day = (newer.get("start_date") or "")[:10]
+        # one twin per older scrape (a vote kept through three scrapes has three copies); within a
+        # scrape the same-day candidate wins, then the closest wording, so a persisted old copy
+        # is matched before a lookalike on another day
+        best = {}  # older batch -> (same_day, ratio, index)
+        for j, older in enumerate(events):
+            if (j in claimed or j in dropped or j == i or not older.get("_batch")
+                    or first_seen[older["_batch"]] >= first_seen[newer["_batch"]]
+                    or not _is_superseded_twin(older, newer, date_may_move)):
+                continue
+            ratio = difflib.SequenceMatcher(None, _vote_text_core(older["motion_text"]),
+                                            _vote_text_core(newer["motion_text"])).ratio()
+            rank = ((older.get("start_date") or "")[:10] == day, ratio, -j)
+            if older["_batch"] not in best or rank > best[older["_batch"]][0]:
+                best[older["_batch"]] = (rank, j)
+        for rank, j in best.values():
+            claimed.add(j)
+            if rank[0]:
+                dropped.add(j)
+            else:
+                dropped.add(i)
+    return [e for k, e in enumerate(events) if k not in dropped]
+
+
+# OPEN-1375: states whose govbot 0-0 / no-voter events are shown to be bill actions, not votes
+# (Virginia 2026S1: 731 of 762 events, none with a real result, none in our DB). Measured
+# 2026-12-07 on every govbot clone: Arizona (1,782 of 3,446), Delaware (370 of 2,064, "SM" voice
+# votes) and Nebraska (2) also have such events, but our own DB holds the same kind of event for
+# them (AZ 96, DE 369, NE 2), so they are real recorded votes with no tally: leaving them out would
+# hide them. Add a state only after the same check.
+GOVBOT_PLACEHOLDER_VOTE_STATES = {"va"}
+
+
+def is_govbot_placeholder_vote(event):
+    """True for a govbot vote event that records no roll call (OPEN-1375): every count is
+    zero (or there are no counts) and no voter is named. govbot writes one of these for
+    bill actions that only mention a vote ("Laid on Clerk's Desk", "Prefiled and laid on
+    Speaker's table"). Virginia 2026S1: 731 of 762 events. An event with a real count, or
+    with named voters, is never a placeholder, so a voice vote that has a result and a count
+    is kept."""
+    if event.get("votes"):
+        return False
+    return all(not (c.get("value") or 0) for c in (event.get("counts") or []))
+
+
+def drop_govbot_placeholder_votes(events):
+    """(events without govbot's placeholder vote events, how many were left out)."""
+    kept = [e for e in events if not is_govbot_placeholder_vote(e)]
+    return kept, len(events) - len(kept)
+
+
 def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index, tier2_limit=None,
                                tier2_random=False, blast_radius_cache=None, local_sessions=None,
                                api_bills=None):
@@ -865,6 +1032,8 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
             tier2_ids = tier2_ids[:tier2_limit]
     print(f"  Running Tier 2 sub-record checks on {len(tier2_ids)} of {len(both)} "
           f"bills present in both...")
+    superseded_dropped = 0  # OPEN-1340: govbot's superseded copies not counted as votes
+    placeholders_dropped = 0  # OPEN-1375: govbot's 0-0 no-roll-call events not counted as votes
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
         bill_session = own_session[identifier]
@@ -874,6 +1043,15 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         else:
             local = fetch_bill(LOCAL_API, LOCAL_KEY, jurisdiction, bill_session, identifier)
         live = govbot_index.get(identifier)
+        if live and jurisdiction in GOVBOT_PLACEHOLDER_VOTE_STATES:
+            kept, n_placeholders = drop_govbot_placeholder_votes(live.get("votes") or [])
+            live = {**live, "votes": kept}
+            placeholders_dropped += n_placeholders
+        if live and jurisdiction in GOVBOT_SUPERSEDED_COPY_STATES:
+            before = len(live.get("votes") or [])
+            live = {**live, "votes": collapse_superseded_govbot_votes(
+                live.get("votes") or [], date_may_move=jurisdiction in GOVBOT_DATE_MOVED_COPY_STATES)}
+            superseded_dropped += before - len(live["votes"])
         if local and local.get("votes"):
             ours_with_votes += 1
             if live and live.get("votes"):
@@ -885,6 +1063,13 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
                                        if api_bills is not None else None))
         if i % 250 == 0:
             print(f"    ...{i}/{len(tier2_ids)}")
+
+    if placeholders_dropped:
+        print(f"  ...left out {placeholders_dropped} govbot placeholder vote events "
+              f"(0-0 tally, no voters: no roll call, OPEN-1375)")
+    if superseded_dropped:
+        print(f"  ...left out {superseded_dropped} superseded govbot vote copies "
+              f"(re-published after the legislature edited them, OPEN-1340/1364)")
 
     # OPEN-1093: a vote comparison that saw no vote on govbot's side for ANY bill where ours
     # has votes did not compare votes at all (the per-bill "local has MORE votes" warnings
@@ -902,6 +1087,8 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "missing_by_prefix": breakdown_by_prefix(missing),
         "tier2_checked": len(tier2_ids),
         "bills_with_votes_ours": ours_with_votes, "bills_with_votes_both": both_with_votes,
+        "superseded_vote_copies_dropped": superseded_dropped,
+        "placeholder_votes_dropped": placeholders_dropped,
     }
 
 
@@ -1560,12 +1747,21 @@ def run_vote_key_uniqueness_gate(report, conn, jurisdiction_code):
     full imported dataset instead of a bounded dry-scrape sample -- Stage 0's sample can miss a
     collision Stage 3's full-dataset check will always catch."""
     collisions, n_sessions = find_db_vote_key_collisions(conn, jurisdiction_code)
-    return _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions)
+    keyed, total = count_db_votes_with_dedupe_key(conn, jurisdiction_code)
+    return _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions, (keyed, total))
 
 
-def _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions):
-    """The gate's verdict, shared by the database mode above and the api-v3 mode (OPEN-958)."""
+def _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions, key_counts=None):
+    """The gate's verdict, shared by the database mode above and the api-v3 mode (OPEN-958).
+    key_counts is (votes with a dedupe_key, all votes) in database mode. OPEN-1081: a state that has votes but none
+    carries a key was never checked, so that is NOT RUN (not verified), not the quiet "nothing to collide with"."""
     label = f"{jurisdiction_code.upper()}: unique vote keys"
+    if key_counts is not None and key_counts[1] > 0 and key_counts[0] == 0:
+        report.record(NOT_RUN, label,
+                      f"NOT RUN: 0 of {key_counts[1]} stored votes carry a dedupe_key, so collisions cannot be "
+                      "seen; the fix is a dedupe_key from the source's own vote identity in that state's scraper "
+                      "(one ticket per state, like OPEN-965 and OPEN-966)")
+        return collisions
     if n_sessions <= 1:
         report.record(SKIP, label,
                       f"only {n_sessions} session(s) with votes -- nothing to collide with")
@@ -1590,37 +1786,74 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
     classification a second time -- "no stage" means exactly what api-v3's bill-detail endpoint
     and text_extract.py already mean by it, nothing else.
 
-    0 bill versions is reported not-applicable (SKIP), never a vacuous pass or a ZeroDivisionError."""
+    0 bill versions is reported not-applicable (SKIP), never a vacuous pass or a ZeroDivisionError.
+
+    A paper whose saved document the recompute flagged not-a-version (`ddp_bill_version_document.
+    is_bill_version` false, OPEN-492; the same test api-v3 uses, OPEN-422: any flagged document)
+    has no stage by design, so it is left out of the count and reported in the detail (OPEN-1293).
+    A version with no document row, or an undecided (null) flag, still counts."""
+    from openstates.utils import version_ordering
     from openstates.utils.version_ordering import note_stage, STAGE_UNKNOWN
+
+    # OPEN-1380 / OPEN-1407: every state is classified with core's state-aware `version_stage(name, note, text)`, which is
+    # `note_stage(note)` plus the state's own rules: a state that reads the stored page text (core's `_DOCUMENT_RANKS`,
+    # OPEN-1361: South Carolina's dated printings) is given each version's text (only such a state's text is fetched), and a
+    # note-only state is given text=None (Tennessee's "Current Version" is a current-text stage, core OPEN-1407; every other
+    # note-only state reads exactly what `note_stage` says). A core without the hook (no `version_stage`) falls back to the
+    # note alone.
+    version_stage = getattr(version_ordering, "version_stage", None)
+    reads_text = getattr(version_ordering, "_DOCUMENT_RANKS", None) or {}
 
     cur = conn.cursor()
     cur.execute(
         """
-        SELECT v.note
+        SELECT v.note,
+               EXISTS (SELECT 1 FROM ddp_bill_version_document d
+                       WHERE d.bill_id = v.bill_id AND d.version_note = v.note
+                         AND d.is_bill_version IS FALSE) AS not_a_version,
+               j.name,
+               CASE WHEN j.name = ANY(%s) THEN
+                 (SELECT d.raw_text FROM ddp_bill_version_document d
+                  WHERE d.bill_id = v.bill_id AND d.version_note = v.note AND d.raw_text IS NOT NULL
+                  ORDER BY d.id LIMIT 1) END AS text
         FROM opencivicdata_billversion v
         JOIN opencivicdata_bill b ON b.id = v.bill_id
         JOIN opencivicdata_legislativesession ls ON ls.id = b.legislative_session_id
+        JOIN opencivicdata_jurisdiction j ON j.id = ls.jurisdiction_id
         WHERE ls.jurisdiction_id = %s
         """,
-        (_ocd_id(jurisdiction_code),),
+        (list(reads_text) if version_stage is not None else [], _ocd_id(jurisdiction_code)),
     )
-    notes = [row[0] for row in cur.fetchall()]
-    return _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, STAGE_UNKNOWN)
+    rows = cur.fetchall()
+    kept = [r for r in rows if not r[1]]
+    excluded = len(rows) - len(kept)
+    if version_stage is not None and kept:
+        name = kept[0][2]
+        texts = [(note, text) for note, _, _, text in kept]
+        return _record_version_stage_coverage(
+            report, jurisdiction_code, texts,
+            lambda pair: version_stage(name, pair[0], pair[1]), STAGE_UNKNOWN, excluded=excluded)
+    notes = [r[0] for r in kept]
+    return _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, STAGE_UNKNOWN,
+                                          excluded=excluded)
 
 
-def _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown):
+def _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown, excluded=0):
     """The gate's verdict over a list of version notes, shared by the database mode above and the
     api-v3 mode (OPEN-958). The classifier is passed in so the api-v3 mode can hand it the core it
-    has checked (see load_stage_rules()) instead of whichever core the interpreter finds first."""
+    has checked (see load_stage_rules()) instead of whichever core the interpreter finds first.
+    `excluded` is how many papers flagged not-a-version the caller already left out of `notes`
+    (database mode only; api-v3 does not return the flag); it is only reported."""
     label = f"{jurisdiction_code.upper()}: version stage coverage"
     total = len(notes)
+    excluded_note = f"; {excluded} flagged not-a-version excluded" if excluded else ""
     if total == 0:
-        report.record(SKIP, label, "no bill versions for this jurisdiction")
+        report.record(SKIP, label, f"no bill versions for this jurisdiction{excluded_note}")
         return {"total": 0, "no_stage": 0}
 
     no_stage = sum(1 for note in notes if note_stage(note)[0] == stage_unknown)
     share = no_stage / total
-    detail = f"{no_stage}/{total} versions have no stage ({share:.1%})"
+    detail = f"{no_stage}/{total} versions have no stage ({share:.1%}){excluded_note}"
     if share > VERSION_STAGE_UNKNOWN_CEILING:
         report.record(FAIL, label,
                       f"{detail}, exceeds the {VERSION_STAGE_UNKNOWN_CEILING:.1%} ceiling")
@@ -1685,6 +1918,28 @@ def run_structural_gates(report, conn, jurisdiction_code):
     run_vote_key_uniqueness_gate(report, conn, jurisdiction_code)
     run_version_stage_coverage_gate(report, conn, jurisdiction_code)
     run_attribution_resolution_gate(report, conn, jurisdiction_code)
+    print_unlabelled_failed_votes_advisory(conn, jurisdiction_code)
+
+
+def print_unlabelled_failed_votes_advisory(conn, jurisdiction_code):
+    """OPEN-1342, ADVISORY: failed whole-chamber votes with no passage label, grouped by wording, for a person
+    to judge once per pattern. A warning section only: it prints, it records nothing in the Report, so the
+    pass/fail tally and the exit code are exactly what the four gates above made them (a failure of the query
+    itself prints one line and is not a gate failure). The list is qa_primitives.unlabelled_failed_votes_summary(),
+    the same one verify-jurisdiction's probe report prints. Labels nothing, writes nothing."""
+    print(f"\n{'─'*60}")
+    print(f"  WARNING (advisory, OPEN-1342): failed whole-chamber votes with no passage label")
+    print(f"{'─'*60}")
+    try:
+        lines = unlabelled_failed_votes_lines(unlabelled_failed_votes_summary(conn, jurisdiction_code))
+    except Exception as e:  # advisory: never the reason a run fails
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        lines = [f"could not be listed ({type(e).__name__})"]
+    for line in lines:
+        print(f"  {line}")
 
 
 def print_structural_gate_recommendation(report, jurisdiction_code):
@@ -1761,7 +2016,7 @@ def _core_commit_of(core_root):
 
 
 def load_stage_rules(core_root, core_commit):
-    """Import note_stage()/STAGE_UNKNOWN from the openstates-core at `core_root`, after showing it
+    """Import note_stage()/STAGE_UNKNOWN/version_stage() from the openstates-core at `core_root`, after showing it
     is the core api-v3 runs (`core_commit`, the live scrapers image's core: `check-core-pin-drift.py
     --print-image-core`, since api-v3 is built at that commit, OPEN-586) or a descendant of it.
     Raises CoreMismatch otherwise; never falls back to whatever core the interpreter finds first.
@@ -1798,8 +2053,9 @@ def load_stage_rules(core_root, core_commit):
     loaded = os.path.realpath(os.path.dirname(os.path.dirname(openstates.__file__)))
     if loaded != root:
         raise CoreMismatch(f"openstates was already loaded from {loaded}, not {root}")
-    from openstates.utils.version_ordering import note_stage, STAGE_UNKNOWN
-    return note_stage, STAGE_UNKNOWN
+    from openstates.utils import version_ordering
+    # OPEN-1407: the state-aware reader too (None on a core without it: the note alone is then all there is).
+    return version_ordering.note_stage, version_ordering.STAGE_UNKNOWN, getattr(version_ordering, "version_stage", None)
 
 
 class ApiBills:
@@ -1916,7 +2172,7 @@ def api_attribution_rates(bills):
 
 def run_structural_gates_api(report, api, jurisdiction_code, stage_rules):
     """run_structural_gates() over api-v3 reads. Same four gates, same ceilings, same labels; every
-    gate always runs. `stage_rules` is load_stage_rules()'s (note_stage, STAGE_UNKNOWN)."""
+    gate always runs. `stage_rules` is load_stage_rules()'s (note_stage, STAGE_UNKNOWN, version_stage)."""
     print(f"\n{'─'*60}")
     print(f"  STRUCTURAL GATES (OPEN-445, via api-v3 {api.base_url})")
     print(f"{'─'*60}")
@@ -1929,9 +2185,16 @@ def run_structural_gates_api(report, api, jurisdiction_code, stage_rules):
                       "use the database mode for this gate)")
     else:
         _record_vote_key_uniqueness(report, jurisdiction_code, *keys)
-    note_stage, stage_unknown = stage_rules
+    note_stage, stage_unknown, version_stage = stage_rules
     notes = [v["note"] for b in bills for v in b.get("versions") or []]
-    _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown)
+    # OPEN-1407: read through core's state-aware `version_stage` with the jurisdiction's name from the bills' own
+    # `jurisdiction.name` (api-v3 sends no page text, so text=None: the note-only path, as in database mode).
+    name = next((b["jurisdiction"]["name"] for b in bills if (b.get("jurisdiction") or {}).get("name")), None)
+    if version_stage is not None and name:
+        _record_version_stage_coverage(report, jurisdiction_code, notes, lambda note: version_stage(name, note),
+                                       stage_unknown)
+    else:
+        _record_version_stage_coverage(report, jurisdiction_code, notes, note_stage, stage_unknown)
     _record_attribution_resolution(report, jurisdiction_code, api_attribution_rates(bills))
 
 

@@ -80,6 +80,8 @@ TOP_LEVEL_FIELDS = {
 }
 
 PROBE_URL_RE = re.compile(r"^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+# OPEN-1202: the same plain-host rule verify-jurisdiction applies to --also-host (lower case, at least one dot, no port, path or user).
+PROBE_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 
 SCRAPE_FIELDS = {
     "allow_duplicates": bool,
@@ -100,6 +102,9 @@ SCRAPE_FIELDS = {
     "session_list_backoff_s": (int, type(None)),
 }
 
+# SYNC-228: the longest per-state load limit (7 days), the same bound ddp-sync applies; a bigger number is a typo.
+MAX_LOAD_TIMEOUT_S = 7 * 24 * 3600
+
 # OPEN-887: optional, so no state has to carry it. The sites a collection task tests a connection to at its start
 # (cloud_collector.log_connection_probe): each "https://host" (or "http://host"), a plain connect, no request.
 SCRAPE_OPTIONAL_FIELDS = {
@@ -107,6 +112,13 @@ SCRAPE_OPTIONAL_FIELDS = {
     # OPEN-1136 (SYNC-217, Ramon 2026-11-30): the ECS task-definition family a state's collection runs on, `family` or `family:revision`;
     # absent or null = ddp-sync's shared family. Not checked against any state or any registered family.
     "task_family": (str, type(None)),
+    # OPEN-1202: hosts a probe's --also-host may name for this state although they are not the state's own site: each a plain host name
+    # (sosmt.gov for Montana's Secretary of State veto-poll sheets). Exact match; a reviewed change of this file is the record of the approval.
+    "probe_extra_hosts": list,
+    # SYNC-228: this state's own time limit for ONE load (ddp-sync's cloud_loader.py child or Fargate load task), in seconds; absent or
+    # null = ddp-sync's shared cloud_path.fargate.load_timeout_seconds (7200). Read by ddp-sync when the load starts, so a change here
+    # reaches a run already in flight (after one ddp-sync restart onto the SYNC-228 code).
+    "load_timeout_s": (int, type(None)),
 }
 
 # OPEN-1136: a plain family name, optionally `:<revision>` (ECS allows letters, digits, hyphens and underscores, up to 255).
@@ -209,6 +221,14 @@ VOTES_FIELDS = {
     "senate_president_by_session": (dict, type(None)),  # la: who "Mr. President" is, per session (OPEN-764)
     "bare_key_session": (str, type(None)),           # nc: the session whose votes keep a bare roll-call key (OPEN-397)
 }
+
+# OPEN-1421 (PLAN-illinois-legiscan-named-votes.md section 8): optional, so no other state carries it. Where a state's voter NAMES
+# come from when its own source gives only counts: "legiscan" = LegiScan's weekly bulk dataset, fetched by cloud_collector.py just
+# before the scrape. Read ONLY by this repo's ETL (cloud_collector.named_votes_source); no downstream repo reads it.
+VOTES_OPTIONAL_FIELDS = {
+    "named_votes_source": (str, type(None)),
+}
+NAMED_VOTES_SOURCES = {"legiscan"}
 
 SCRAPER_MODULE_RE = re.compile(r"^[a-z]+(_[a-z]+)*$")
 # OPEN-785: the scrapers that read the presiding officers through openstates-scrapers' utils/presiding_officers.py,
@@ -333,6 +353,10 @@ def validate(data):
                 if not (isinstance(url, str) and PROBE_URL_RE.match(url)):
                     errors.append(f"{code}.scrape.probe_urls: each entry must look like https://host (or http://host), "
                                   f"no path, got {url!r}")
+            for host in entry["scrape"].get("probe_extra_hosts") or []:
+                if not (isinstance(host, str) and PROBE_HOST_RE.fullmatch(host) and not re.fullmatch(r"[0-9.]+", host)):
+                    errors.append(f"{code}.scrape.probe_extra_hosts: each entry must be a plain lower-case host name (no scheme, port, path, "
+                                  f"user or IP address), got {host!r}")
             family = entry["scrape"].get("task_family")
             if isinstance(family, str):
                 if DB_TASK_FAMILY in family.lower():  # `ddp-scrapers-db`, `ddp-scrapers-db:12`, an ARN ending in it, any case
@@ -344,6 +368,10 @@ def validate(data):
             timeout = entry["scrape"].get("timeout_s")
             if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout <= 0:
                 errors.append(f"{code}.scrape.timeout_s: must be positive, got {timeout}")
+            load_limit = entry["scrape"].get("load_timeout_s")
+            if isinstance(load_limit, bool) or (isinstance(load_limit, int) and not 0 < load_limit <= MAX_LOAD_TIMEOUT_S):  # bool is an int subclass
+                errors.append(f"{code}.scrape.load_timeout_s: must be null or a whole number of seconds from 1 to {MAX_LOAD_TIMEOUT_S} "
+                              f"(7 days), got {load_limit!r}")
             wait = entry["scrape"].get("fargate_max_wait_s")
             if isinstance(wait, bool) or (isinstance(wait, int) and wait <= 0):  # bool is an int subclass
                 errors.append(f"{code}.scrape.fargate_max_wait_s: must be null or a positive whole number of seconds, got {wait!r}")
@@ -427,7 +455,11 @@ def validate(data):
                               f"chamber's name, got null")
 
         if isinstance(entry.get("votes"), dict):
-            _check_block(entry["votes"], VOTES_FIELDS, f"{code}.votes", errors)
+            _check_block(entry["votes"], VOTES_FIELDS, f"{code}.votes", errors, optional=VOTES_OPTIONAL_FIELDS)
+            named = entry["votes"].get("named_votes_source")
+            if isinstance(named, str) and named not in NAMED_VOTES_SOURCES:
+                errors.append(f"{code}.votes.named_votes_source: must be one of {sorted(NAMED_VOTES_SOURCES)} or absent/null, "
+                              f"got {named!r}")
             for field, officer in (("house_speaker_by_session", "Speaker"),
                                    ("senate_president_by_session", "Senate President")):
                 officers = entry["votes"].get(field)

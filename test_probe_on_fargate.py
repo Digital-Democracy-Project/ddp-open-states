@@ -658,3 +658,66 @@ def test_dry_run_shows_also_host_and_the_default_output_is_unchanged(tmp_path, c
                          "--also-host", "ftp.ilga.gov"]) == 0
         after = capsys.readouterr().out
     assert "also-host" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --also-host ftp.ilga.gov"
+
+
+# ── OPEN-1201: --max-page-mb MB is passed to the task, only with --save-pages (and 5 to 40) ──
+
+
+def test_task_command_carries_max_page_mb_only_when_asked_for():
+    base = ["oh", "--fargate", "--sample-bills", "10", "--max-objects", "400"]
+    pages = ["https://www.legislature.ohio.gov/x"]
+    assert pof.task_command("oh", 10, 400, 0, pages, None, 0, False, None, None) == base + ["--save-pages", *pages]
+    assert pof.task_command("oh", 10, 400, 0, pages, None, 0, False, None, 32) == base + ["--save-pages", *pages, "--max-page-mb", "32"]
+    assert pof.task_overrides("oh", "r", "p", 10, 400)["containerOverrides"][0]["command"] == base
+
+
+def test_a_launch_passes_max_page_mb_to_the_task():
+    ecs = _FakeEcs()
+    pof.launch_all(ecs, ["oh"], "20261202", "dev-probe-x", 10, 400, 20, 0, sleep=lambda s: None, save_pages=["https://www.legislature.ohio.gov/x"],
+                   max_page_mb=32)
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--max-page-mb", "32"]
+
+
+def test_max_page_mb_is_refused_before_aws_without_save_pages_or_outside_five_to_forty():
+    import pytest
+
+    url = "https://www.legislature.ohio.gov/x"
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
+        for argv in (["oh", "--dry-run", "--max-page-mb", "32"], ["oh", "--dry-run", "--save-pages", url, "--max-page-mb", "41"],
+                     ["oh", "--dry-run", "--save-pages", url, "--max-page-mb", "4"]):
+            with pytest.raises(SystemExit):
+                pof.main(argv)
+
+
+def test_dry_run_shows_max_page_mb_and_the_default_output_is_unchanged(tmp_path, capsys):
+    url = "https://www.legislature.ohio.gov/x"
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run must not call AWS")):
+        assert pof.main(["oh", "--dry-run", "--date", "20261202", "--out", str(tmp_path / "o"), "--save-pages", url]) == 0
+        before = capsys.readouterr().out
+        assert pof.main(["oh", "--dry-run", "--date", "20261202", "--out", str(tmp_path / "o"), "--save-pages", url, "--max-page-mb", "40"]) == 0
+        after = capsys.readouterr().out
+    assert "max-page-mb" not in before and after.splitlines()[-1] == before.splitlines()[-1] + " --max-page-mb 40"
+
+
+# ── OPEN-1415: --only-bills IDS is one comma list in the task command ──
+
+def test_task_command_carries_only_bills_only_when_asked_for():
+    base = ["nj", "--fargate", "--sample-bills", "100", "--max-objects", "400"]
+    assert pof.task_command("nj", 100, 400) == base
+    assert pof.task_command("nj", 100, 400, only_bills="A317,S12") == base + ["--only-bills", "A317,S12"]
+    assert pof.task_command("nj", 100, 400, 0, None, None, 20, only_bills="A1") == base + ["--record-responses", "20", "--only-bills", "A1"]
+
+
+def test_dry_run_shows_only_bills_and_refuses_bad_lists_before_any_launch(tmp_path, capsys):
+    import pytest
+    import shlex
+
+    out = str(tmp_path / "o")
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("must not call AWS")):
+        assert pof.main(["nj", "--dry-run", "--date", "20261208", "--out", out, "--sample-bills", "100", "--only-bills", "A317, S12"]) == 0
+        assert shlex.split(capsys.readouterr().out.split("task command: ", 1)[1])[-2:] == ["--only-bills", "A317,S12"]
+        for argv in (["nj", "--only-bills", "A1;x"], ["nj", "--only-bills", "A1,A1"], ["nj", "--only-bills", "A1,S2", "--sample-bills", "1"],
+                     ["nj", "wv", "--only-bills", "A1"], ["--all", "--only-bills", "A1"],
+                     ["nj", "--sample-bills", "300", "--only-bills", ",".join(f"A{i}" for i in range(201))]):
+            with pytest.raises(SystemExit):
+                pof.main(argv + ["--dry-run", "--out", out])

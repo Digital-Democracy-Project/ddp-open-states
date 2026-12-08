@@ -261,3 +261,182 @@ def test_the_real_query_fills_by_the_vote_s_date_and_never_twice(db):
         "0 people of that name held a seat on 2025-09-01",
         "Victoria Hunt is already a voter on that roll call",
     ]
+
+
+# --- OPEN-1345: Alaska "Rauscher" and "Tilton" (House until 2025-11-29, then Senate) --------------------------------
+
+
+def _seed_alaska(cur, house_end):
+    """Alaska's real shape: both men held a House seat, then a Senate seat from 2025-11-29. Before the people load the
+    House roles end 2023-01-16 (house_end); after it they run to 2025-11-29. Three roll calls of session 34 each."""
+    ak = "ocd-jurisdiction/country:us/state:ak/government"
+    cur.execute("INSERT INTO opencivicdata_organization VALUES ('house', 'lower', %s), ('senate', 'upper', %s)", (ak, ak))
+    cur.execute(
+        "INSERT INTO opencivicdata_person VALUES ('rauscher', 'George Rauscher', 'Rauscher'),"
+        " ('tilton', 'Cathy Tilton', 'Tilton')"
+    )
+    for who in ("rauscher", "tilton"):
+        cur.execute(
+            "INSERT INTO opencivicdata_membership (person_id, organization_id, start_date, end_date) VALUES"
+            " (%s, 'house', '2021-01-19', %s), (%s, 'senate', '2025-11-29', '')",
+            (who, house_end, who),
+        )
+    cur.execute("INSERT INTO opencivicdata_legislativesession VALUES ('s', '34', %s)", (ak,))
+    cur.execute("INSERT INTO opencivicdata_bill VALUES ('b', 'HB 1')")
+    for event, day in (("e1", "2025-01-21"), ("e2", "2025-05-01"), ("e3", "2025-08-02")):
+        cur.execute("INSERT INTO opencivicdata_voteevent VALUES (%s, 'house', 's', 'b', %s, 'passage')", (event, day))
+        cur.execute(
+            "INSERT INTO opencivicdata_personvote (vote_event_id, voter_id, voter_name, option) VALUES"
+            " (%s, NULL, 'Rauscher', 'yes'), (%s, NULL, 'Tilton', 'no')",
+            (event, event),
+        )
+
+
+def _run_ak_cases(cur, cases):
+    return {name: rbv.plan_case(cur, state, chamber, name) for state, chamber, name in cases}
+
+
+def _ak_cases():
+    return [c for c in rbv.CASES if c[0] == "ak"]
+
+
+def test_alaska_registers_exactly_rauscher_and_tilton_in_the_house():
+    assert _ak_cases() == [("ak", "lower", "Rauscher"), ("ak", "lower", "Tilton")]
+
+
+def test_alaska_fills_both_names_once_the_house_roles_cover_2025(db):
+    with db.cursor() as cur:
+        _seed_alaska(cur, house_end="2025-11-29")
+        plans = _run_ak_cases(cur, _ak_cases())
+    for name, person in (("Rauscher", "rauscher"), ("Tilton", "tilton")):
+        fill, left = plans[name]
+        assert sorted(r["vote_event"] for r in fill) == ["e1", "e2", "e3"]
+        assert {r["person_id"] for r in fill} == {person} and left == []
+
+
+def test_alaska_fills_nothing_before_the_people_load(db):
+    with db.cursor() as cur:
+        _seed_alaska(cur, house_end="2023-01-16")
+        plans = _run_ak_cases(cur, _ak_cases())
+    for name in ("Rauscher", "Tilton"):
+        fill, left = plans[name]
+        assert fill == [] and len(left) == 3 and all("0 people of that name" in why for _, why in left)
+
+
+@pytest.mark.parametrize("wrong", [("ak", "upper", "Rauscher"), ("ak", "lower", "Rausher"), ("ak", "upper", "Tilton")])
+def test_alaska_wrong_chamber_or_name_fills_nothing(db, wrong):
+    with db.cursor() as cur:
+        _seed_alaska(cur, house_end="2025-11-29")
+        fill, left = rbv.plan_case(cur, *wrong)
+    assert fill == []
+
+
+# --- OPEN-1405: Florida cases (people #144 aliases, #145 legacy duplicate roles) ------------------------------------
+
+
+def test_florida_registers_the_seven_cases_and_not_the_accepted_unmatched_names():
+    fl = [c for c in rbv.CASES if c[0] == "fl"]
+    assert fl == [
+        ("fl", "lower", "Garcia"),
+        ("fl", "lower", "Campbell, Daryl"),
+        ("fl", "lower", "Rayner-Goolsby"),
+        ("fl", "lower", "Altman"),
+        ("fl", "lower", "Bell"),
+        ("fl", "lower", "Fine"),
+        ("fl", "lower", "Beltran"),
+        ("fl", "upper", "Powell"),
+    ]
+
+
+# --- OPEN-1183: the journal events mode ("Finn *", "Moran M.", "Mr. Speaker") -------------------------------------
+
+@pytest.mark.parametrize(
+    "raw, speaker, expected",
+    [
+        ("Finn *", None, "Finn"),
+        ("--Gómez--", None, "Gómez"),
+        ("Moran M.", None, "Moran, M."),
+        ("Moran, M.", None, "Moran, M."),
+        ("Mr. Speaker", "Ronald Someone", "Ronald Someone"),
+        ("Mr. Speaker", None, "Mr. Speaker"),
+        ("Howard", None, "Howard"),
+    ],
+)
+def test_journal_house_name_respells_the_roll_sheet_names(raw, speaker, expected):
+    assert rbv.journal_house_name(raw, speaker) == expected
+
+
+class _EventsCursor:
+    """Answers the SQL plan_events sends: the event check, the blank rows, the candidates by looked-up name."""
+
+    def __init__(self, blank_rows, people, events=("ocd-vote/e1",), already_voters=()):
+        self.blank_rows, self.people, self.events, self.already = blank_rows, people, events, set(already_voters)
+        self.looked_up, self._out = [], []
+
+    def execute(self, sql, params=None):
+        if sql is rbv.CHECK_EVENTS_SQL:
+            self._out = [(e,) for e in self.events]
+        elif sql is rbv.FETCH_EVENT_BLANK_ROWS_SQL:
+            self._out = self.blank_rows
+        elif sql is rbv.CANDIDATES_ON_DATE_SQL:
+            self.looked_up.append(params["name"])
+            self._out = self.people.get(params["name"], [])
+        elif sql is rbv.DUPLICATE_CHECK_SQL:
+            self._out = [(1,)] if params in self.already else []
+
+    def fetchall(self):
+        return self._out
+
+    def fetchone(self):
+        return self._out[0] if self._out else None
+
+
+def _jblank(n, name, event="ocd-vote/e1"):
+    return (n, event, "2025-07-16", "H. 1 On adoption of amendment #8", "H 1", "194th", "yes", name)
+
+
+def test_events_mode_fills_only_a_name_with_exactly_one_person(monkeypatch):
+    monkeypatch.setattr(rbv, "speakers_by_session", lambda state: {"194th": "Ronald Someone"})
+    cur = _EventsCursor(
+        [_jblank(1, "Finn *"), _jblank(2, "Moran M."), _jblank(3, "Mr. Speaker"), _jblank(4, "Two"), _jblank(5, "Nobody")],
+        {
+            "Finn": [("ocd-person/f", "Mike Finn")],
+            "Moran, M.": [("ocd-person/m", "Mike Moran")],
+            "Ronald Someone": [("ocd-person/s", "Ron Someone")],
+            "Two": [("a", "A"), ("b", "B")],
+        },
+    )
+    fill, left = rbv.plan_events(cur, "ma", ["ocd-vote/e1"])
+    assert [(r["pv_id"], r["person_id"], r["voter_name"]) for r in fill] == [
+        (1, "ocd-person/f", "Finn *"), (2, "ocd-person/m", "Moran M."), (3, "ocd-person/s", "Mr. Speaker"),
+    ]
+    assert [pv for pv, _ in left] == [4, 5]
+    assert cur.looked_up == ["Finn", "Moran, M.", "Ronald Someone", "Two", "Nobody"]
+
+
+def test_events_mode_never_fills_a_person_twice_on_one_roll_call(monkeypatch):
+    monkeypatch.setattr(rbv, "speakers_by_session", lambda state: {})
+    cur = _EventsCursor([_jblank(1, "Finn *")], {"Finn": [("ocd-person/f", "Mike Finn")]},
+                        already_voters=[("ocd-vote/e1", "ocd-person/f")])
+    fill, left = rbv.plan_events(cur, "ma", ["ocd-vote/e1"])
+    assert fill == [] and "already a voter" in left[0][1]
+
+
+def test_events_mode_refuses_an_id_that_is_not_a_house_event_of_the_state(monkeypatch):
+    monkeypatch.setattr(rbv, "speakers_by_session", lambda state: {})
+    cur = _EventsCursor([], {}, events=("ocd-vote/e1",))
+    with pytest.raises(SystemExit) as e:
+        rbv.plan_events(cur, "ma", ["ocd-vote/e1", "ocd-vote/senate-or-other-state"])
+    assert "senate-or-other-state" in str(e.value)
+
+
+def test_events_mode_needs_state_ma_and_reads_the_manifest_speaker():
+    with pytest.raises(SystemExit):
+        rbv.main(["--events", "x.txt", "--state", "wa"])
+    assert rbv.speakers_by_session("ma").get("194th")  # the manifest names the 194th Speaker; no name in this script
+
+
+def test_read_event_ids_skips_comments_and_blanks(tmp_path):
+    f = tmp_path / "ids.txt"
+    f.write_text("# eight House journal events\nocd-vote/a\n\nocd-vote/b  # H 4271\nocd-vote/a\n")
+    assert rbv.read_event_ids(str(f)) == ["ocd-vote/a", "ocd-vote/b"]

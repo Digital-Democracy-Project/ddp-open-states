@@ -375,7 +375,9 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["al"]["quality"]["diff_cleaner"] == "clean_al_text"  # was "none"; the code already cleaned AL
     assert data["nc"]["quality"]["diff_cleaner"] == "clean_nc_text"  # was "none"; the code already cleaned NC
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA
-    for code in ("us", "fl", "ut"):
+    assert data["il"]["quality"]["diff_cleaner"] == "clean_il_text"  # OPEN-1304: the code already cleans IL
+    assert data["fl"]["quality"]["diff_cleaner"] == "clean_fl_text"  # OPEN-1378
+    for code in ("us", "ut"):
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
 
@@ -596,12 +598,12 @@ def test_the_real_manifest_keeps_the_values_ddp_sync_had():
         data = _yaml.safe_load(fh)
     on = lambda path: sorted(c for c, e in data.items() if e[path[0]][path[1]])  # noqa: E731
     assert on(("scrape", "sweep_import")) == ["fl", "ma", "mi", "va"]
-    assert on(("scrape", "full_walk")) == ["mi"]
+    assert on(("scrape", "full_walk")) == ["mi", "wy"]   # wy: OPEN-1197
     assert on(("scrape", "retry")) == ["ma"]
     assert on(("waf", "scrapebot_fallback")) == ["mi"]
     assert on(("enrollment", "broker_bill_event_signal")) == []
     assert all(e["scrape"]["cadence_escalation"] for e in data.values())
-    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400}
+    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200, "de": 129600}  # mn: OPEN-1182, the one-run first load (72 h alert age); de: OPEN-1231 (36 h alert age for the first walk)
 
 
 # --- OPEN-556: chamber names and the one-house flag ----------------------------------------------------------------
@@ -642,18 +644,42 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
     assert any(e.startswith("xx.chambers.lower: a two-house legislature") for e in validate({"xx": entry}))
 
 
+def test_california_names_its_own_task_family_and_enrolls_nothing():
+    ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
+    assert ca["status"] == "probing"
+    assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
+    assert not any(ca["enrollment"].values())
+    assert ca["archive"]["enabled"] is False
+
+
+def test_connecticut_is_a_probing_entry_that_enrolls_nothing():
+    """OPEN-1347: entry only. Moving Connecticut past probing or enrolling it anywhere is a later, gated step."""
+    ct = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ct"]
+    assert ct["status"] == "probing"
+    assert len(ct["enrollment"]) == 9 and not any(ct["enrollment"].values())
+    assert ct["archive"]["enabled"] is False
+
+
 def test_the_real_manifest_names_each_legislatures_chambers():
     """OPEN-556: the values checked against each legislature's own site (see the PR). Pinned so a wrong edit is seen."""
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
     names = {c: (e["chambers"]["upper"], e["chambers"]["lower"]) for c, e in data.items()}
-    assert [c for c, e in data.items() if e["chambers"]["unicameral"]] == ["ne"]
+    assert [c for c, e in data.items() if e["chambers"]["unicameral"]] == ["ne", "dc"]
     assert names["ne"] == ("Legislature", None)
+    assert names["dc"] == ("Council of the District of Columbia", None)   # OPEN-1176: the Council of the District of Columbia is one house
     assert names["va"] == ("Senate", "House of Delegates")
     assert names["md"] == ("Senate", "House of Delegates")  # OPEN-674: Maryland Manual, mgaleg.maryland.gov
+    assert names["wv"] == ("Senate", "House of Delegates")  # OPEN-994: draft; source recheck noted in the manifest comment
     assert names["nv"] == ("Senate", "Assembly")
+    assert names["ny"] == ("Senate", "Assembly")  # OPEN-1084: from the scraper's own code, not a rendered legislature page (OPEN-556); recheck pending
+    assert names["ca"] == ("Senate", "Assembly")  # OPEN-1192: from the scraper's own code, recheck pending
+    assert names["nj"] == ("Senate", "Assembly")  # OPEN-1295: the legislature's site navigation; "General Assembly" is the formal name only
+    assert names["sc"] == ("Senate", "House of Representatives")  # OPEN-1302: scstatehouse.gov home page (checked 2026-11-29)
+    assert names["wi"] == ("Senate", "Assembly")  # OPEN-1235: Blue Book (legis.wisconsin.gov); the lower house is the Assembly
+    assert names["ct"] == ("Senate", "House")  # OPEN-1347: the legislature's download page labels "House" / "Senate"; not re-read live
     house = {c for c, (upper, lower) in names.items() if (upper, lower) == ("Senate", "House of Representatives")}
-    assert house == set(data) - {"ne", "va", "nv", "md"}
+    assert house == set(data) - {"ne", "va", "nv", "md", "wv", "dc", "nj", "ny", "ca", "wi", "ct"}
 
 
 # --- OPEN-555: per-state values moved out of code (scraper_module, ocd_id, fetch limits, vote-reading values) ---------
@@ -772,7 +798,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: v for c, v in speakers.items() if v is not None} == {
         "ma": {"192nd": "Ronald Mariano", "193rd": "Ronald Mariano", "194th": "Ronald Mariano"},
         "id": {"2026": "Mike Moyle"},  # OPEN-664: scrapers/id/voter_names.py
-        "ms": {s: "Jason White" for s in ("2024", "20241E", "20242E", "2025", "20251E", "2026", "20261E")},  # OPEN-731
+        "ms": {s: "Jason White" for s in ("2024", "20241E", "20242E", "2025", "20251E", "2026", "20261E", "20262E", "2027")},  # OPEN-731, OPEN-1389
         "mo": {"2023": "Dean Plocher", "2024": "Dean Plocher",  # OPEN-738: scrapers/mo/voter_names.py
                **{s: "Jonathan Patterson" for s in ("2025", "2025S1", "2025S2", "2026")}},
         "la": {s: "Phillip DeVillier" for s in LA_2024_TERM},  # OPEN-764: scrapers/la/voter_names.py
@@ -792,6 +818,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: e["scraper_module"] for c, e in data.items() if e["scraper_module"] != c} == {"us": "usa"}
     for code, entry in data.items():
         expected = ("ocd-jurisdiction/country:us/government" if code == "us"
+                    else "ocd-jurisdiction/country:us/district:dc/government" if code == "dc"   # OPEN-1176: DC is a district
                     else f"ocd-jurisdiction/country:us/state:{code}/government")
         assert entry["ocd_id"] == expected, code
 
@@ -855,6 +882,23 @@ def test_probe_urls_must_be_a_list_and_may_be_left_out():
     assert validate({"xx": entry}) == []
 
 
+# OPEN-1202: scrape.probe_extra_hosts is optional: plain host names a probe's --also-host may name for this state
+@pytest.mark.parametrize("bad", ["https://sosmt.gov", "sosmt.gov/elections", "sosmt.gov:443", "user@sosmt.gov", "10.0.0.1", "SosMT.gov", "sosmt", "", 7, None])
+def test_probe_extra_hosts_rejects_an_entry_that_is_not_a_plain_lower_case_host_name(bad):
+    entry = _valid_entry()
+    entry["scrape"]["probe_extra_hosts"] = [bad]
+    assert any("xx.scrape.probe_extra_hosts" in e for e in validate({"xx": entry}))
+
+
+def test_probe_extra_hosts_must_be_a_list_and_may_be_left_out():
+    entry = _valid_entry()
+    assert validate({"xx": entry}) == []
+    entry["scrape"]["probe_extra_hosts"] = "sosmt.gov"
+    assert any("xx.scrape.probe_extra_hosts" in e for e in validate({"xx": entry}))
+    entry["scrape"]["probe_extra_hosts"] = ["sosmt.gov", "files.example.gov"]
+    assert validate({"xx": entry}) == []
+
+
 # OPEN-1136: scrape.task_family is optional (SYNC-217): null/absent, or a family name, optionally ":<revision>"; never the database family
 def _with_family(value):
     entry = _valid_entry()
@@ -867,11 +911,11 @@ def test_task_family_accepts_null_and_a_plain_family_name_with_an_optional_revis
     assert _with_family(ok) == []
 
 
-def test_task_family_may_be_left_out_and_no_state_in_the_real_manifest_names_one_yet():
+def test_task_family_may_be_left_out_and_only_california_in_the_real_manifest_names_one():
     assert validate({"xx": _valid_entry()}) == []
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
-    assert not [c for c, e in data.items() if "task_family" in e["scrape"]]      # California's entry is a later step
+    assert {c: e["scrape"]["task_family"] for c, e in data.items() if "task_family" in e["scrape"]} == {"ca": "ddp-scrapers-ca"}  # OPEN-1192
 
 
 @pytest.mark.parametrize("bad", ["", " ", "has space", "a:b", "a:", ":7", "a:7:8", "a:x", "ddp scrapers", "a/b", "ä", "x" * 256, "a.b", "ddp-scrapers-ca\n", "ddp-scrapers-ca:7\n", "\nddp-scrapers-ca", "ddp-scrapers-ca:1234567"])
@@ -902,3 +946,52 @@ def test_the_database_family_is_refused_under_every_spelling(spelling):
 def test_other_families_that_merely_look_similar_are_not_the_database_family(fine):
     # only a name that CONTAINS the database family's whole name is refused; these do not ("ddp-scrapers-database-x" contains "ddp-scrapers-d" only)
     assert _with_family(fine) == []
+
+
+# SYNC-228: scrape.load_timeout_s is optional: absent/null = ddp-sync's shared load limit; else a positive whole number of seconds
+def _with_load_limit(value):
+    entry = _valid_entry()
+    entry["scrape"]["load_timeout_s"] = value
+    return validate({"xx": entry})
+
+
+@pytest.mark.parametrize("ok", [None, 1, 7200, 28800, 604800])
+def test_load_timeout_s_accepts_null_and_a_positive_whole_number(ok):
+    assert _with_load_limit(ok) == []
+
+
+def test_load_timeout_s_may_be_left_out_and_only_minnesota_in_the_real_manifest_sets_it():
+    assert validate({"xx": _valid_entry()}) == []
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert [c for c, e in data.items() if "load_timeout_s" in e["scrape"]] == ["mn"]  # Ramon 12-03: no practical limit for the first load
+    assert data["mn"]["scrape"]["load_timeout_s"] == 7 * 24 * 3600
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800], 604801, 10**30])
+def test_load_timeout_s_rejects_what_is_not_a_positive_whole_number(bad):
+    assert any("xx.scrape.load_timeout_s" in e for e in _with_load_limit(bad))
+
+
+# --- OPEN-1421: votes.named_votes_source (optional; only "legiscan") -------------------------------------------------
+
+def test_named_votes_source_is_optional_and_legiscan_is_accepted():
+    entry = _valid_entry()
+    assert validate({"xx": entry}) == []                    # absent: every other state
+    entry["votes"]["named_votes_source"] = None
+    assert validate({"xx": entry}) == []
+    entry["votes"]["named_votes_source"] = "legiscan"
+    assert validate({"xx": entry}) == []
+
+
+@pytest.mark.parametrize("value", ["LegiScan", "openstates", "", " ", 1, True, ["legiscan"]])
+def test_named_votes_source_rejects_anything_but_legiscan(value):
+    entry = _valid_entry()
+    entry["votes"]["named_votes_source"] = value
+    assert any(e.startswith("xx.votes.named_votes_source") for e in validate({"xx": entry})), validate({"xx": entry})
+
+
+def test_votes_block_still_rejects_an_unknown_field():
+    entry = _valid_entry()
+    entry["votes"]["named_votes_sauce"] = "legiscan"
+    assert any("named_votes_sauce" in e and "unknown field" in e for e in validate({"xx": entry}))

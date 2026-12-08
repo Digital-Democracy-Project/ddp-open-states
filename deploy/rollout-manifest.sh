@@ -4,7 +4,7 @@
 # host (pull, record the revision, validate, drift check, refresh api-v3's copy, read the values back).
 #
 #   bash deploy/rollout-manifest.sh --host mac|ec2 --ddp-sync-root PATH [--dry-run] [--recreate]
-#                                   [--skip-ecs-check] [--state XX] [--python PATH]
+#                                   [--check-ecs [--skip-ecs-check]] [--state XX] [--python PATH]
 #
 #   --host           mac -> deploy/docker-compose.ddp.yml, ec2 -> deploy/docker-compose.rds.yml
 #   --ddp-sync-root  ddp-sync's checkout: the combined drift check compares both repos. REQUIRED for a real run (a
@@ -14,7 +14,11 @@
 #                    INCOMING file, read from origin/main, with the INCOMING validator and drift check (OPEN-532), so a
 #                    bad list is caught before anyone pulls it and a good one is not refused by the old checker.)
 #   --recreate       the ONE-TIME switch of an api container that still has the old single-file mount (see below)
-#   --skip-ecs-check proceed when the cloud scrape tasks cannot be listed here (that gate is then on you)
+#   --check-ecs      OPT-IN (OPEN-1334): refuse while any cloud scrape task runs (`aws ecs list-tasks`). Off by default: a Fargate
+#                    scrape runs the scrapers image with its own copy of the list and code, never this checkout, so a pull cannot
+#                    touch it, and scrapes run for hours or days, so the check would block nearly every rollout.
+#   --skip-ecs-check with --check-ecs: proceed when the tasks cannot be listed here (that gate is then on you). Without
+#                    --check-ecs it is accepted and does nothing (older request notes still pass it).
 #   --state XX       also print that state's status and flags from the list at the end
 #
 # ORDER (so a bad list is never served): gates -> fetch -> pull -> validate and drift-check the pulled file ->
@@ -33,7 +37,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${ROLLOUT_REPO:-$(cd "$HERE/.." && pwd)}"
-HOST=""; DRY=0; RECREATE=0; SKIP_ECS=0; SYNC_ROOT=""; STATE=""
+HOST=""; DRY=0; RECREATE=0; CHECK_ECS=0; SKIP_ECS=0; SYNC_ROOT=""; STATE=""
 PY="${ROLLOUT_PYTHON:-}"
 
 while [ $# -gt 0 ]; do
@@ -41,6 +45,7 @@ while [ $# -gt 0 ]; do
         --host) HOST="${2:-}"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
         --recreate) RECREATE=1; shift ;;
+        --check-ecs) CHECK_ECS=1; shift ;;
         --skip-ecs-check) SKIP_ECS=1; shift ;;
         --ddp-sync-root) SYNC_ROOT="${2:-}"; shift 2 ;;
         --state) STATE="${2:-}"; shift 2 ;;
@@ -147,8 +152,10 @@ if [ -n "$REAL_SCRAPES" ]; then
     die "a real scrape, archive or people-refresh job is running ($(echo "$REAL_SCRAPES" | tr '\n' ';')); leave this checkout alone until it finishes"
 fi
 val "real run-scrape / run-scrape-retrying / run-archive / run-people-refresh processes: 0"
-# (b) cloud scrape tasks
-if [ "$SKIP_ECS" = 1 ]; then
+# (b) cloud scrape tasks: only with --check-ecs (OPEN-1334; a cloud task never reads this checkout)
+if [ "$CHECK_ECS" = 0 ]; then
+    val "cloud scrape tasks: not checked (they run the image's own copy, not this checkout; --check-ecs asks)"
+elif [ "$SKIP_ECS" = 1 ]; then
     val "cloud scrape tasks: NOT CHECKED (--skip-ecs-check): the gate is on you"
 elif command -v aws >/dev/null 2>&1; then
     TASKS="$(aws ecs list-tasks --cluster ddp-scrapers --region us-east-1 --query 'taskArns' --output text 2>&1)" \
@@ -158,12 +165,13 @@ elif command -v aws >/dev/null 2>&1; then
 else
     die "the aws CLI is not available to list cloud scrape tasks; check them another way and rerun with --skip-ecs-check"
 fi
-# (c) not near the 02:00, 02:30 and 03:00 UTC jobs
+# (c) not near the 02:00, 02:30 and 03:00 UTC jobs: ddp-sync starts its scheduled jobs then, and they read the checkout
+# (the list, the loader code) while a pull rewrites those files
 NOW_UTC="${ROLLOUT_NOW_UTC:-$(date -u +%H:%M)}"
 NOW_MIN=$((10#${NOW_UTC%:*} * 60 + 10#${NOW_UTC#*:}))
 for t in 120 150 180; do
     d=$((NOW_MIN - t)); [ $d -lt 0 ] && d=$((-d))
-    [ $d -gt 10 ] || die "it is $NOW_UTC UTC, within 10 minutes of the $((t/60)):$(printf %02d $((t%60))) job; try later"
+    [ $d -gt 10 ] || die "it is $NOW_UTC UTC, within 10 minutes of the $((t/60)):$(printf %02d $((t%60))) ddp-sync job, which reads this checkout as it starts; try later"
 done
 val "time: $NOW_UTC UTC (not within 10 minutes of 02:00, 02:30 or 03:00)"
 

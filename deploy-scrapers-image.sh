@@ -34,18 +34,53 @@
 # main VM that runs CAMS's Postgres and Redis (OPEN-860, AGENTS-250): a --no-cache build of both forks filled the main
 # VM's disk to 99% twice. If the test VM is not available the script stops before doing anything; it never falls back.
 # DDP_COLIMA_TEST_SH overrides the path of ddp-agents' colima-test.sh (the script's own tests use it).
+#
+# OPEN-1418: one run at a time, in its own private working directory. The old fixed /tmp/ddp-open-states-deploy was wiped by
+# `rm -rf` at the start of ANY run (the script's own test runs it with stand-in docker/aws/git), which deleted a real build's
+# clone between the shared build and step 4b ("Dockerfile.california not found", twice on 2026-12-08). Now: a lock directory
+# (a second run stops at once and names the holder's pid), a mktemp -d working directory removed on exit, and the files every
+# later step needs are checked right after the clone and again at 4b. DDP_DEPLOY_TMP (default /tmp: working directory, build
+# logs and task-definition files) and DDP_DEPLOY_LOCK_DIR (default /tmp/deploy-scrapers-image.lock) exist for the tests, so a
+# test run never touches the real ones.
 set -euo pipefail
 
 REGION=us-east-1
 REPO=350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers
 CLUSTER=ddp-scrapers
-WORK=/tmp/ddp-open-states-deploy
+TMPBASE="${DDP_DEPLOY_TMP:-/tmp}"
 DEV_ENV="$HOME/Developer/repos/ddp-open-states-dev/.env"
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
 CORE_REF="${DDP_CORE_REF:-main}"
 printf '%s' "$CORE_REF" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' || die "DDP_CORE_REF '$CORE_REF' is not a branch, tag or full commit sha. Nothing was built."
 if printf '%s' "$CORE_REF" | grep -Eq '^[0-9a-f]{7,39}$'; then die "DDP_CORE_REF '$CORE_REF' looks like a short commit sha: give all 40 characters. Nothing was built."; fi
+
+# RUN-GUARD (OPEN-1418)
+LOCK="${DDP_DEPLOY_LOCK_DIR:-/tmp/deploy-scrapers-image.lock}"
+LOCK_HELD=0
+WORK=
+# On exit: this run's private directory (the build token copy .env is in it) and, LAST, the lock, only if THIS run took it.
+drop_work() { if [ -n "$WORK" ]; then rm -rf "$WORK" || true; fi; }
+drop_lock() { if [ "$LOCK_HELD" = 1 ]; then rm -rf "$LOCK" || true; fi; }
+trap 'drop_work; drop_lock' EXIT
+if ! mkdir "$LOCK" 2>/dev/null; then
+    HOLDER=$(cat "$LOCK/pid" 2>/dev/null || true)
+    if [ -n "$HOLDER" ] && kill -0 "$HOLDER" 2>/dev/null; then
+        die "another deploy-scrapers-image.sh run is in progress (pid $HOLDER, lock $LOCK). Nothing was touched. Wait for it to finish."
+    fi
+    die "the lock $LOCK exists but its holder (pid ${HOLDER:-not recorded}) is not running, or is still starting. If no deploy-scrapers-image.sh run is going, remove it with: rm -rf $LOCK . Nothing was touched."
+fi
+LOCK_HELD=1
+echo "$$" > "$LOCK/pid"
+WORK=$(mktemp -d "$TMPBASE/ddp-open-states-deploy.XXXXXX")
+echo "this run: pid $$, working directory $WORK (removed on exit)"
+# Every file the later steps read from the clone; checked right after the clone and again before the California build.
+need_files() {
+    local f
+    for f in Dockerfile Dockerfile.california check-california-image.sh check-california-in-container.sh california_trial_taskdef.py; do
+        [ -f "$WORK/$f" ] || die "$f is missing from the working directory $WORK ($1). Nothing was pushed or registered."
+    done
+}
 
 say "0a. Which Docker: the test VM on DDP-HOT, never the main VM (OPEN-860)"
 COLIMA_TEST_SH="${DDP_COLIMA_TEST_SH:-$HOME/Developer/repos/ddp-agents/deployment/scripts/colima-test.sh}"
@@ -58,12 +93,13 @@ DOCKER_HOST=$TEST_DOCKER_HOST
 export DOCKER_HOST
 docker info >/dev/null 2>&1 || die "the test Docker VM is set up but not running ($TEST_DOCKER_HOST). Nothing was built. Start it with: $COLIMA_TEST_SH colima start"
 echo "Docker: the test VM ($TEST_DOCKER_HOST)"
-# On exit, success or failure: delete the build token copy, and empty the test VM's build cache (a --no-cache build of both
+# On exit, success or failure: delete the private directory (with the build token copy) and the lock, and empty the test VM's build cache (a --no-cache build of both
 # forks leaves several GB of it; the main VM is never touched).
 cleanup() {
-    rm -f "$WORK/.env"
+    drop_work
     if DOCKER_HOST=$TEST_DOCKER_HOST docker builder prune -af >/dev/null 2>&1; then echo "build cache on the test VM emptied"
     else echo "(could not empty the build cache on the test VM; run: DOCKER_HOST=$TEST_DOCKER_HOST docker builder prune -af)"; fi
+    drop_lock   # last: a new run must not start while this one still prunes the shared test VM's build cache
 }
 trap cleanup EXIT
 
@@ -77,10 +113,10 @@ aws sts get-caller-identity --query Arn --output text
 [ -n "${GITHUB_PERSONAL_ACCESS_TOKEN:-}" ] || die "GITHUB_PERSONAL_ACCESS_TOKEN not set in $DEV_ENV"
 
 say "1. Fresh clone of main + build token (the token copy is deleted when this script exits)"
-rm -rf "$WORK"
 git clone -q --branch main --depth 1 https://github.com/Digital-Democracy-Project/ddp-open-states.git "$WORK"
 cd "$WORK"
 git log --oneline -1
+need_files "the clone of main does not have it"
 cp "$DEV_ENV" .env
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${REPO%%/*}" >/dev/null
 
@@ -99,7 +135,7 @@ say "3. Build (--no-cache is required: both forks are cloned from main at build 
 DOCKER_BUILDKIT=1 docker build --no-cache --platform linux/arm64 \
     --secret id=github_token,env=GITHUB_PERSONAL_ACCESS_TOKEN \
     --build-arg OPENSTATES_CORE_REF="$CORE_REF" \
-    -t "$IMG" -f Dockerfile . 2>&1 | tee "/tmp/deploy-$TAG.log" | tail -15
+    -t "$IMG" -f Dockerfile . 2>&1 | tee "$TMPBASE/deploy-$TAG.log" | tail -15
 # (set -e + pipefail stops the script here if the build failed; the full log is /tmp/deploy-$TAG.log)
 
 say "4. Verify inside the image BEFORE pushing"
@@ -129,11 +165,13 @@ fi
 echo "all image checks passed"
 
 say "4b. California image (OPEN-1131): Dockerfile.california built ON $IMG and checked before anything is pushed"
+cd "$WORK"
+need_files "checked again before the California build"
 CA_TAG="ca-$TAG"
 CA_IMG="$REPO:$CA_TAG"
 echo "building $CA_IMG on $IMG (the shared Dockerfile and image carry no MariaDB; only this one does)"
 DOCKER_BUILDKIT=1 docker build --platform linux/arm64 --build-arg BASE_IMAGE="$IMG" \
-    -t "$CA_IMG" -f Dockerfile.california . 2>&1 | tee "/tmp/deploy-$CA_TAG.log" | tail -8
+    -t "$CA_IMG" -f Dockerfile.california . 2>&1 | tee "$TMPBASE/deploy-$CA_TAG.log" | tail -8
 bash "$WORK/check-california-image.sh" "$CA_IMG"
 echo "California image checks passed"
 
@@ -153,17 +191,17 @@ if [ "${CONFIRM:-}" = "1" ]; then   # opt-in prompt; the default follows the run
     [ "$ans" = "y" ] || [ "$ans" = "Y" ] || { echo "Not registered. $TAG and $CA_TAG are pushed and verified."; exit 0; }
 fi
 aws ecs describe-task-definition --task-definition ddp-scrapers --region "$REGION" \
-    --query taskDefinition > /tmp/taskdef-current.json
+    --query taskDefinition > "$TMPBASE/taskdef-current.json"
 # OPEN-639: the load and archive tasks run from their own family, ddp-scrapers-db, the only one that may carry the
 # database login. It does not exist before the first release with this script; the step below creates it only when
 # AWS says exactly that, and stops on any other failure (an access or network error must never rebuild it and lose
 # its secret).
 set +e
 aws ecs describe-task-definition --task-definition ddp-scrapers-db --region "$REGION" \
-    --query taskDefinition > /tmp/taskdef-db-current.json 2> /tmp/taskdef-db-describe.err
-echo $? > /tmp/taskdef-db-describe.rc
+    --query taskDefinition > "$TMPBASE/taskdef-db-current.json" 2> "$TMPBASE/taskdef-db-describe.err"
+echo $? > "$TMPBASE/taskdef-db-describe.rc"
 set -e
-TAG="$TAG" python3 - <<'EOF'
+TAG="$TAG" TMPBASE="$TMPBASE" python3 - <<'EOF'
 import copy, json, os, re, sys
 
 DB_FAMILY = 'ddp-scrapers-db'
@@ -204,7 +242,8 @@ def names_in(c, key):
     return {x['name'] for x in c.get(key, [])}
 
 
-current = json.load(open('/tmp/taskdef-current.json'))
+T = os.environ['TMPBASE'] + '/taskdef-'   # OPEN-1418: the run's own temp directory (default /tmp)
+current = json.load(open(T + 'current.json'))
 main, main_c = next_revision(current)
 # OPEN-639: collection and probe tasks fetch and parse outside websites and never touch the database, so the
 # ddp-scrapers family must never hold the login (ECS injects a definition's secrets into every task started from it).
@@ -212,12 +251,12 @@ if carries_login(main_c):
     raise SystemExit('ddp-scrapers carries RDS_* or DATABASE_URL entries; they belong on ' + DB_FAMILY +
                      ' only (OPEN-639). Remove them from ddp-scrapers before releasing.')
 
-if open('/tmp/taskdef-db-describe.rc').read().strip() == '0':
-    db, db_c = next_revision(json.load(open('/tmp/taskdef-db-current.json')))
+if open(T + 'db-describe.rc').read().strip() == '0':
+    db, db_c = next_revision(json.load(open(T + 'db-current.json')))
 elif not re.search(r'\(ClientException\) when calling the DescribeTaskDefinition operation: '
-                   r'Unable to describe task definition\.\s*\Z', open('/tmp/taskdef-db-describe.err').read()):
+                   r'Unable to describe task definition\.\s*\Z', open(T + 'db-describe.err').read()):
     raise SystemExit('could not read ' + DB_FAMILY + ' (not a "does not exist" answer), so it is not rebuilt: ' +
-                     open('/tmp/taskdef-db-describe.err').read().strip()[-300:])
+                     open(T + 'db-describe.err').read().strip()[-300:])
 else:
     created = copy.deepcopy(current)
     created['family'] = DB_FAMILY
@@ -285,8 +324,8 @@ print(*report, sep='\n') if report else None
 for td, c in ((main, main_c), (db, db_c)):
     have = {x['name'] for x in c.get('secrets', [])}
     print('RDS secret in ' + td['family'] + ':', 'yes' if SECRET_NAMES <= have else 'no')
-json.dump(main, open('/tmp/taskdef-register.json', 'w'), indent=2)
-json.dump(db, open('/tmp/taskdef-db-register.json', 'w'), indent=2)
+json.dump(main, open(T + 'register.json', 'w'), indent=2)
+json.dump(db, open(T + 'db-register.json', 'w'), indent=2)
 
 # OPEN-1131: California's own family, copied from the NEW ddp-scrapers revision above (same roles, logs, environment and secrets)
 # with the California image tag and size. It is a collection-type task: california_task_definition() refuses a definition that
@@ -296,20 +335,20 @@ from california_trial_taskdef import RELEASE_FAMILY, california_task_definition
 ca = california_task_definition(main, 'ca-' + os.environ['TAG'], RELEASE_FAMILY)
 if any(carries_login(c) for c in ca['containerDefinitions']):
     raise SystemExit(RELEASE_FAMILY + ' would carry RDS_* or DATABASE_URL entries; it must never hold the database login (OPEN-1131)')
-json.dump(ca, open('/tmp/taskdef-ca-register.json', 'w'), indent=2)
+json.dump(ca, open(T + 'ca-register.json', 'w'), indent=2)
 print(RELEASE_FAMILY + ': image', ca['containerDefinitions'][0]['image'] + ', cpu', ca['cpu'] + ', memory', ca['memory'], 'MiB, temporary disk',
       ca['ephemeralStorage']['sizeInGiB'], 'GiB; RDS login: no')
 EOF
 # California's family first (OPEN-1131): nothing launches it until ddp-sync is told to (SYNC-217), so a failure after this line
 # changes nothing that runs. Then the DB family: ddp-sync uses it only for load and archive, so if the last registration fails the
 # collection tasks are still on the previous image, and the printed rollback undoes the earlier ones.
-CA_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json file:///tmp/taskdef-ca-register.json \
+CA_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$TMPBASE/taskdef-ca-register.json" \
         --query 'taskDefinition.revision' --output text)
 echo "registered ddp-scrapers-ca:$CA_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-ca:$CA_REV)"
-DB_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json file:///tmp/taskdef-db-register.json \
+DB_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$TMPBASE/taskdef-db-register.json" \
         --query 'taskDefinition.revision' --output text)
 echo "registered ddp-scrapers-db:$DB_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-db:$DB_REV)"
-REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json file:///tmp/taskdef-register.json \
+REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$TMPBASE/taskdef-register.json" \
         --query 'taskDefinition.revision' --output text)
 
 say "DONE: $TAG and $CA_TAG pushed, task-definition revisions ddp-scrapers:$REV, ddp-scrapers-db:$DB_REV and ddp-scrapers-ca:$CA_REV registered"
