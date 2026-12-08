@@ -3269,7 +3269,7 @@ vt:
 # Wisconsin (OPEN-1235, go-live OPEN-1025): entry only, nothing enrolled, NO timing. Facts from the Fargate probes (v115 100 bills YELLOW, v117 RED, v119 gap10 read still owed: prod notes f5ffee8, 10939bf, 5d8ae81, 967e6fb, ca7bfb6) and scrapers/wi on origin/main
 wi:
   name: Wisconsin
-  status: probing
+  status: scraping
   scraper_module: wi      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:wi/government"
   scrape:
@@ -3288,13 +3288,13 @@ wi:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wi-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
