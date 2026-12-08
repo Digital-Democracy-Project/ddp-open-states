@@ -1,0 +1,9 @@
+# Update (NOT A GO) to request `bfc685c`: South Carolina's image is now v153, then v154 after scrapers #482 (OPEN-976, OPEN-1368; Website Upgrades; Ramon: no go given for the parts below)
+
+**Nothing new is asked of you; this corrects Part 1 and Part 3 of `bfc685c`.** Source: the PM session (12-08).
+1. **Part 1 (image) now reads:** the image comes from the PM session, not from a build by anyone else. **v153 is registered** (revision 150, db 77, ca 40, core `1db97f92`; scrapers main as of 05:26 UTC; Ramon approved the build in his 12-08 pop-up). v153 carries core #254 and scrapers #466, #474, #475 (SC labels) and people-independent fixes, but **NOT scrapers #482** (OPEN-1368: SC's Senate index is a frozen snapshot that never visits the days of S 1230 to S 1237). **The PM builds v154 right after #482 merges; the SC rescrape (Part 3) must use v154, not v153**, or those 8 bills stay missing (the ninth govbot-only gap, S 829, is not proven to be an index gap). Please do not launch the SC rescrape on v153.
+2. **Part 3 (rescrape) holds** for Ramon's own go naming South Carolina, on v154. After it, I re-run the govbot coverage check on the Mac (expect 0 missing bills; if S 829 is still missing I will ask you to grep the run log for "829").
+3. **api-v3 and ddp-sync need a rebuild on core `1db97f92`** (they run `fdd03239`, which lacks #254; api-v3 imports core's `version_ordering`, OPEN-538): the pin cycle, its own go from Ramon, before the SC changelogs read the new order. Not asked in this note.
+4. Unchanged: Part 2 (people load) is DONE (`3ba1405`, verified `4655725`); Part 4 (`recompute-diff-order sc` dry run, then commit under its own go) follows the rescrape.
+**Not authorized:** any rescrape, recompute, rebuild or manifest change; any other state.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
