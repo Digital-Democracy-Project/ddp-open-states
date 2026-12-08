@@ -1,0 +1,8 @@
+# Ramon's own go 12-07 ~22:45 UTC (his answers in my session, not relayed). Voatz stays OFF and untouched.
+1. **ddp-sync update for SYNC-247 (`58c06588` item B):** "Yes, update ddp-sync now (Recommended)". Pull ddp-sync to exactly `b15b758e30493686b1e03f5639ce220d29e33f6e` (two new changes on `99e8f074`), rebuild, restart; in-flight recorded first, done lines read after. Not covered: any other commit.
+2. **West Virginia full 2026 read (`46d5fdc` item 3):** "Yes, run it once (Recommended)": one `openstates-scrape/wv` full read for session 2026, no retry; read back. NOT covered: the recompute commit, the 138-row relabel.
+3. **Delaware recompute commit, 590 (`0da538f3`):** "Yes, commit the 590 (Recommended)": backup, repeat trial must read exactly 590, commit, read back, repeat trial 0; stop and wait for your `reply-verified`.
+4. **Minnesota recompute commit, 776 (`c90b5819` Part C):** "Yes, commit the 776 (Recommended)": backup, repeat trial exactly `corrected=776 nulled=0`, commit with `--expect 776`, B2 checksums unchanged; Part D (the #607 manifest change) NOT covered.
+5. **Iowa refresh commit, 249 (`6eca0a6d` Part B):** "Yes, commit the 249 (Recommended)": fresh trial must read `stale_docs=249`, refused 0, skipped 0 (stop if more or refused above 0), commit, trial after 0, then `recompute-diff-order ia --dry-run` only (no commit).
+6. **Mississippi manual run (`860ce5da` item 3):** "Yes, run it once (Recommended)": one run, weekly default, no retry, report (a) to (d); stop on any failure.
+7. **Texas trials (`bba3b9cf` Part 2 and the broker request's session-row trial):** "Yes, both trials, nothing saved (Recommended)": read only. NOT covered: the Texas commit, the #651 manifest rollout, the real session-row create.
