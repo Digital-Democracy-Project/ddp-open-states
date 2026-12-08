@@ -1698,3 +1698,46 @@ def test_version_stage_gate_falls_back_to_the_note_when_core_has_no_text_hook(mo
     rows = [("04/16/2026", False, "South Carolina", "Committee Report ...")] * 4
     result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "sc")
     assert result == {"total": 4, "no_stage": 4}
+
+
+# ── OPEN-1412: the gate reads every state's own stage rule, so a note-only per-state rule is counted ──────────
+
+class _FakeOrderingTn(_FakeOrdering):
+    """Core with OPEN-1407's rule: Tennessee's "Current Version" is a stage (5) by its own state's rule only."""
+
+    @staticmethod
+    def note_stage(note):
+        return (0, 0.0)
+
+    @staticmethod
+    def version_stage(name, note, text=None):
+        if name == "Tennessee" and note == "Current Version":
+            return (5, 0.0)
+        return (0, 0.0)
+
+
+def test_version_stage_gate_counts_a_note_only_state_rule_tennessee(monkeypatch):
+    # The Tennessee 115th first scrape (tn-3d1f074b7c94): all 53 stored versions are "Current Version".
+    _use_ordering(monkeypatch, _FakeOrderingTn)
+    rows = [("Current Version", False, "Tennessee", None)] * 53
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "tn")
+    assert result == {"total": 53, "no_stage": 0}
+
+
+def test_version_stage_gate_tennessee_rule_does_not_reach_another_state(monkeypatch):
+    _use_ordering(monkeypatch, _FakeOrderingTn)
+    rows = [("Current Version", False, "Kentucky", None)] * 5
+    result = run_version_stage_coverage_gate(Report(), _FakeVersionConn(rows), "ky")
+    assert result == {"total": 5, "no_stage": 5}
+
+
+def test_version_stage_gate_state_aware_reading_equals_note_stage_for_other_states():
+    # With the real core installed: for every state, reading through version_stage (no text) gives the same
+    # stage as note_stage for every real note shape in these tests, except a state's own override.
+    from openstates.utils import version_ordering as vo
+    if not hasattr(vo, "version_stage"):
+        pytest.skip("core without version_stage")
+    notes = ["Ratified", "Bill Text", "Some Unrecognized Thing", "Introduced", "Enrolled", "Amendment HA6031"]
+    for name in ("Alabama", "North Carolina", "Kentucky", "Utah", "Virginia"):
+        for note in notes:
+            assert vo.version_stage(name, note, None)[0] == vo.note_stage(note)[0], (name, note)

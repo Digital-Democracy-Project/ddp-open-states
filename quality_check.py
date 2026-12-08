@@ -1825,7 +1825,10 @@ def run_version_stage_coverage_gate(report, conn, jurisdiction_code):
     rows = cur.fetchall()
     kept = [r for r in rows if not r[1]]
     excluded = len(rows) - len(kept)
-    if version_stage is not None and kept and kept[0][2] in reads_text:
+    if version_stage is not None and kept:
+        # OPEN-1412: every state is read through its own rule (`version_stage(name, note, text)`), not only the
+        # text-reading ones: a note-only per-state rule (Tennessee's "Current Version", OPEN-1407) lives there too.
+        # `text` is None for a state that does not read it; for every other state this equals `note_stage`.
         name = kept[0][2]
         texts = [(note, text) for note, _, _, text in kept]
         return _record_version_stage_coverage(
