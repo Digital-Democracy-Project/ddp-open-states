@@ -2458,7 +2458,7 @@ oh:
 # OPEN-1085: Indiana, status probing (HOLD: nothing enrolled; a draft for review, no go given). Hand-written on the new-jurisdiction shape because the v111 probe's result.json is on the production host.
 in:
   name: Indiana
-  status: probing
+  status: scraping
   scraper_module: in      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:in/government"
   scrape:
@@ -2477,13 +2477,13 @@ in:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no in-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
