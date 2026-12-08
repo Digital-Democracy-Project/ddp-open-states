@@ -1,0 +1,3 @@
+# Ramon's own go, 12-08 ~18:57 UTC (his /go pop-up in the prod session): one core bump, request 1e4d51e Parts B and C
+
+His answer: "Yes, B then C, accept resumed scrapes (Recommended)". The pop-up named: core `4272802bbb05882630996681e6f879f8378631ea`; Part B api-v3 at `a73e9ba6360e7465601c73219b56638e3af247c7` (host checkout brought forward first); Part C ddp-sync at the same core with `DDP_SCRAPERS_SHA=aa83c18b6b36db658598b442320dad0c5032712a` (the scrapers tip at the v159 build, not read from the image; the build fails by itself if wrong). He accepts running Fargate scrapes being resumed as orphaned. `check-core-pin-drift.py --image-core 4272802b ... --sync-container` must exit 0 at the end. Voatz off. Stop and report on any difference; no automatic rollback.
