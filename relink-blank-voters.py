@@ -27,6 +27,30 @@ Cases (OPEN-611, read on the production replica 2026-11-17):
                                   2025's stored end date (2026-07-01) is before his start; the source fix is that
                                   date (OPEN-765). Commit only after OPEN-765 is live: a re-import under the old date
                                   blanks them again. Added 2026-11-22 (Ramon: "Yes, build it", "Yes, fix the end date")
+  sd upper "Nelson (Lauren)" 356  Lauren Nelson (Senate district 18, since 2025-01-14); needs people #74 (OPEN-1259,
+                                  the "Nelson (Lauren)" other name) loaded first, else 0 fill. SD's first scrape stored
+                                  the 356 rows blank because her file lacked that form (the legislature prints
+                                  "Surname (First)" where a surname is shared; four Nelsons). Added 2026-12-03
+  nd lower "Michael Motschenbacher" 1174  Mike Motschenbacher (House district 47; 69: 1157, 69S1: 12, 69S2: 5); needs
+                                  people #136 (OPEN-1332, the "Michael Motschenbacher" other name) loaded first, else 0
+                                  fill. ND's roll calls print his legal first name, his file carried only "Mike".
+                                  Added 2026-12-06
+  ak lower "Rauscher"        297  George Rauscher (House until 2025-11-29, then Senate); needs people #139 (OPEN-1336,
+                                  House roles that cover 2025) loaded first, else 0 fill: the old roles ended 2023-01-16.
+                                  Session 34, 297 roll calls, 87 bills (shared with Tilton). Added 2026-12-06
+  ak lower "Tilton"          297  Cathy Tilton, same cause and same people load as Rauscher. Added 2026-12-06
+  fl lower "Campbell, Daryl" 823  Daryl Campbell (House district 99; 2023: 175, 2024: 167, 2025: 228, 2025B: 1, 2026: 252);
+                                  needs people #144 (the "Campbell, Daryl" alias) loaded first, else 0 fill
+  fl lower "Rayner-Goolsby"  466  Michele Rayner-Goolsby (House district 62; 2023: 458, 2023B: 8); needs people #144
+                                  (the "Rayner-Goolsby" alias) loaded first, else 0 fill
+  fl lower "Altman"           12  Altman, 2023B; a legacy duplicate person file made the bare surname ambiguous in the
+                                  2023B window; needs people #145 (end-dates 6 legacy duplicate roles) loaded first
+  fl lower "Bell"             11  same cause and people load as Altman (2023B)
+  fl lower "Fine"             11  same cause and people load as Altman (2023B)
+  fl lower "Beltran"           8  same cause and people load as Altman (2023B)
+  fl upper "Powell"           11  Bobby Powell (Senate district 24; 2023B), same cause and people load as Altman
+                                  Counts read on the Mac replica 2026-12-08. Florida's Robinson, Alvarez and Holley stay
+                                  blank by decision (fl quality.accepted_unmatched_voters), so they are not cases.
 Journal events (OPEN-1183, `--state ma --events FILE`): the 8 Massachusetts House journal vote events written on 2026-08-23
 by the journal scraper hold 34 blank rows whose names are spelled as the House roll sheet prints them ("Finn *",
 "Moran M.", "Mr. Speaker"). The scraper now spells them as the people data does (scrapers/ma/voter_names.py,
@@ -72,6 +96,17 @@ CASES = [
     ("fl", "lower", "Garcia"),
     ("nc", "lower", "Helfrich"),
     ("nc", "upper", "Tillett"),
+    ("sd", "upper", "Nelson (Lauren)"),
+    ("nd", "lower", "Michael Motschenbacher"),
+    ("ak", "lower", "Rauscher"),
+    ("ak", "lower", "Tilton"),
+    ("fl", "lower", "Campbell, Daryl"),
+    ("fl", "lower", "Rayner-Goolsby"),
+    ("fl", "lower", "Altman"),
+    ("fl", "lower", "Bell"),
+    ("fl", "lower", "Fine"),
+    ("fl", "lower", "Beltran"),
+    ("fl", "upper", "Powell"),
 ]
 
 

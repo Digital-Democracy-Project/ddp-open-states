@@ -3163,11 +3163,11 @@ def test_gate_d_records_the_dry_scrapes_own_requests_and_not_later_ones(tmp_path
     summ = {}
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=3, response_summary=summ)
     folder = tmp_path / "data" / "_probe" / "ri" / "responses"
-    assert sorted(os.listdir(folder)) == ["response_001_GET_index.body", "response_002_POST_search.body", "response_003_POST_search.body"]
+    assert sorted(os.listdir(folder)) == ["request-log.jsonl", "response_001_GET_index.body", "response_002_POST_search.body", "response_003_POST_search.body"]
     assert result.status == "pass" and len(summ["saved"]) == 3 and summ["seen"] == 4
     assert any(d.startswith("responses: 3 of up to 3 saved from 4 request(s)") for d in result.details)
     assert any(d.startswith("responses: POST status.rilegislature.gov/search: status 200") for d in result.details)
-    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "ri", "bill_1.json")]  # responses are not sample files
+    assert sorted(vj.sample_manifest(str(tmp_path / "data"))) == [os.path.join("_probe", "ri", "bill_1.json"), os.path.join("_probe", "ri", "responses", "request-log.jsonl")]  # saved bodies are not sample files; the request log is (OPEN-1287)
 
 
 def test_gate_d_default_records_nothing_and_changes_nothing(tmp_path, monkeypatch):
@@ -3215,7 +3215,7 @@ def test_gate_d_stops_recording_before_the_page_saver_runs(tmp_path, monkeypatch
     vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=5, response_summary=summ,
                   save_pages_urls=[f"{_RI}/page"], page_summary=pages)
     assert pages["gets"] == 1 and len(pages["saved"]) == 1  # the page saver did fetch
-    assert os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses") == ["response_001_POST_search.body"] and summ["seen"] == 1
+    assert sorted(os.listdir(tmp_path / "data" / "_probe" / "ri" / "responses")) == ["request-log.jsonl", "response_001_POST_search.body"] and summ["seen"] == 1
 
 
 # ── OPEN-1127: a raised HTTPError (the refusal) is saved too, so Illinois' 403 can be read ──
@@ -3351,7 +3351,7 @@ def test_gate_d_a_refused_request_is_saved_reported_and_gate_a_style_error_text_
     summ = {}
     rec, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(tmp_path / "b"), record_responses=2, response_summary=summ)
     assert plain.status == rec.status == "fail" and plain.summary == rec.summary  # the error line is identical to today
-    assert os.listdir(tmp_path / "b" / "_probe" / "il" / "responses") == ["error_001_GET_GetGeneralAssemblies.http"]
+    assert sorted(os.listdir(tmp_path / "b" / "_probe" / "il" / "responses")) == ["error_001_GET_GetGeneralAssemblies.http", "request-log.jsonl"]
     assert any("refused, status 403" in d for d in rec.details) and len(summ["errors"]) == 1
     assert not (tmp_path / "a" / "_probe" / "il" / "responses").exists()
 
@@ -3467,7 +3467,7 @@ def test_gate_a_and_gate_d_share_the_cap_of_five_refusals(tmp_path, monkeypatch)
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(Scraper), "il", None, 5, str(data), record_responses=2, response_summary=summary)
 
     assert len(summary["errors"]) == 5 and summary["errors_over_cap"] == 2
-    assert sorted(os.listdir(out)) == [f"error_{n:03d}_GET_{slug}.http" for n, slug in
+    assert sorted(f for f in os.listdir(out) if f != "request-log.jsonl") == [f"error_{n:03d}_GET_{slug}.http" for n, slug in
                                        enumerate(["API-Legislation-GetGeneralAssemblies"] * 3 + ["e0", "e1"], start=1)]
     assert any("2 more not saved (cap reached)" in d for d in result.details)
 
@@ -4116,3 +4116,331 @@ def test_main_gives_gate_d_max_page_mb_only_for_save_pages_and_only_when_asked(t
     assert seen["max_page_mb"] == 32
     run(["--save-pages", _CO_PAGES[0]])
     assert "max_page_mb" not in seen
+
+
+# ── OPEN-1287: --record-responses also writes request-log.jsonl (every request, in order) and gate D reads it ──
+
+_WI = "https://docs.legis.wisconsin.gov"
+
+
+class _Hop:
+    def __init__(self, url):
+        self.url = url
+
+
+class _LogResp(_Resp):
+    def __init__(self, body, status=200, history=0, url=None):
+        super().__init__(body, status)
+        self.history, self.url = [_Hop("x")] * history, url
+
+
+class _LogHTTPError(Exception):
+    def __init__(self, response):
+        super().__init__("refused")
+        self.response = response
+
+
+class _LogClock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+class _LogScraper(_RecScraper):
+    """A scraper whose answers are a script: url -> (status, hops, final url, raises). `clock` moves by `step` before each request."""
+
+    def __init__(self, script, clock, step=10):
+        super().__init__()
+        self.script, self.clock, self.step = script, clock, step
+
+    def request(self, method, url, **kw):
+        self.clock.now += self.step
+        status, hops, final, raises = self.script.get(url, (200, 0, None, False))
+        resp = _LogResp(b"<html>x</html>", status, hops, final or url)
+        if raises:
+            raise _LogHTTPError(resp)
+        return resp
+
+
+def _logged(tmp_path, script, urls, step=10, **kw):
+    clock = _LogClock()
+    log = vj.RequestLog(clock=clock, **kw)
+    sc = _LogScraper(script, clock, step)
+    summary = vj.record_scraper_responses(sc, 5, str(tmp_path / "responses"), request_log=log)
+    for u in urls:
+        try:
+            sc.get(u)
+        except _LogHTTPError:
+            pass
+    stats = log.write(str(tmp_path / "responses"))
+    lines = [json.loads(x) for x in (tmp_path / "responses" / "request-log.jsonl").read_text().splitlines()]
+    return summary, stats, lines
+
+
+def test_request_log_has_a_line_per_request_in_order_for_200_302_then_200_and_429(tmp_path):
+    bill = f"{_WI}/2025/related/bills/assembly/ab1?key=SECRET&q=1"
+    vote1, vote2 = f"{_WI}/document/votes/2025/av0300", f"{_WI}/document/votes/2025/av0301"
+    script = {
+        bill: (200, 0, None, False),
+        vote1: (200, 1, f"{_WI}/2025/related/votes/assembly/av0300", False),   # 302 then 200
+        vote2: (429, 1, f"{_WI}/2025/related/votes/assembly/av0301?token=SECRET2", True),    # refused on the redirect target
+    }
+    _, stats, lines = _logged(tmp_path, script, [bill, vote1, vote2])
+    body, end = lines[:-1], lines[-1]
+    assert [(e["n"], e["t"], e["method"], e["status"], e["hops"], e["saved"]) for e in body] == [
+        (1, 0.0, "GET", 200, 0, True), (2, 10.0, "GET", 200, 1, True), (3, 20.0, "GET", 429, 1, True)]
+    assert body[0]["url"] == f"{_WI}/2025/related/bills/assembly/ab1" and "SECRET" not in json.dumps(lines)  # the query is dropped, also from the redirect target
+    assert body[1]["kind"] == body[2]["kind"] == "docs.legis.wisconsin.gov/document/votes/N/avN"
+    assert body[1]["since_same_kind"] is None and body[2]["since_same_kind"] == 10.0  # the first of its kind says so
+    assert body[2]["final_url"] == f"{_WI}/2025/related/votes/assembly/av0301" and "final_url" not in body[0]
+    assert end["end"] and end["requests"] == 3 and end["lines_written"] == 3 and end["cut"] is False
+    assert stats["refusals"] == [{"n": 3, "t": 20.0, "status": 429, "kind": body[2]["kind"], "hops": 1, "since_same_kind": 10.0,
+                                  "final_url": body[2]["final_url"]}]
+
+
+def test_request_log_notes_a_request_that_failed_without_an_answer(tmp_path):
+    class Boom(_RecScraper):
+        def request(self, *a, **kw):
+            raise TimeoutError("read timed out")
+
+    log = vj.RequestLog(clock=_LogClock())
+    sc = Boom()
+    vj.record_scraper_responses(sc, 5, str(tmp_path / "r"), request_log=log)
+    with pytest.raises(TimeoutError):
+        sc.get(f"{_WI}/x")
+    assert [(e["status"], e["hops"], e["error"]) for e in log.lines] == [(None, 0, "TimeoutError")]
+
+
+def test_request_log_is_cut_at_the_cap_says_so_and_still_counts_refusals(tmp_path):
+    urls = [f"{_WI}/p/{i}" for i in range(6)]
+    script = {urls[5]: (429, 0, None, True)}
+    _, stats, lines = _logged(tmp_path, script, urls, max_lines=3)
+    assert len(lines) == 4 and lines[-1] == {**lines[-1], "end": True, "requests": 6, "lines_written": 3, "cut": True, "line_cap": 3}
+    assert stats["cut"] and stats["requests"] == 6 and [r["n"] for r in stats["refusals"]] == [6]  # the refusal is past the cap, still listed
+    assert vj.MAX_REQUEST_LOG_LINES == 2000
+
+
+def test_gate_d_prints_the_request_count_refusals_and_gap_and_keeps_the_log_in_the_manifest(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("GET", "/"), ("GET", "/votes/1"), ("GET", "/votes/2")])
+    real = cls.request
+
+    def request(self, method, url, **kw):
+        if url.endswith("/votes/2"):
+            raise _LogHTTPError(_LogResp(b"slow down", 429, 1, url + "/final"))
+        return real(self, method, url, **kw)
+
+    cls.request = request
+    summ = {}
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"), record_responses=3, response_summary=summ)
+    d = result.details
+    assert any(x.startswith("request log: 3 request(s) made by the scraper, 3 line(s) in request-log.jsonl (not cut)") for x in d)
+    assert any(x.startswith("request log: 1 refusal(s) (403/429) at request number(s) 3") for x in d)
+    assert any("request 3: status 429" in x and "1 redirect hop(s)" in x and "s after the previous request of its kind" in x
+               and "/votes/N" in x for x in d)
+    assert summ["request_log"]["refusals"][0]["n"] == 3
+    folder = tmp_path / "data" / "_probe" / "ri" / "responses"
+    assert (folder / "request-log.jsonl").exists()
+    assert os.path.join("_probe", "ri", "responses", "request-log.jsonl") in vj.sample_manifest(str(tmp_path / "data"))
+
+
+def test_a_probe_without_record_responses_writes_no_request_log(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    cls = _recording_scraper_class([("GET", "/")])
+    result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"))
+    assert not (tmp_path / "data" / "_probe" / "ri" / "responses").exists()
+    assert not any(x.startswith("request log:") for x in result.details)
+
+
+# ── OPEN-1415: --only-bills samples a given list instead of the first N ──────
+
+
+class _IdObj(_Obj):
+    def __init__(self, kind, name):
+        super().__init__(kind, name)
+        self.identifier = name.split("-")[0]
+
+
+def _id_scrape(*groups):
+    for votes, bill in groups:
+        for i in range(votes):
+            yield _IdObj("vote_event", f"{bill}-v{i}")
+        yield _IdObj("bill", bill)
+
+
+def test_only_bills_keeps_just_the_listed_groups_and_counts_nothing_else():
+    tally = {}
+    groups = [(0, "A1"), (2, "A2"), (1, "S3"), (3, "A4"), (0, "S5")]
+    kept = list(vj.cap_scrape_output(_id_scrape(*groups), 10, 6, tally, only_bills=["S3", "A4"]))
+    assert [o.name for o in kept] == ["S3-v0", "S3", "A4-v0", "A4-v1", "A4-v2", "A4"]
+    assert tally["bills"] == 2 and tally["votes"] == 4 and tally["objects"] == 6  # the skipped A2's votes did not use the cap of 6
+    assert tally["stopped_by"] == "bill list done" and tally["missing"] == []
+
+
+def test_only_bills_reports_ids_never_seen_and_ignores_votes_without_their_bill():
+    tally = {}
+    source = list(_id_scrape((1, "A1"), (1, "A2"))) + [_IdObj("vote_event", "A9-v0")]
+    kept = list(vj.cap_scrape_output(iter(source), 10, 100, tally, only_bills=["A2", "S77"]))
+    assert [o.name for o in kept] == ["A2-v0", "A2"]
+    assert tally["stopped_by"] == "scraper finished" and tally["missing"] == ["S77"]
+
+
+def test_only_bills_default_is_the_old_behaviour():
+    tally_a, tally_b = {}, {}
+    a = list(vj.cap_scrape_output(_id_scrape((1, "A1"), (1, "A2")), 1, 100, tally_a))
+    b = list(vj.cap_scrape_output(_id_scrape((1, "A1"), (1, "A2")), 1, 100, tally_b, only_bills=None))
+    assert [o.name for o in a] == [o.name for o in b] == ["A1-v0", "A1"] and tally_a == tally_b
+
+
+def test_only_bills_object_cap_still_applies_to_the_wanted_ones():
+    tally = {}
+    kept = list(vj.cap_scrape_output(_id_scrape((5, "A1"), (0, "A2")), 10, 3, tally, only_bills=["A1", "A2"]))
+    assert kept == [] and tally["stopped_by"] == "object cap"
+
+
+def test_only_bills_flag_is_fargate_only_and_needs_room_in_sample_bills():
+    import pytest
+    for argv in (["nj", "--only-bills", "A1,S2"], ["nj", "--fargate", "--sample-bills", "1", "--only-bills", "A1,S2"],
+                 ["nj", "--fargate", "--only-bills", "A1;rm"], ["nj", "--fargate", "--only-bills", "A1,A1"]):
+        with pytest.raises(SystemExit):
+            vj.main(argv)
+
+
+# ── OPEN-1417: --save-pages also saves PDFs and text types (raw bytes, size cap, type + size + sha256 recorded) ──
+
+_PDF = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" + bytes(range(256)) * 4  # binary, not valid UTF-8
+_CSV = b"session,start,end\n2025B,2025-08-21,2025-08-26\n"
+_JSON = b'{"sessions": ["2025B"]}'
+_XML = b"<?xml version='1.0'?><sessions><s>2025B</s></sessions>"
+_PUB = [f"{_CO_HOST}/publication/{n}" for n in ("journal.pdf", "dates.csv", "data.json", "feed.xml", "notes.txt")]
+
+
+def _typed(body, ctype):
+    return (body, 200, {"Content-Type": ctype})
+
+
+def test_save_pages_saves_a_pdf_and_a_csv_as_raw_bytes_with_type_size_and_sha256(tmp_path):
+    import hashlib
+
+    src = _PageSource({_PUB[0]: _typed(_PDF, "application/pdf"), _PUB[1]: _typed(_CSV, "text/csv; charset=utf-8")})
+    summary, src, _, out = _pages(tmp_path, _PUB[:2], src, typed=True)
+    assert sorted(os.listdir(out)) == ["page_publication-dates-csv.csv", "page_publication-journal-pdf.pdf"]
+    assert (out / "page_publication-journal-pdf.pdf").read_bytes() == _PDF  # byte for byte, no decoding
+    assert (out / "page_publication-dates-csv.csv").read_bytes() == _CSV
+    pdf, csv_ = summary["saved"]
+    assert (pdf["content_type"], pdf["bytes"], pdf["sha256"]) == ("application/pdf", len(_PDF), hashlib.sha256(_PDF).hexdigest())
+    assert (csv_["content_type"], csv_["bytes"], csv_["sha256"]) == ("text/csv", len(_CSV), hashlib.sha256(_CSV).hexdigest())  # parameters dropped
+    lines = vj.page_report_lines(summary, _SCRAPER_HEADERS)
+    assert "type application/pdf" in lines[1] and f"sha256 {pdf['sha256']}" in lines[1] and f"{len(_PDF)} bytes" in lines[1]
+    assert src.gets == _PUB[:2] and summary["gets"] == 2  # one GET per address
+
+
+def test_save_pages_saves_json_xml_and_plain_text_with_their_own_extensions(tmp_path):
+    src = _PageSource({_PUB[2]: _typed(_JSON, "application/json"), _PUB[3]: _typed(_XML, "text/xml"), _PUB[4]: _typed(b"hello", "text/plain"),
+                       _PUB[0]: _typed(_XML, "application/xml")})
+    summary, _, _, out = _pages(tmp_path, [_PUB[2], _PUB[3], _PUB[4], _PUB[0]], src, typed=True)
+    assert [e["content_type"] for e in summary["saved"]] == ["application/json", "text/xml", "text/plain", "application/xml"]
+    assert sorted(os.listdir(out)) == ["page_publication-data-json.json", "page_publication-feed-xml.xml",
+                                       "page_publication-journal-pdf.xml", "page_publication-notes-txt.txt"]
+
+
+def test_save_pages_over_the_cap_is_skipped_with_its_size_and_nothing_is_written(tmp_path):
+    big = b"%PDF-1.4\n" + b"x" * 2000
+    src = _PageSource({_PUB[0]: _typed(big, "application/pdf"), _PUB[1]: _typed(_CSV, "text/csv")})
+    summary, _, _, out = _pages(tmp_path, _PUB[:2], src, typed=True, max_bytes=1000)
+    assert summary["skipped_oversize"] == 1 and [e["file"] for e in summary["saved"]] == ["page_publication-dates-csv.csv"]
+    entry = summary["pages"][0]
+    assert entry["bytes"] == len(big) and entry["content_type"] == "application/pdf" and "sha256" not in entry and entry["outcome"].startswith("skipped: over")
+    assert os.listdir(out) == ["page_publication-dates-csv.csv"]  # the over-cap file is not on disk, not even a truncated copy
+    assert f"{len(big)} bytes" in vj.page_report_lines(summary, None)[1]
+
+
+def test_save_pages_stops_at_a_refusal_for_a_pdf_run_too(tmp_path):
+    src = _PageSource({_PUB[1]: (b"", 406)})
+    summary, src, _, out = _pages(tmp_path, _PUB[:3], src, typed=True)
+    assert src.gets == _PUB[:2] and summary["saved"] != [] and "406" in summary["stopped"]
+    assert summary["pages"][2]["outcome"].startswith("not requested")
+
+
+def test_save_pages_a_pdf_link_that_answers_an_error_page_ends_the_run(tmp_path):
+    src = _PageSource({_PUB[0]: _typed(b"<html>Access denied</html>", "application/pdf")})
+    summary, src, _, out = _pages(tmp_path, _PUB[:2], src, typed=True)
+    assert src.gets == _PUB[:1] and summary["saved"] == [] and "not a PDF" in summary["stopped"]
+
+
+def test_save_pages_a_pdf_without_a_content_type_is_recognised_by_its_first_bytes(tmp_path):
+    src = _PageSource({_PUB[0]: (_PDF, 200)})
+    summary, _, _, out = _pages(tmp_path, _PUB[:1], src, typed=True)
+    assert os.listdir(out) == ["page_publication-journal-pdf.pdf"] and summary["saved"][0]["content_type"] == "application/pdf"
+
+
+def test_save_pages_text_types_are_not_checked_for_challenge_wording(tmp_path):
+    csv_with_word = b"note\ncaptcha was mentioned here\n"
+    summary, _, _, out = _pages(tmp_path, _PUB[1:2], _PageSource({_PUB[1]: _typed(csv_with_word, "text/csv")}), typed=True)
+    assert summary["stopped"] is None and len(summary["saved"]) == 1
+
+
+def test_save_pages_html_is_unchanged_by_typed(tmp_path):
+    answers = {_CO_PAGES[0]: _typed(_PAGE_HTML, "text/html; charset=utf-8"), _CO_PAGES[1]: (_PAGE_HTML, 200)}
+    summary, _, _, out = _pages(tmp_path, _CO_PAGES[:2], _PageSource(answers), typed=True)
+    assert sorted(os.listdir(out)) == ["page_bills-HB26-1033.html", "page_bills-SB26-080.html"]
+    assert [e["content_type"] for e in summary["saved"]] == ["text/html", None]
+    assert (out / "page_bills-HB26-1033.html").read_bytes() == _PAGE_HTML
+    # and a challenge page is still caught as before
+    src = _PageSource({_CO_PAGES[0]: _typed(b"<html>Just a moment...</html>", "text/html")})
+    summary, _, _, _ = _pages(tmp_path / "c", _CO_PAGES[:2], src, typed=True)
+    assert summary["saved"] == [] and "challenge" in summary["stopped"]
+
+
+def test_save_pages_without_typed_keeps_every_answer_as_html_as_before(tmp_path):
+    """The bill-pages and vote-pages lists do not pass typed: a PDF-looking or CSV answer is judged and named as HTML, exactly as before."""
+    src = _PageSource({_PUB[1]: _typed(_CSV, "text/csv")})
+    summary, _, _, out = _pages(tmp_path, _PUB[1:2], src)
+    assert os.listdir(out) == ["page_publication-dates-csv.html"]
+    # and the output keeps exactly its old shape: no new field in any entry, no new text in the report line
+    assert set(summary["pages"][0]) == {"url", "status", "bytes", "outcome"} and set(summary["saved"][0]) == {"file", "url", "bytes"}
+    assert "sha256" not in vj.page_report_lines(summary, None)[1] and "type " not in vj.page_report_lines(summary, None)[1]
+
+
+def test_save_pages_report_and_result_hold_no_request_header_cookie_key_or_query_value(tmp_path):
+    import json as _json
+
+    secret_headers = {"User-Agent": "Mozilla/5.0 SECRET-UA", "Cookie": "sid=SECRET-COOKIE", "Accept": "x"}
+    answers = {_PUB[0]: (_PDF, 200, {"Content-Type": "application/pdf; boundary=SECRET-PARAM", "Set-Cookie": "sid=SECRET-SET"})}
+    clock, source, out = _Clock(), _PageSource(answers, need=None), tmp_path / "pages"
+    summary = vj.save_pages(source.get, _PUB[:1], {"leg.colorado.gov"}, str(out), headers=secret_headers, clock=clock, sleep=clock.sleep, typed=True)
+    blob = _json.dumps(summary) + "\n".join(vj.page_report_lines(summary, secret_headers))
+    assert "SECRET" not in blob and "sid=" not in blob  # only header NAMES appear, never a value, and no response header at all
+    assert "Cookie" in blob
+
+
+def test_the_sample_tarball_keeps_a_saved_pdf_byte_for_byte(tmp_path):
+    import io, tarfile
+
+    summary, _, _, out = _pages(tmp_path / "w", _PUB[:1], _PageSource({_PUB[0]: _typed(_PDF, "application/pdf")}), typed=True)
+    probe = tmp_path / "root" / "_probe" / "co" / "pages"
+    os.makedirs(probe)
+    (probe / "page_publication-journal-pdf.pdf").write_bytes(_PDF)
+    uploaded = {}
+
+    class _S3:
+        def put_object(self, Bucket, Key, Body):
+            uploaded[Key.rsplit("/", 1)[1]] = Body
+
+    vj.upload_probe_output(_S3(), "b", "dev", "co", "r1", "report", {}, str(tmp_path / "root"))
+    with tarfile.open(fileobj=io.BytesIO(uploaded["sample.tar.gz"]), mode="r:gz") as tar:
+        assert tar.extractfile("_probe/co/pages/page_publication-journal-pdf.pdf").read() == _PDF
+
+
+def test_gate_d_save_pages_saves_a_pdf_but_the_bill_pages_list_does_not_change(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    real = vj.save_pages
+    monkeypatch.setattr(vj, "save_pages", lambda *a, **kw: real(*a, **{**kw, "sleep": lambda s: None}))
+    for label, kwargs, name in (("pages", {}, "page_publication-journal-pdf.pdf"), ("bill", {"bill_pages": True}, "page_publication-journal-pdf.html")):
+        src = _PageSource({_PUB[0]: _typed(_PDF, "application/pdf")})
+        cls = _scraper_with_module_headers(src, tmp_path / label, _SCRAPER_HEADERS)
+        summ = {}
+        vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / label / "data"), save_pages_urls=_PUB[:1], page_summary=summ, **kwargs)
+        assert [e["file"] for e in summ["saved"]] == [name], label

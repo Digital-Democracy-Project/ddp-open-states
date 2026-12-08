@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -29,41 +30,39 @@ ADDR = {"TASK_RDS_HOST": "db.example.internal", "TASK_RDS_PORT": "5432", "TASK_R
 
 def _snippet():
     text = open(os.path.join(HERE, "deploy-scrapers-image.sh")).read()
-    m = re.search(r"TAG=\"\$TAG\" python3 - <<'EOF'\n(.*?)\nEOF\n", text, re.S)
+    m = re.search(r"TAG=\"\$TAG\" TMPBASE=\"\$TMPBASE\" python3 - <<'EOF'\n(.*?)\nEOF\n", text, re.S)
     assert m, "the register step's embedded Python was not found"
     return m.group(1)
 
 
 def _register(tmp_path, current, db_current=None, **env):
     """Run the step; returns (process, the ddp-scrapers definition to register, the ddp-scrapers-db one)."""
-    paths = {name: str(tmp_path / name) for name in ("cur.json", "db.json", "reg.json", "dbreg.json", "rc", "err", "careg.json")}
-    src = (_snippet().replace("/tmp/taskdef-current.json", paths["cur.json"])
-           .replace("/tmp/taskdef-db-current.json", paths["db.json"])
-           .replace("/tmp/taskdef-db-describe.rc", paths["rc"])
-           .replace("/tmp/taskdef-db-describe.err", paths["err"])
-           .replace("/tmp/taskdef-register.json", paths["reg.json"])
-           .replace("/tmp/taskdef-db-register.json", paths["dbreg.json"])
-           .replace("/tmp/taskdef-ca-register.json", paths["careg.json"]))
-    (tmp_path / "cur.json").write_text(json.dumps(current))
+    # the step reads and writes its files under $TMPBASE (OPEN-1418): the test's own folder
+    names = {"cur.json": "taskdef-current.json", "db.json": "taskdef-db-current.json", "reg.json": "taskdef-register.json",
+             "dbreg.json": "taskdef-db-register.json", "rc": "taskdef-db-describe.rc", "err": "taskdef-db-describe.err",
+             "careg.json": "taskdef-ca-register.json"}
+    paths = {k: str(tmp_path / v) for k, v in names.items()}
+    src = _snippet()
+    (tmp_path / names["cur.json"]).write_text(json.dumps(current))
     if isinstance(db_current, dict):
-        (tmp_path / "db.json").write_text(json.dumps(db_current))
-        (tmp_path / "rc").write_text("0\n")
-        (tmp_path / "err").write_text("")
+        (tmp_path / names["db.json"]).write_text(json.dumps(db_current))
+        (tmp_path / names["rc"]).write_text("0\n")
+        (tmp_path / names["err"]).write_text("")
     else:  # the describe failed; db_current is its error text (None: the family does not exist yet)
-        (tmp_path / "db.json").write_text("")
-        (tmp_path / "rc").write_text("254\n")
-        (tmp_path / "err").write_text(db_current or NOT_FOUND)
+        (tmp_path / names["db.json"]).write_text("")
+        (tmp_path / names["rc"]).write_text("254\n")
+        (tmp_path / names["err"]).write_text(db_current or NOT_FOUND)
     for name in ("reg.json", "dbreg.json", "careg.json"):
         if os.path.exists(paths[name]):
             os.remove(paths[name])
     run_env = {k: v for k, v in os.environ.items()
                if not k.startswith("TASK_") and k not in ("DB_DROP_PLAIN_ENV", "COLLECTION_PLAIN_TO_SECRET")}
-    run_env.update(TAG="v99", **env)
+    run_env.update(TAG="v99", TMPBASE=str(tmp_path), **env)
     # cwd = this folder: the step imports california_trial_taskdef from the clone it runs in (OPEN-1131)
     proc = subprocess.run([sys.executable, "-c", src], env=run_env, capture_output=True, text=True, cwd=HERE)
     if proc.returncode != 0:
         return proc, None, None
-    return proc, json.loads((tmp_path / "reg.json").read_text()), json.loads((tmp_path / "dbreg.json").read_text())
+    return proc, json.loads((tmp_path / names["reg.json"]).read_text()), json.loads((tmp_path / names["dbreg.json"]).read_text())
 
 
 def _current(family="ddp-scrapers", **container):
@@ -358,16 +357,22 @@ def _stand_ins(tmp_path, check_rc=0, check_msg="", info_ok=True, prune_ok=True, 
     return colima, bin_dir, log
 
 
+def _own_tmp(tmp_path):
+    """OPEN-1418: a test run never touches the real /tmp working directory, logs, task-definition files or lock."""
+    (tmp_path / "scratch").mkdir(exist_ok=True)
+    return {"DDP_DEPLOY_TMP": str(tmp_path / "scratch"), "DDP_DEPLOY_LOCK_DIR": str(tmp_path / "scratch" / "lock")}
+
+
 def _run_script(tmp_path, **kw):
     colima, bin_dir, log = _stand_ins(tmp_path, **kw)
-    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(colima)}
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(colima), **_own_tmp(tmp_path)}
     proc = subprocess.run(["bash", os.path.join(HERE, "deploy-scrapers-image.sh")], env=env, capture_output=True, text=True)
     return proc, (log.read_text() if log.exists() else "")
 
 
 def _block():
     """The script's own "0a. Which Docker" block and its cleanup trap, run alone."""
-    m = re.search(r'(say "0a\. Which Docker.*?\ntrap cleanup EXIT\n)', _script_text(), re.S)
+    m = re.search(r'(# RUN-GUARD.*?\ntrap cleanup EXIT\n)', _script_text(), re.S)
     assert m, "the Which Docker block was not found"
     return m.group(1)
 
@@ -375,8 +380,8 @@ def _block():
 def _run_block(tmp_path, tail="exit 0", **kw):
     colima, bin_dir, log = _stand_ins(tmp_path, **kw)
     prelude = ('say() { printf "\\n==> %s\\n" "$*"; }\ndie() { printf "\\nSTOP: %s\\n" "$*" >&2; exit 1; }\n'
-               f'WORK={tmp_path}/work\nset -euo pipefail\n')
-    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(colima)}
+               f'TMPBASE={tmp_path}/scratch\nset -euo pipefail\n')
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(colima), **_own_tmp(tmp_path)}
     proc = subprocess.run(["bash", "-c", prelude + _block() + tail], env=env, capture_output=True, text=True)
     return proc, (log.read_text() if log.exists() else "")
 
@@ -391,7 +396,7 @@ def test_test_vm_down_stops_the_script_before_any_docker_aws_or_git_call(tmp_pat
 
 def test_a_missing_colima_test_script_stops_it_too_and_never_falls_back(tmp_path):
     colima, bin_dir, log = _stand_ins(tmp_path)
-    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(tmp_path / "nope.sh")}
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(tmp_path / "nope.sh"), **_own_tmp(tmp_path)}
     proc = subprocess.run(["bash", os.path.join(HERE, "deploy-scrapers-image.sh")], env=env, capture_output=True, text=True)
     assert proc.returncode != 0 and "cannot be used" in proc.stderr
     assert not log.exists()
@@ -449,7 +454,7 @@ def test_a_docker_host_in_the_dev_env_file_never_moves_the_build_or_the_cleanup_
     env_dir = tmp_path / "Developer" / "repos" / "ddp-open-states-dev"
     env_dir.mkdir(parents=True)
     (env_dir / ".env").write_text("DOCKER_HOST=unix:///Users/x/.colima/default/docker.sock\n")
-    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(colima)}
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "DDP_COLIMA_TEST_SH": str(colima), **_own_tmp(tmp_path)}
     proc = subprocess.run(["bash", os.path.join(HERE, "deploy-scrapers-image.sh")], env=env, capture_output=True, text=True)
     assert proc.returncode != 0 and "GITHUB_PERSONAL_ACCESS_TOKEN not set" in proc.stderr
     docker_calls = [l for l in log.read_text().splitlines() if l.startswith("docker ")]
@@ -487,7 +492,7 @@ def test_the_runbooks_manual_steps_stop_unless_the_test_host_is_really_set():
 
 
 def _ca(tmp_path):
-    return json.loads((tmp_path / "careg.json").read_text())
+    return json.loads((tmp_path / "taskdef-ca-register.json").read_text())
 
 
 def _no_login(td):
@@ -542,18 +547,23 @@ def test_the_california_family_follows_every_release_by_deriving_from_the_new_ta
     assert proc.returncode == 0
 
 
-def _release_run(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None):
-    """Run the REAL release script end to end with stand-in docker, aws, git and colima commands that only log what they are asked."""
+def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None, missing=(), hold=False, rm_ca_at_build=False, hold_prune=False):
+    """The stand-ins for a release run: returns (env, calls.log path). missing: files the stand-in clone lacks. hold: `docker info`
+    blocks until tmp_path/go exists (and touches tmp_path/started first). rm_ca_at_build: the shared build deletes
+    Dockerfile.california from the working directory, as the 12-08 failure looked."""
     bindir, home, log = tmp_path / "bin", tmp_path / "home", tmp_path / "calls.log"
-    bindir.mkdir()
-    (home / "Developer/repos/ddp-open-states-dev").mkdir(parents=True)
+    bindir.mkdir(exist_ok=True)
+    (home / "Developer/repos/ddp-open-states-dev").mkdir(parents=True, exist_ok=True)
     (home / "Developer/repos/ddp-open-states-dev/.env").write_text("GITHUB_PERSONAL_ACCESS_TOKEN=x\n")
     (tmp_path / "colima-test.sh").write_text('case "$1" in docker-host) echo unix:///stub.sock;; esac\n')
     taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "executionRoleArn": "arn:role/e",
                           "containerDefinitions": [{"name": "scraper", "image": "stub/ddp-scrapers:v69", "environment": []}]})
-    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py"))
+    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py") if f not in missing)
     stubs = {
-        "docker": ('case "$*" in *"push"*ca-v*) ' + ("exit 1" if fail_ca_push else "true") + ';; *os-update*) printf "RC=0\\nSSL=0\\nbill: 1\\n";; *DDP_CORE_COMMIT*) echo '
+        "docker": ((f'case "$1" in info) touch "{tmp_path}/started"; while [ ! -f "{tmp_path}/go" ]; do sleep 0.1; done;; esac; ' if hold else "")
+                  + ('case "$*" in *"-f Dockerfile ."*) rm -f Dockerfile.california;; esac; ' if rm_ca_at_build else "")
+                  + (f'case "$1" in builder) touch "{tmp_path}/pruning"; while [ ! -f "{tmp_path}/go" ]; do sleep 0.1; done;; esac; ' if hold_prune else "")
+                  + 'case "$*" in *"push"*ca-v*) ' + ("exit 1" if fail_ca_push else "true") + ';; *os-update*) printf "RC=0\\nSSL=0\\nbill: 1\\n";; *DDP_CORE_COMMIT*) echo '
                    '1111111111111111111111111111111111111111;; *mariadbd*) ' + ("exit 1" if fail_check else "true") + ';; esac; exit 0'),
         "git": f'[ "$1" = clone ] || exit 0; for last; do :; done; mkdir -p "$last"; cp {files} "$last"/',
         "aws": (f"case \"$*\" in *describe-images*) echo v68 v69;; *describe-task-definition*) echo '{taskdef}';; "
@@ -563,15 +573,22 @@ def _release_run(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None):
         f = bindir / name
         f.write_text(f'#!/usr/bin/env bash\necho "{name} $*" >> "{log}"\n{body}\n')
         f.chmod(0o755)
-    e = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "DDP_COLIMA_TEST_SH": str(tmp_path / "colima-test.sh")}
+    e = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "DDP_COLIMA_TEST_SH": str(tmp_path / "colima-test.sh"), **_own_tmp(tmp_path)}
     if core_ref is not None:
         e["DDP_CORE_REF"] = core_ref
+    return e, log
+
+
+def _release_run(tmp_path, **kw):
+    """Run the REAL release script end to end with stand-in docker, aws, git and colima commands that only log what they are asked."""
+    e, log = _release_setup(tmp_path, **kw)
     p = subprocess.run(["bash", os.path.join(HERE, "deploy-scrapers-image.sh")], env=e, capture_output=True, text=True, timeout=120)
     return p, (log.read_text().splitlines() if log.exists() else [])
 
 
 def test_one_release_builds_checks_pushes_and_registers_both_images_and_all_three_families(tmp_path):
     p, calls = _release_run(tmp_path)
+    scratch = tmp_path / "scratch"
     assert p.returncode == 0, p.stdout[-800:] + p.stderr
 
     def first(pred):
@@ -592,9 +609,9 @@ def test_one_release_builds_checks_pushes_and_registers_both_images_and_all_thre
     assert len(registers) == 3 and pushes[-1] < registers[0]
     # each registration reads its OWN definition, in this order: California's, the db family's, then ddp-scrapers'
     assert [calls[i].split("--cli-input-json ")[1].split()[0] for i in registers] == [
-        "file:///tmp/taskdef-ca-register.json", "file:///tmp/taskdef-db-register.json", "file:///tmp/taskdef-register.json"]
+        f"file://{scratch}/taskdef-ca-register.json", f"file://{scratch}/taskdef-db-register.json", f"file://{scratch}/taskdef-register.json"]
     assert "ddp-scrapers-ca:7" in p.stdout and "ddp-scrapers-db:7" in p.stdout and "ddp-scrapers:7" in p.stdout
-    assert json.loads(open("/tmp/taskdef-ca-register.json").read())["family"] == "ddp-scrapers-ca"
+    assert json.loads(open(f"{scratch}/taskdef-ca-register.json").read())["family"] == "ddp-scrapers-ca"
     assert "run-task" not in "\n".join(calls)                                            # nothing is launched
 
 
@@ -729,3 +746,150 @@ def test_the_dockerfile_stops_when_the_checked_out_commit_is_not_the_sha(tmp_pat
     p, _ = _run_core_step(tmp_path, sha, head="f" * 40)
     assert p.returncode != 0
     assert not (tmp_path / "opt/openstates-core/DDP_CORE_COMMIT").exists()
+
+
+# ── OPEN-1418: one run at a time, a private working directory, early file checks ───────────────────────────────────────
+def _leftovers(tmp_path):
+    scratch = tmp_path / "scratch"
+    return sorted(x.name for x in scratch.iterdir() if x.name.startswith("ddp-open-states-deploy.")) if scratch.exists() else []
+
+
+def test_a_second_concurrent_run_refuses_at_once_and_leaves_the_first_runs_directory_alone(tmp_path):
+    e, log = _release_setup(tmp_path, hold=True)
+    script = os.path.join(HERE, "deploy-scrapers-image.sh")
+    first = subprocess.Popen(["bash", script], env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        for _ in range(100):
+            if (tmp_path / "started").exists():
+                break
+            time.sleep(0.1)
+        assert (tmp_path / "started").exists(), "the first run never reached docker info"
+        dirs = _leftovers(tmp_path)
+        assert len(dirs) == 1
+        (tmp_path / "scratch" / dirs[0] / "marker").write_text("first run")
+        second = subprocess.run(["bash", script], env=e, capture_output=True, text=True, timeout=30)
+        assert second.returncode != 0
+        assert "another deploy-scrapers-image.sh run is in progress" in second.stderr and f"pid {first.pid}" in second.stderr
+        assert second.stdout == ""                                        # it did nothing before refusing
+        assert _leftovers(tmp_path) == dirs                              # no second directory, the first one untouched
+        assert (tmp_path / "scratch" / dirs[0] / "marker").read_text() == "first run"
+        assert (tmp_path / "scratch" / "lock" / "pid").read_text().strip() == str(first.pid)   # the refused run kept the lock
+    finally:
+        (tmp_path / "go").write_text("")
+        out, err = first.communicate(timeout=60)
+    assert first.returncode == 0, out[-500:] + err
+    assert _leftovers(tmp_path) == [] and not (tmp_path / "scratch" / "lock").exists()
+
+
+def test_a_clone_without_dockerfile_california_stops_at_the_early_check_before_any_build(tmp_path):
+    p, calls = _release_run(tmp_path, missing=("Dockerfile.california",))
+    assert p.returncode != 0 and "Dockerfile.california is missing from the working directory" in p.stderr
+    assert "Nothing was pushed or registered" in p.stderr
+    joined = "\n".join(calls)
+    assert "docker build " not in joined and "docker login" not in joined and "describe-images" not in joined
+    assert _leftovers(tmp_path) == []
+
+
+@pytest.mark.parametrize("name", ["Dockerfile", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py"])
+def test_every_file_the_later_steps_read_is_checked_early(tmp_path, name):
+    p, calls = _release_run(tmp_path, missing=(name,))
+    assert p.returncode != 0 and f"{name} is missing from the working directory" in p.stderr
+    assert not any(c.startswith("docker build ") for c in calls)
+
+
+def test_a_file_that_vanishes_during_the_shared_build_stops_step_4b_naming_the_directory(tmp_path):
+    p, calls = _release_run(tmp_path, rm_ca_at_build=True)
+    assert p.returncode != 0
+    assert "Dockerfile.california is missing from the working directory" in p.stderr and "ddp-open-states-deploy." in p.stderr
+    assert "checked again before the California build" in p.stderr
+    assert sum(c.startswith("docker build ") for c in calls) == 1        # the shared build ran; the California build did not
+    assert not any(c.startswith("docker push") for c in calls)
+    assert _leftovers(tmp_path) == []
+
+
+def test_a_normal_run_prints_the_same_steps_plus_only_the_directory_and_pid_line(tmp_path):
+    p, calls = _release_run(tmp_path)
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    assert [l for l in p.stdout.splitlines() if l.startswith("==> ")] == [
+        "==> 0a. Which Docker: the test VM on DDP-HOT, never the main VM (OPEN-860)",
+        "==> 0. AWS access (IAM credentials come from the dev .env, as in every earlier deploy)",
+        "==> 1. Fresh clone of main + build token (the token copy is deleted when this script exits)",
+        "==> 2. Next unused tag (ECR is immutable)",
+        "==> 3. Build (--no-cache is required: both forks are cloned from main at build time)",
+        "==> 4. Verify inside the image BEFORE pushing",
+        "==> 4b. California image (OPEN-1131): Dockerfile.california built ON "
+        "350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:v70 and checked before anything is pushed",
+        "==> Verify inside the image BEFORE pushing (no network, no download)",   # check-california-image.sh's own heading
+        "==> 5. Push 350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:v70 and 350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:ca-v70",
+        "==> 6. Going live: register a new task-definition revision pointing at v70"] + [
+        l for l in p.stdout.splitlines() if l.startswith("==> DONE")]
+    new = [l for l in p.stdout.splitlines() if l.startswith("this run: ")]
+    assert len(new) == 1 and re.fullmatch(r"this run: pid \d+, working directory \S+/scratch/ddp-open-states-deploy\.\w{6} \(removed on exit\)", new[0])
+    assert "STOP" not in p.stderr
+
+
+def test_the_lock_and_the_private_directory_are_removed_on_success_and_on_a_failed_step(tmp_path):
+    for kw in ({}, {"fail_check": True}):
+        p, _ = _release_run(tmp_path, **kw)
+        assert (p.returncode == 0) == (not kw)
+        assert _leftovers(tmp_path) == [] and not (tmp_path / "scratch" / "lock").exists()
+
+
+def test_the_token_copy_lives_only_in_the_private_directory_that_is_removed(tmp_path):
+    p, calls = _release_run(tmp_path)
+    assert not list((tmp_path / "scratch").rglob(".env")) and _leftovers(tmp_path) == []
+
+
+def test_a_test_run_never_touches_the_real_tmp_working_directory_logs_taskdefs_or_lock(tmp_path):
+    """The script's own tests once ran with the fixed /tmp/ddp-open-states-deploy and /tmp/deploy-v70.log and wiped a real
+    build's clone. A run with the test environment must leave every real path as it was (listing and mtimes)."""
+    def snap():
+        out = {}
+        for pth in ["/tmp/ddp-open-states-deploy", "/tmp/deploy-scrapers-image.lock", "/tmp/deploy-v70.log", "/tmp/deploy-ca-v70.log",
+                    "/tmp/taskdef-current.json", "/tmp/taskdef-db-current.json", "/tmp/taskdef-db-describe.err",
+                    "/tmp/taskdef-db-describe.rc", "/tmp/taskdef-register.json", "/tmp/taskdef-db-register.json",
+                    "/tmp/taskdef-ca-register.json"]:
+            st = os.stat(pth) if os.path.exists(pth) else None
+            out[pth] = None if st is None else (st.st_ino, st.st_mtime_ns, sorted(os.listdir(pth)) if os.path.isdir(pth) else None)
+        return out
+    before = snap()
+    for kw in ({}, {"fail_check": True}, {"missing": ("Dockerfile.california",)}):
+        _release_run(tmp_path, **kw)
+    other = tmp_path / "other"
+    other.mkdir()
+    _run_script(other)
+    assert snap() == before
+
+
+def test_the_lock_is_held_until_the_exit_cleanup_has_finished_pruning_the_test_vm(tmp_path):
+    e, log = _release_setup(tmp_path, hold_prune=True)
+    script = os.path.join(HERE, "deploy-scrapers-image.sh")
+    first = subprocess.Popen(["bash", script], env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        for _ in range(300):
+            if (tmp_path / "pruning").exists():
+                break
+            time.sleep(0.1)
+        assert (tmp_path / "pruning").exists(), "the first run never reached its exit cleanup"
+        assert _leftovers(tmp_path) == []                                  # its directory is already gone ...
+        second = subprocess.run(["bash", script], env=e, capture_output=True, text=True, timeout=30)
+        assert second.returncode != 0 and "in progress" in second.stderr   # ... but the lock is still held
+    finally:
+        (tmp_path / "go").write_text("")
+        first.communicate(timeout=60)
+    assert not (tmp_path / "scratch" / "lock").exists()
+
+
+def test_an_interrupted_run_removes_its_directory_and_lock(tmp_path):
+    e, log = _release_setup(tmp_path, hold=True)
+    first = subprocess.Popen(["bash", os.path.join(HERE, "deploy-scrapers-image.sh")], env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    for _ in range(100):
+        if (tmp_path / "started").exists():
+            break
+        time.sleep(0.1)
+    assert (tmp_path / "started").exists() and _leftovers(tmp_path) and (tmp_path / "scratch" / "lock").exists()
+    first.terminate()                                                      # SIGTERM to this one child only
+    (tmp_path / "go").write_text("")                                       # let the blocked stub `docker info` return
+    first.communicate(timeout=60)
+    assert first.returncode != 0
+    assert _leftovers(tmp_path) == [] and not (tmp_path / "scratch" / "lock").exists()

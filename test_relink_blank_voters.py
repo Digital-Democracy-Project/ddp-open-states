@@ -263,6 +263,91 @@ def test_the_real_query_fills_by_the_vote_s_date_and_never_twice(db):
     ]
 
 
+# --- OPEN-1345: Alaska "Rauscher" and "Tilton" (House until 2025-11-29, then Senate) --------------------------------
+
+
+def _seed_alaska(cur, house_end):
+    """Alaska's real shape: both men held a House seat, then a Senate seat from 2025-11-29. Before the people load the
+    House roles end 2023-01-16 (house_end); after it they run to 2025-11-29. Three roll calls of session 34 each."""
+    ak = "ocd-jurisdiction/country:us/state:ak/government"
+    cur.execute("INSERT INTO opencivicdata_organization VALUES ('house', 'lower', %s), ('senate', 'upper', %s)", (ak, ak))
+    cur.execute(
+        "INSERT INTO opencivicdata_person VALUES ('rauscher', 'George Rauscher', 'Rauscher'),"
+        " ('tilton', 'Cathy Tilton', 'Tilton')"
+    )
+    for who in ("rauscher", "tilton"):
+        cur.execute(
+            "INSERT INTO opencivicdata_membership (person_id, organization_id, start_date, end_date) VALUES"
+            " (%s, 'house', '2021-01-19', %s), (%s, 'senate', '2025-11-29', '')",
+            (who, house_end, who),
+        )
+    cur.execute("INSERT INTO opencivicdata_legislativesession VALUES ('s', '34', %s)", (ak,))
+    cur.execute("INSERT INTO opencivicdata_bill VALUES ('b', 'HB 1')")
+    for event, day in (("e1", "2025-01-21"), ("e2", "2025-05-01"), ("e3", "2025-08-02")):
+        cur.execute("INSERT INTO opencivicdata_voteevent VALUES (%s, 'house', 's', 'b', %s, 'passage')", (event, day))
+        cur.execute(
+            "INSERT INTO opencivicdata_personvote (vote_event_id, voter_id, voter_name, option) VALUES"
+            " (%s, NULL, 'Rauscher', 'yes'), (%s, NULL, 'Tilton', 'no')",
+            (event, event),
+        )
+
+
+def _run_ak_cases(cur, cases):
+    return {name: rbv.plan_case(cur, state, chamber, name) for state, chamber, name in cases}
+
+
+def _ak_cases():
+    return [c for c in rbv.CASES if c[0] == "ak"]
+
+
+def test_alaska_registers_exactly_rauscher_and_tilton_in_the_house():
+    assert _ak_cases() == [("ak", "lower", "Rauscher"), ("ak", "lower", "Tilton")]
+
+
+def test_alaska_fills_both_names_once_the_house_roles_cover_2025(db):
+    with db.cursor() as cur:
+        _seed_alaska(cur, house_end="2025-11-29")
+        plans = _run_ak_cases(cur, _ak_cases())
+    for name, person in (("Rauscher", "rauscher"), ("Tilton", "tilton")):
+        fill, left = plans[name]
+        assert sorted(r["vote_event"] for r in fill) == ["e1", "e2", "e3"]
+        assert {r["person_id"] for r in fill} == {person} and left == []
+
+
+def test_alaska_fills_nothing_before_the_people_load(db):
+    with db.cursor() as cur:
+        _seed_alaska(cur, house_end="2023-01-16")
+        plans = _run_ak_cases(cur, _ak_cases())
+    for name in ("Rauscher", "Tilton"):
+        fill, left = plans[name]
+        assert fill == [] and len(left) == 3 and all("0 people of that name" in why for _, why in left)
+
+
+@pytest.mark.parametrize("wrong", [("ak", "upper", "Rauscher"), ("ak", "lower", "Rausher"), ("ak", "upper", "Tilton")])
+def test_alaska_wrong_chamber_or_name_fills_nothing(db, wrong):
+    with db.cursor() as cur:
+        _seed_alaska(cur, house_end="2025-11-29")
+        fill, left = rbv.plan_case(cur, *wrong)
+    assert fill == []
+
+
+# --- OPEN-1405: Florida cases (people #144 aliases, #145 legacy duplicate roles) ------------------------------------
+
+
+def test_florida_registers_the_seven_cases_and_not_the_accepted_unmatched_names():
+    fl = [c for c in rbv.CASES if c[0] == "fl"]
+    assert fl == [
+        ("fl", "lower", "Garcia"),
+        ("fl", "lower", "Campbell, Daryl"),
+        ("fl", "lower", "Rayner-Goolsby"),
+        ("fl", "lower", "Altman"),
+        ("fl", "lower", "Bell"),
+        ("fl", "lower", "Fine"),
+        ("fl", "lower", "Beltran"),
+        ("fl", "upper", "Powell"),
+    ]
+
+
 # --- OPEN-1183: the journal events mode ("Finn *", "Moran M.", "Mr. Speaker") -------------------------------------
 
 @pytest.mark.parametrize(

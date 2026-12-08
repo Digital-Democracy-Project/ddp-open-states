@@ -334,7 +334,7 @@ def test_the_process_listing_hook_is_a_file_and_is_never_executed(world):
 @pytest.mark.parametrize("now", ["02:00", "02:08", "01:51", "02:30", "03:09"])
 def test_it_refuses_near_the_02_02_30_and_03_utc_jobs(world, now):
     r = _run(world, "--host", "ec2", "--dry-run", env_extra={"ROLLOUT_NOW_UTC": now})
-    assert r.returncode == 1 and "job; try later" in r.stderr
+    assert r.returncode == 1 and "reads this checkout as it starts; try later" in r.stderr
 
 
 def test_it_runs_just_outside_the_window(world):
@@ -342,14 +342,26 @@ def test_it_runs_just_outside_the_window(world):
 
 
 def test_running_cloud_scrape_tasks_stop_it(world):
-    r = _run(world, "--host", "ec2", env_extra={"STUB_ECS_TASKS": "arn:aws:ecs:us-east-1:1:task/x/abc"})
+    r = _run(world, "--host", "ec2", "--check-ecs", env_extra={"STUB_ECS_TASKS": "arn:aws:ecs:us-east-1:1:task/x/abc"})
     assert r.returncode == 1 and "cloud scrape tasks are running" in r.stderr
 
 
+def test_by_default_a_running_cloud_task_does_not_stop_it_and_aws_is_never_called(world):
+    r = _run(world, "--host", "ec2", "--dry-run", env_extra={"STUB_ECS_TASKS": "arn:aws:ecs:us-east-1:1:task/x/abc"})
+    assert r.returncode == 0 and "cloud scrape tasks: not checked" in r.stdout
+    log = world["log"]
+    assert "aws " not in (log.read_text() if log.exists() else "")
+
+
+def test_skip_ecs_check_is_still_accepted_without_check_ecs(world):
+    r = _run(world, "--host", "ec2", "--dry-run", "--skip-ecs-check")
+    assert r.returncode == 0 and "unknown argument" not in r.stderr
+
+
 def test_an_unlistable_task_gate_stops_unless_skipped_on_purpose(world):
-    r = _run(world, "--host", "ec2", "--dry-run", env_extra={"STUB_ECS_RC": "1", "STUB_ECS_TASKS": "AccessDenied"})
+    r = _run(world, "--host", "ec2", "--dry-run", "--check-ecs", env_extra={"STUB_ECS_RC": "1", "STUB_ECS_TASKS": "AccessDenied"})
     assert r.returncode == 1 and "--skip-ecs-check" in r.stderr
-    ok = _run(world, "--host", "ec2", "--dry-run", "--skip-ecs-check", env_extra={"STUB_ECS_RC": "1"})
+    ok = _run(world, "--host", "ec2", "--dry-run", "--check-ecs", "--skip-ecs-check", env_extra={"STUB_ECS_RC": "1"})
     assert ok.returncode == 0 and "NOT CHECKED" in ok.stdout
 
 
