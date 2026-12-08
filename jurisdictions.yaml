@@ -1708,10 +1708,12 @@ ms:
       '2024': Jason White       # Every session the ms scraper defines in the 2024-2027 term. Source, read 2026-11-21:
       '20241E': Jason White     # billstatus.ls.state.ms.us/members/hr_membs.xml (the legislature's House member list:
       '20242E': Jason White     # "Speaker of the House: Jason White", "TERM 2024-2027"), and legislature.ms.gov's
-      '2025': Jason White       # home page ("Speaker Jason White"). Add '2027' when the scraper defines that session.
+      '2025': Jason White       # home page ("Speaker Jason White"). A new session in the term needs its own line (OPEN-1389).
       '20251E': Jason White
       '2026': Jason White
       '20261E': Jason White
+      '20262E': Jason White    # OPEN-1389: the 2026 Second Extraordinary Session (OPEN-1266) had no line, so its 2 'Mr. Speaker' votes stayed unmatched
+      '2027': Jason White      # same 2024-2027 term, listed before the session starts
     senate_president_by_session: null
     bare_key_session: null
   api_keys: []
