@@ -904,6 +904,29 @@ step matters — a newer pip breaks one of the pinned deps' build.
   `ddp-scrapers` or a leftover name on the DB family. Names only are ever printed; **don't print or log a definition's
   `environment` or `secrets` values, and don't add a second script for this**. Tests: `test_deploy_scrapers_image.py`.
 
+## `legiscan_dataset.py` — the weekly LegiScan dataset fetch before a scrape (repo root, OPEN-1421)
+
+**What:** for a state whose manifest says `votes.named_votes_source: legiscan` (only `il`; PLAN-illinois-legiscan-named-votes.md), `cloud_collector.py`
+calls `legiscan_dataset.fetch_dataset()` just before `os-update` (one run, not two passes). It makes `getDatasetList` (state=IL; reads the current
+regular-session dataset's `dataset_hash` and access key), compares the hash with the one kept from the last fetch, and only if it differs makes
+`getDataset` once. **At most 2 requests per run**, enforced in the client (`MAX_CALLS`), never a per-bill call. The zip is written to the work dir and
+the scrape is handed its path in `<CODE>_LEGISCAN_DATASET` (`IL_LEGISCAN_DATASET`; the scrapers fork's reader, OPEN-1420, reads it). **Where it keeps
+state (reuse of the existing run-state store, nothing new):** `S3Memory.cache_key(source, ...)` in the collection bucket, i.e.
+`<MEMORY_PREFIX>/il/_cache/legiscan_dataset.zip` (the last dataset, so an unchanged hash needs no download in a fresh Fargate task) and
+`legiscan_dataset_state.json` (`dataset_hash`, `dataset_date`, `session_id`; no key of any kind). Zip first, hash after.
+* **Secrets stay in memory.** `LEGISCAN_API_KEY` comes from the task's environment (ECS from Secrets Manager); the dataset access key is a value the list
+  returns. Neither is written to a file, a log line, an object name, the report or an exception: every message is fixed words plus a status code or an
+  exception CLASS name (`urllib_get` re-raises with `from None`), and the collector drops `LEGISCAN_API_KEY` from the scraper's environment. A test
+  scans the report, errors, bucket keys and bodies and the work dir for the dummy key.
+* **A failed fetch never fails the scrape.** A 403, any non-200, non-JSON, a bad zip, a missing key or anything unexpected ends the fetch with a plain
+  error (`LegiScan answered HTTP 403 to getDatasetList`) and the scrape runs WITHOUT the variable: counts only. The run report (stderr) prints the
+  dataset's date and the calls made.
+* Identifying client name `DDP-open-states-legiscan/1.0 (Digital Democracy Project)` (the default Python name is refused with 403).
+* **Do not duplicate:** a second fetcher, a second state store (use `S3Memory`'s cache keys), a manifest read of this key outside this repo's ETL
+  (PLAN-state-specific-handling's binding rule), per-bill API calls, or a key in a manifest value. The answer shapes are from LegiScan's public API
+  manual; no session has made a real request, so the first bounded Illinois run reads them for real (PLAN section 10 step 4).
+* Tests: `test_legiscan_dataset.py` (fake HTTP layer and fake S3; no network, dummy key). Needs an image built after OPEN-1421 (Dockerfile copies the module).
+
 ## `unmatched-voters.py` — one state's unmatched roll-call voter names, as JSON (repo root, OPEN-855)
 
 `DATABASE_URL=... python3 unmatched-voters.py <state>` prints `{"state", "sessions": {session: {total, unresolved}},
@@ -2318,7 +2341,7 @@ scope line was deliberate, not an oversight.
   `cooldown_after_failures`, `cooldown_s` (null without a WAF profile; the first two required with one);
   `scrape.session_list_attempts` / `session_list_backoff_s` (ut); `votes.house_speaker_by_session` (ma, id, ms, mo, la, ri, ok),
   `votes.senate_president_by_session` (la, ri; OPEN-764: who "Mr. President" is on a Senate roll call, same shape) and
-  `votes.bare_key_session` (nc). OPEN-785: a session whose presiding officer changed maps each quoted first day held
+  `votes.bare_key_session` (nc). **`votes.named_votes_source` (OPEN-1421, optional, only `il`: `legiscan`)** says the state's voter names come from LegiScan's weekly dataset (see the `legiscan_dataset.py` section); read only by the ETL, the validator accepts only `legiscan` or absent/null. OPEN-785: a session whose presiding officer changed maps each quoted first day held
   to a name (ri 2026 House: `'2026-01-06': Joe Shekarchi`, `'2026-05-07': Chris Blazejewski`); only the shared
   scrapers reader `scrapers/utils/presiding_officers.py` (la, ri) understands that form, so the validator allows it
   only for the states in its `DATED_OFFICER_STATES` (id/ms/mo/ma's own Speaker readers take a plain name). Readers: here, `validate_jurisdictions.scraper_module_for()` /
