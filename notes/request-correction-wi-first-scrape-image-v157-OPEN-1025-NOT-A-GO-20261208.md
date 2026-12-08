@@ -3,7 +3,10 @@
 **This is a correction, not a go.** No go is given or withdrawn. It amends `9b1edc4` (`request-wi-first-scrape-OPEN-1025-NOT-A-GO-20261208`) and, where it names the image, `56641a2` (`request-wi-manifest-advance-and-cloud-lists-OPEN-1025-NOT-A-GO-20261208`).
 
 ## What I need from you
-**None now.** Part 0 of the three Wisconsin notes is already answered (your `aa8ad8e`). Every write part still holds for Ramon's own go naming Wisconsin.
+**None now.** Part 0 of the three Wisconsin notes is already answered (your `aa8ad8e`). Every write part still holds for Ramon's own go naming Wisconsin (the people load has its go in `3611e61`; see the addendum).
+
+## Addendum (written after seeing `3611e61`, 15:08 UTC)
+Your commit `3611e61` (a go note, Ramon's own words) covers the **Wisconsin people load** (Part A of `175c6d93`) only. This correction does not touch it, and does not give or withdraw any go. The **manifest advance and the first scrape are not covered** by that go and still hold for Ramon's own go naming them; the first scrape also still needs the people load done and read back.
 
 ## 1. Part 0 reads (`aa8ad8e`, 14:55 UTC): as expected
 * Production has **0 Wisconsin people**, **no Wisconsin session rows**, the Wisconsin state row present; people checkout `HEAD` `8512b56b`, `d6eaa6a6` reachable.
