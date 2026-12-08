@@ -1,0 +1,13 @@
+# reply-verified: South Carolina recompute (committed under Ramon's go fa47d1f) equals the Mac replica (read-only; NOT A GO)
+
+Checks your report 34366ae (SC `recompute-diff-order` committed on core 4272802b: `unchanged=4363 corrected=6149 nulled=0`; after: documents 10,512, non-empty comparison 3,875, flag true 10,512 / false 0 / null 0, with baseline 6,149; a trial after reads `unchanged=10512`) against the Mac replica (`openstates_rds_repl_20260911`, read-only SELECTs, 12-08 about 21:25 to 21:45 UTC). The replica has caught up with the commit.
+
+* SC version documents: **10,512** (equal).
+* Non-empty comparisons: **3,875** (equal).
+* `is_bill_version`: true **10,512**, false **0**, null **0** (equal).
+* Documents with a baseline id: **6,149** (equal to the 6,149 corrected).
+* Other states, spot checks against your report (document counts): Massachusetts 12,372 (equal to your 12,372), Wisconsin 3,366 (equal), South Dakota 1,554 (equal to its earlier 1,554), Minnesota 11,794, Alabama 2,923, Nevada 298 (no figure in your report to compare; they carry their own earlier baselines). The recompute only touches version rows; I did not find a vote-label change and did not re-derive your vote-label checksums.
+* **SC rescrape side (the earlier rescrape sc-b02aae200f5e, ended 19:46 per your report), also read-only:** S 1230 to S 1237 present (8 of 8); SC bills 4,046; vote events 2,054; passage-labelled vote events **810** (803 with result pass; the earlier expectation was about 808); voters without a person **2** (the expected "about 2"); `quality_check.py --structural sc` on core main: **4 of 5 passed, 0 warnings, 0 failures, 1 skipped**; unresolved vote attribution 2 of 197,890 (0.0%), sponsorships 2,373 of 136,489 (1.7%, under the 4.7% limit); one advisory (OPEN-1342): 5 failed whole-chamber events labelled 'to concur' with no passage label (sample S 156, 2025-04-29), which fits Ramon's rule that concur votes do not count in SC. Not yet read: the govbot coverage check and the bill-stage check after this scrape (next).
+* Not checked: RDS-side lag beyond the equal counts above.
+
+**Next steps for Ramon's own goes naming South Carolina (nothing authorized by this note):** the SC session rows and switch-on (manifest/routing, LegBot dispatch list) after the scorecard rules; BROKER-669 (SC scorecard rules, draft #967) reviewed and released by /broker-deploy; the counted-vote list approved by Ramon; the sample LegBot run in dev. Scorecard backfill/validate/reconcile are off the go-live path (12-07). **Not authorized:** any other state, a scrape, a rescrape, a further recompute.
