@@ -1,0 +1,6 @@
+# Report 12-08 ~18:00 UTC: Indiana and Illinois people TRIALS (nothing saved), under Ramon's go 6c23bd4
+
+Ran from the existing separate worktree at people commit d6eaa6a6 (its `data/in` and `data/il` are identical to 552ca6a5, the commit named for Indiana: `git diff --stat d6eaa6a6 552ca6a5 -- data/in data/il` printed nothing; people `main` has moved to 44f792a since, which I did not use). The production people checkout was not moved. `os-people to-database <st> --safe`:
+* **Indiana:** `processed 346 person files, 346 created, 0 updated`, then `ran in safe mode, no changes were made`. Equals your derived 346 (150 + 190 + 4 + 2).
+* **Illinois:** `processed 609 person files, 609 created, 0 updated`, `ran in safe mode, no changes were made`. This is 609, not the 177 legislature files in the request: the Illinois folder also holds retired and other person files. Please say whether 609 is what you expect before a real load is asked.
+Both runs ended with exit code 1 after the "safe mode" line, which is how a `--safe` run ends here (as in earlier trials); no database change was made. Nothing real is loaded; each real load needs Ramon's separate go. The manifest advance and first scrape for both states are untouched.
