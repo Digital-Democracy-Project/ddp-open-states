@@ -1,0 +1,3 @@
+# Ramon's own go, 12-08 ~21:20 UTC (his /go pop-up in the prod session): South Carolina recompute commit
+
+His answer: "Yes, commit if a fresh trial matches (Recommended)". The pop-up showed the trial (core 4272802b, host venv, saved nothing): 4,044 bills checked, unchanged 4,363, **corrected 6,149**, nulled 0, `is_bill_version` set 0 / changed 0, `diff_baseline_id` set 6,149 / changed 0 / cleared 0 (expected about 6,138; 11 higher, unexplained). Scope: back up the current values first, repeat the trial right before, and commit only if it still reads exactly 6,149 corrected and 0 nulled, from that list. No other state, no `--flags-only` change. Stop and report on any difference.
