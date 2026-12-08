@@ -807,7 +807,8 @@ def build_govbot_bill_index(jurisdiction_code, session, repo_path):
 # against the legislature's own page, see PRIMITIVES.md). A state is added here only after
 # its own copies are shown to be superseded ones, never by assumption.
 # OPEN-1364: Florida added (197 of its 198 "missing votes" bills were such copies).
-GOVBOT_SUPERSEDED_COPY_STATES = {"ak", "fl"}
+# OPEN-1366: South Carolina added (govbot stores each roll call 2 or 3 times, one line per rescrape).
+GOVBOT_SUPERSEDED_COPY_STATES = {"ak", "fl", "sc"}
 
 # States where a re-published copy may carry a different date (Alaska HB 193 AM NO 8, seven
 # weeks off), so identical wording alone makes a twin. NOT Florida: its Senate committees
