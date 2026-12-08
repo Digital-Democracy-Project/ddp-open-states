@@ -795,6 +795,46 @@ it"** — never "please build this." Building is this checkout's/this Mac's job.
 
 ---
 
+## LegiScan named votes: the weekly dataset fetch (OPEN-1421; request for the prod agent)
+
+**Status: built and merged-ready only; nothing below is applied. Merging this changes nothing in production: Illinois stays `probing`, has no
+`cloud_path`, no timing and no schedule line (OPEN-1027, PLAN-illinois-legiscan-named-votes.md sections 6 to 10).** Each step needs Ramon's own go that names
+Illinois and the step.
+
+**What runs.** Inside the Illinois collection task, just before the scrape, `cloud_collector.py` runs `legiscan_dataset.fetch_dataset()` (PRIMITIVES.md,
+"`legiscan_dataset.py`"): list, then a download only when the hash changed, at most 2 LegiScan calls, the zip kept in the collection bucket under
+`<MEMORY_PREFIX>/il/_cache/`, and `IL_LEGISCAN_DATASET` pointed at it for the scrape. The run report (task log) has one line:
+`LegiScan named votes (il): downloaded|unchanged, dataset dated YYYY-MM-DD; N calls made`, or `fetch failed (LegiScan answered HTTP 403 to getDatasetList); ...
+scraping WITHOUT voter names (counts only)`.
+
+**Requests for the prod agent (write-up only; the builder applied none of them):**
+1. **Secret.** Create `LEGISCAN_API_KEY` in AWS Secrets Manager (name to follow the existing secrets' pattern). Ramon, or the prod agent under his go, puts the
+   value in; no session copies it, and it never goes in a file, the repo, a ticket, a note or a chat.
+2. **ONE task definition carries it (OPEN-639's rule: ECS gives every task from a definition all its secrets).** The fetch runs inside the collection task,
+   so the definition is **Illinois's collection family** (the code does not enforce that; the family must be one no other state's task is set to run on) (a new family used by Illinois's collection only, not the shared family, not any load, archive or
+   other state's task), set for the state with the existing `scrape.task_family` manifest value (OPEN-1136). Its `secrets` list gets
+   `{"name": "LEGISCAN_API_KEY", "valueFrom": "<the secret's ARN>"}`; the task role needs `secretsmanager:GetSecretValue` on that one secret. Nothing else about
+   the definition changes. Note: the scrape process shares that container (the collector removes the key from the scraper's own environment, but it is in the
+   task's); if Ramon wants the key out of the scrape's container entirely, a separate fetch-only task that writes the zip to the bucket first is the other
+   shape (it needs ddp-sync to run two tasks, not built here).
+3. **Image.** A new scrapers image with this change and OPEN-1420's reader (`deploy-scrapers-image.sh`, then its registration): the Dockerfile now copies
+   `legiscan_dataset.py`.
+4. **Manifest.** Roll `jurisdictions.yaml` out (`deploy/rollout-manifest.sh`, dry run first) so the image and both hosts carry
+   `il.votes.named_votes_source: legiscan`. Harmless alone: Illinois is not scraped.
+5. **First bounded fetch** (PLAN section 10 step 4): read the task log's report line and the two answers' shape (the code assumes `datasetlist` entries with
+   `dataset_hash`, `access_key`, `session_id`, `year_end`, `special`, and `dataset.zip` as base64; if a field differs, the fetch fails with a plain error and the
+   scrape runs counts-only, so nothing breaks, and the fix is one line here).
+6. **Terms gate (PLAN risk 1 / D1).** No production fetch until Ramon (or a person he names) has said the LegiScan web terms are read.
+
+**OPEN QUESTION, NOT DECIDED HERE (for Ramon / the PM): how a people checkout reaches the Fargate scrape task.** OPEN-1420's reader reads our people
+checkout from `IL_PEOPLE_DIR` (it needs `retired/` as well as `legislature/` for the seat-and-date lookup). Nothing in the image or the collector provides one
+today. Candidates (none chosen, none built): bake it into the image at build time; fetch the public people repo into the task at start (as
+`cloud_people_refresh.py` does for the weekly refresh, RUNBOOK "The weekly people refresh as a Fargate task"); or a fresh copy kept in the collection bucket.
+Until this is decided, the reader has no people directory in the cloud and Illinois cannot attach names there.
+
+**What a re-run does.** The dataset is a full snapshot and the attach is stateless (PLAN section 7), so each week's run uses the newest zip on hand; an
+unchanged hash reuses the kept zip with one call. About 9 calls a month for Illinois alone (PLAN section 6).
+
 ## Running the onboarding probe on Fargate (OPEN-458)
 
 `verify-jurisdiction <state>` normally runs on the Mac. If the state's website refuses the Mac's IP address
