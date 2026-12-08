@@ -4252,3 +4252,57 @@ def test_a_probe_without_record_responses_writes_no_request_log(tmp_path, monkey
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"))
     assert not (tmp_path / "data" / "_probe" / "ri" / "responses").exists()
     assert not any(x.startswith("request log:") for x in result.details)
+
+
+# ── OPEN-1415: --only-bills samples a given list instead of the first N ──────
+
+
+class _IdObj(_Obj):
+    def __init__(self, kind, name):
+        super().__init__(kind, name)
+        self.identifier = name.split("-")[0]
+
+
+def _id_scrape(*groups):
+    for votes, bill in groups:
+        for i in range(votes):
+            yield _IdObj("vote_event", f"{bill}-v{i}")
+        yield _IdObj("bill", bill)
+
+
+def test_only_bills_keeps_just_the_listed_groups_and_counts_nothing_else():
+    tally = {}
+    groups = [(0, "A1"), (2, "A2"), (1, "S3"), (3, "A4"), (0, "S5")]
+    kept = list(vj.cap_scrape_output(_id_scrape(*groups), 10, 6, tally, only_bills=["S3", "A4"]))
+    assert [o.name for o in kept] == ["S3-v0", "S3", "A4-v0", "A4-v1", "A4-v2", "A4"]
+    assert tally["bills"] == 2 and tally["votes"] == 4 and tally["objects"] == 6  # the skipped A2's votes did not use the cap of 6
+    assert tally["stopped_by"] == "bill list done" and tally["missing"] == []
+
+
+def test_only_bills_reports_ids_never_seen_and_ignores_votes_without_their_bill():
+    tally = {}
+    source = list(_id_scrape((1, "A1"), (1, "A2"))) + [_IdObj("vote_event", "A9-v0")]
+    kept = list(vj.cap_scrape_output(iter(source), 10, 100, tally, only_bills=["A2", "S77"]))
+    assert [o.name for o in kept] == ["A2-v0", "A2"]
+    assert tally["stopped_by"] == "scraper finished" and tally["missing"] == ["S77"]
+
+
+def test_only_bills_default_is_the_old_behaviour():
+    tally_a, tally_b = {}, {}
+    a = list(vj.cap_scrape_output(_id_scrape((1, "A1"), (1, "A2")), 1, 100, tally_a))
+    b = list(vj.cap_scrape_output(_id_scrape((1, "A1"), (1, "A2")), 1, 100, tally_b, only_bills=None))
+    assert [o.name for o in a] == [o.name for o in b] == ["A1-v0", "A1"] and tally_a == tally_b
+
+
+def test_only_bills_object_cap_still_applies_to_the_wanted_ones():
+    tally = {}
+    kept = list(vj.cap_scrape_output(_id_scrape((5, "A1"), (0, "A2")), 10, 3, tally, only_bills=["A1", "A2"]))
+    assert kept == [] and tally["stopped_by"] == "object cap"
+
+
+def test_only_bills_flag_is_fargate_only_and_needs_room_in_sample_bills():
+    import pytest
+    for argv in (["nj", "--only-bills", "A1,S2"], ["nj", "--fargate", "--sample-bills", "1", "--only-bills", "A1,S2"],
+                 ["nj", "--fargate", "--only-bills", "A1;rm"], ["nj", "--fargate", "--only-bills", "A1,A1"]):
+        with pytest.raises(SystemExit):
+            vj.main(argv)
