@@ -262,3 +262,38 @@ def test_the_florida_check_keeps_same_wording_votes_on_two_days(monkeypatch):
     ak = run_govbot_coverage_check(Report(), None, "ak", "2026", govbot, api_bills=Api())
     assert fl["superseded_vote_copies_dropped"] == 0
     assert ak["superseded_vote_copies_dropped"] == 1
+
+
+# ── South Carolina (OPEN-1366) ──────────────────────────────────────────────────
+
+def _sc_run(state):
+    # H 3013: the House passage roll call (votehistory KEY=27124) was written by two govbot scrapes
+    text, day = "Passage of Bill", "2026-03-31"
+    ours = _our_vote(text, 112, 0, date=day)
+    ours["counts"].append({"option": "other", "value": 12})
+    local = {"identifier": "H 3013", "session": "2025-2026", "title": "t", "versions": [], "actions": [],
+             "sponsorships": [], "votes": [ours]}
+    old = _ev(text, 112, 0, 12, date=day, batch="e995d79a", first_seen="2026-07-14T00:13:41-05:00")
+    new = _ev(text, 112, 0, 12, date=day, batch="0142a9c4", first_seen="2026-07-21T03:25:31+00:00")
+    govbot = {"H 3013": {"identifier": "H 3013", "title": "t", "latest_action_description": "",
+                         "sponsorships": [], "votes": [old, new]}}
+
+    class Api:
+        def identifiers(self, session): return {"H 3013"}
+        def bill(self, session, identifier): return local
+        def shared_date_count(self, session): return lambda *a: 0
+
+    report = Report()
+    return report, run_govbot_coverage_check(report, None, state, "2025-2026", govbot, api_bills=Api())
+
+
+def test_south_carolina_one_roll_call_rewritten_by_a_rescrape_is_one_vote():
+    report, result = _sc_run("sc")
+    assert not any(s == FAIL for s, _, _ in report.checks)
+    assert result["superseded_vote_copies_dropped"] == 1
+
+
+def test_the_same_two_govbot_events_for_an_unlisted_state_are_still_compared_raw():
+    report, result = _sc_run("ky")
+    assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks)
+    assert result["superseded_vote_copies_dropped"] == 0

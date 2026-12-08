@@ -988,7 +988,7 @@ never removed. Alaska 34: 20 of 856 bills held 1 to 5 extra copies (33 in all) a
 "local is MISSING votes vs live". Our ETL drops nothing: `scrapers/ak/bills.py` makes one VoteEvent per journal-linked
 action row, and 11 live akleg.gov bill pages (HB 25, HB 193, SB 174 and 8 more, checked 2026-12-06) hold exactly the
 roll calls we store. `collapse_superseded_govbot_votes(events)` (used by `run_govbot_coverage_check()` only for states
-in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak", "fl"}`) leaves the copies out: an event from a newer govbot scrape
+in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak", "fl", "sc"}`) leaves the copies out: an event from a newer govbot scrape
 (`_batch` = the vote_event's `bill` id, `_first_seen` = the line's `first_seen`) that has the same chamber, tally and
 amendment numbers as an unused older-scrape event, with wording within `SUPERSEDED_COPY_MIN_TEXT_RATIO` (0.85) and the
 same day or identical text, is that vote's copy. The journal page is deliberately not used (the stale copy was 1, 2
@@ -1017,6 +1017,14 @@ lists the states where a copy's date may have moved, so identical wording on ano
 state a twin must be on the same day (`date_may_move=False`). Reason: Senate committees record two
 real votes with identical wording and tally on different days (SB 436, SB 892: "Favorable" 8-0 twice), and the
 identical-wording-any-day rule that Alaska needs for HB 193 dropped 11 such real votes in Florida (464 instead of 453).
+
+**South Carolina (OPEN-1366).** `--coverage sc 2025-2026` listed 393 bills as "local is MISSING votes". Our scraper drops no
+vote row: govbot writes the same roll call (the same scstatehouse.gov `votehistory.php?KEY=` source URL) once per rescrape,
+2 or 3 lines per vote (H 3013 "Passage of Bill" 112-0-12, KEY=27124, in two scrapes), and the check counted every copy. South
+Carolina uses the Alaska rule with the same-day guard (it is not in `GOVBOT_DATE_MOVED_COPY_STATES`).
+Measured on govbot clone 688d4c58: 1914 copies left out, and in all 453 bills with votes the events kept equal the bill's
+distinct `KEY=` source URLs (none merged that should stay apart, none left over). "MISSING votes" fails 393 to 0; the 9
+bills govbot has and we do not (OPEN-1368) still fail Tier 1.
 
 **Failed whole-chamber votes with no passage label (OPEN-1342, advisory).** `qa_primitives.unlabelled_failed_votes_summary(conn, st)`
 lists vote events that failed (`result = 'fail'`), by `upper` or `lower`, with an empty `motion_classification`, at least
