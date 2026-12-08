@@ -660,6 +660,25 @@ def test_connecticut_is_a_probing_entry_that_enrolls_nothing():
     assert ct["archive"]["enabled"] is False
 
 
+def test_indiana_is_a_scraping_entry_and_nothing_further():
+    """OPEN-1085: the Indiana entry as the held-draft PR #666 sets it. The hold (no rollout before the people load and
+    Ramon's go naming Indiana) is a process hold, NOT a manifest property: this asserts the configuration only. It checks
+    the four lines advance-jurisdiction sets and that every other enrollment switch stays off, LegBot (legbot_replica)
+    and replica_routing included (Ramon 2026-12-08: Indiana's 2026 short-session bills get no LegBot; only 2027 bills),
+    plus the inputs Ramon accepted 2026-12-08."""
+    ind = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["in"]
+    assert ind["status"] == "scraping"
+    assert ind["archive"]["enabled"] is True
+    assert len(ind["enrollment"]) == 9
+    on = {k for k, v in ind["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path"}
+    assert ind["enrollment"]["legbot_replica"] is False
+    assert ind["enrollment"]["replica_routing"] is False
+    assert ind["waf"]["profile"] == "none" and ind["waf"]["fargate_safe"] is True
+    assert ind["quality"]["diff_cleaner"] == "none"
+    assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
+
+
 def test_the_real_manifest_names_each_legislatures_chambers():
     """OPEN-556: the values checked against each legislature's own site (see the PR). Pinned so a wrong edit is seen."""
     with open(DEFAULT_MANIFEST_PATH) as fh:
