@@ -635,7 +635,10 @@ The script does, in order, and stops at the first failure (nothing is live until
    it stops with the reason and builds nothing (start it with `colima-test.sh colima start`). It empties the test VM's
    build cache when it exits. Run `check-core-pin-drift.py --image` with the `DOCKER_HOST` it prints;
 1. loads the dev `.env`, sets the region (`us-east-1`), and checks the AWS credentials work;
-2. fresh-clones `main` to `/tmp/ddp-open-states-deploy` (the `.env` copy there is deleted on exit);
+2. takes the single-run lock `/tmp/deploy-scrapers-image.lock` (a second run stops at once and prints the holder's pid; if a run was
+   killed and left the lock, the message says how to remove it), fresh-clones `main` into its own private directory
+   `/tmp/ddp-open-states-deploy.XXXXXX` (printed with the pid at the start; the directory, with the `.env` copy in it, and the lock are
+   deleted on exit, success or failure), and stops at once if the clone lacks a file a later step needs (OPEN-1418);
 3. picks the **next unused tag** from ECR (highest `vN` + 1; ECR is immutable);
 4. builds with `--no-cache` for `linux/arm64` (required: both forks are cloned from `main` at build
    time, so a cached build would silently ship old scraper code);
