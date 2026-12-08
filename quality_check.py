@@ -99,6 +99,7 @@ from validate_jurisdictions import load_and_validate
 from qa_primitives import (
     ocd_jurisdiction_id as _ocd_id,
     count_people_loaded,
+    count_db_votes_with_dedupe_key,
     find_db_vote_key_collisions,
     attribution_resolution_rates,
     unlabelled_failed_votes_summary,
@@ -215,6 +216,7 @@ PASS  = "✓"
 FAIL  = "✗"
 WARN  = "~"
 SKIP  = "-"
+NOT_RUN = "?"   # OPEN-1081: the check could not run on this data, so the state is NOT verified by it (not a pass, not a skip)
 
 
 class Tee:
@@ -238,7 +240,8 @@ class Report:
     def record(self, symbol, label, detail=""):
         self.checks.append((symbol, label, detail))
         icon = {"✓": "\033[32m✓\033[0m", "✗": "\033[31m✗\033[0m",
-                "~": "\033[33m~\033[0m", "-": "\033[90m-\033[0m"}.get(symbol, symbol)
+                "~": "\033[33m~\033[0m", "-": "\033[90m-\033[0m",
+                "?": "\033[33m?\033[0m"}.get(symbol, symbol)
         line = f"  {icon}  {label}"
         if detail:
             line += f"  [{detail}]"
@@ -250,9 +253,15 @@ class Report:
         warned = sum(1 for s, _, _ in self.checks if s == WARN)
         failed = sum(1 for s, _, _ in self.checks if s == FAIL)
         skipped = sum(1 for s, _, _ in self.checks if s == SKIP)
+        not_run = [label for s, label, _ in self.checks if s == NOT_RUN]
         print()
         print("─" * 60)
-        print(f"  {passed}/{total} passed  |  {warned} warnings  |  {failed} failures  |  {skipped} skipped")
+        line = f"  {passed}/{total} passed  |  {warned} warnings  |  {failed} failures  |  {skipped} skipped"
+        if not_run:
+            line += f"  |  {len(not_run)} NOT RUN"
+        print(line)
+        for label in not_run:
+            print(f"  NOT VERIFIED (a pass above does not cover it): {label}")
         print("─" * 60)
         return failed == 0
 
@@ -1737,12 +1746,21 @@ def run_vote_key_uniqueness_gate(report, conn, jurisdiction_code):
     full imported dataset instead of a bounded dry-scrape sample -- Stage 0's sample can miss a
     collision Stage 3's full-dataset check will always catch."""
     collisions, n_sessions = find_db_vote_key_collisions(conn, jurisdiction_code)
-    return _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions)
+    keyed, total = count_db_votes_with_dedupe_key(conn, jurisdiction_code)
+    return _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions, (keyed, total))
 
 
-def _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions):
-    """The gate's verdict, shared by the database mode above and the api-v3 mode (OPEN-958)."""
+def _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions, key_counts=None):
+    """The gate's verdict, shared by the database mode above and the api-v3 mode (OPEN-958).
+    key_counts is (votes with a dedupe_key, all votes) in database mode. OPEN-1081: a state that has votes but none
+    carries a key was never checked, so that is NOT RUN (not verified), not the quiet "nothing to collide with"."""
     label = f"{jurisdiction_code.upper()}: unique vote keys"
+    if key_counts is not None and key_counts[1] > 0 and key_counts[0] == 0:
+        report.record(NOT_RUN, label,
+                      f"NOT RUN: 0 of {key_counts[1]} stored votes carry a dedupe_key, so collisions cannot be "
+                      "seen; the fix is a dedupe_key from the source's own vote identity in that state's scraper "
+                      "(one ticket per state, like OPEN-965 and OPEN-966)")
+        return collisions
     if n_sessions <= 1:
         report.record(SKIP, label,
                       f"only {n_sessions} session(s) with votes -- nothing to collide with")

@@ -119,6 +119,24 @@ def find_db_vote_key_collisions(conn, st):
     return collisions, len(sessions_with_votes)
 
 
+def count_db_votes_with_dedupe_key(conn, st):
+    """OPEN-1081: (votes with a dedupe_key, all votes) for this jurisdiction. find_db_vote_key_collisions() above only sees
+    keyed votes, so for a state whose stored votes carry no key at all (Michigan, Utah, Florida, Washington) its answer
+    "0 sessions" looked like "nothing to check"; this is the count that tells the gate it never ran."""
+    cur = conn.cursor()
+    cur.execute(
+        """
+        SELECT COUNT(ve.dedupe_key), COUNT(*)
+        FROM opencivicdata_voteevent ve
+        JOIN opencivicdata_legislativesession ls ON ls.id = ve.legislative_session_id
+        WHERE ls.jurisdiction_id = %s
+        """,
+        (ocd_jurisdiction_id(st),),
+    )
+    keyed, total = cur.fetchone()
+    return keyed, total
+
+
 # Gate 1's population and rule, shared with unresolved_voter_names() (OPEN-855) so the after-load alert and Stage 3
 # count exactly the same rows: every person-vote of the jurisdiction's sessions, unresolved when voter_id is NULL.
 _JURISDICTION_PERSON_VOTES = """
