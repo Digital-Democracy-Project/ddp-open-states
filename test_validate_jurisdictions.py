@@ -971,3 +971,27 @@ def test_load_timeout_s_may_be_left_out_and_only_minnesota_in_the_real_manifest_
 @pytest.mark.parametrize("bad", [0, -1, True, False, "28800", 1.5, [28800], 604801, 10**30])
 def test_load_timeout_s_rejects_what_is_not_a_positive_whole_number(bad):
     assert any("xx.scrape.load_timeout_s" in e for e in _with_load_limit(bad))
+
+
+# --- OPEN-1421: votes.named_votes_source (optional; only "legiscan") -------------------------------------------------
+
+def test_named_votes_source_is_optional_and_legiscan_is_accepted():
+    entry = _valid_entry()
+    assert validate({"xx": entry}) == []                    # absent: every other state
+    entry["votes"]["named_votes_source"] = None
+    assert validate({"xx": entry}) == []
+    entry["votes"]["named_votes_source"] = "legiscan"
+    assert validate({"xx": entry}) == []
+
+
+@pytest.mark.parametrize("value", ["LegiScan", "openstates", "", " ", 1, True, ["legiscan"]])
+def test_named_votes_source_rejects_anything_but_legiscan(value):
+    entry = _valid_entry()
+    entry["votes"]["named_votes_source"] = value
+    assert any(e.startswith("xx.votes.named_votes_source") for e in validate({"xx": entry})), validate({"xx": entry})
+
+
+def test_votes_block_still_rejects_an_unknown_field():
+    entry = _valid_entry()
+    entry["votes"]["named_votes_sauce"] = "legiscan"
+    assert any("named_votes_sauce" in e and "unknown field" in e for e in validate({"xx": entry}))
