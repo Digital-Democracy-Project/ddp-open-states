@@ -652,12 +652,20 @@ def test_california_names_its_own_task_family_and_enrolls_nothing():
     assert ca["archive"]["enabled"] is False
 
 
-def test_connecticut_is_a_probing_entry_that_enrolls_nothing():
-    """OPEN-1347: entry only. Moving Connecticut past probing or enrolling it anywhere is a later, gated step."""
+def test_connecticut_is_a_scraping_entry_and_nothing_further():
+    """OPEN-1031 (entry OPEN-1347): the Connecticut entry as the held-draft PR #675 sets it. The hold (no rollout before the
+    people load and Ramon's go naming Connecticut) is a process hold, NOT a manifest property: this asserts the configuration
+    only. It checks the four lines advance-jurisdiction sets, that the other enrollment switches (LegBot, routing, embedding,
+    search, QA sweep, smoke test) stay off, and the inputs Ramon accepted 2026-12-08."""
     ct = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ct"]
-    assert ct["status"] == "probing"
-    assert len(ct["enrollment"]) == 9 and not any(ct["enrollment"].values())
-    assert ct["archive"]["enabled"] is False
+    assert ct["status"] == "scraping"
+    assert ct["archive"]["enabled"] is True
+    assert len(ct["enrollment"]) == 9
+    on = {k for k, v in ct["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path"}
+    assert ct["waf"]["profile"] == "none" and ct["waf"]["fargate_safe"] is True
+    assert ct["quality"]["diff_cleaner"] == "none"
+    assert (ct["chambers"]["upper"], ct["chambers"]["lower"]) == ("Senate", "House")
 
 
 def test_the_real_manifest_names_each_legislatures_chambers():
