@@ -2475,6 +2475,22 @@ Pages go to `_probe/<st>/pages/page_<url path>.html` (over 5 MB: skipped and cou
 `result.json` entry (`save_pages`, `pages`) per URL; not in `sample_manifest()`. `probe-on-fargate <st> --save-pages ...`
 (one state, not `--all`) passes it through; `--dry-run` prints the task command shell-quoted. Needs a new scrapers image.
 
+**`--save-pages` also saves PDFs and text files (OPEN-1417).** The `--save-pages` branch of `run_gate_d` passes `typed=True` to the same
+`save_pages()` (no second saver, no new option, `probe-on-fargate` unchanged). `page_kind(resp, body, typed)` decides from the answer:
+`application/pdf` or a body starting `%PDF` is "pdf" (`document_problem("pdf", ...)`: a body that is not a PDF ends the run, as a refusal),
+`TEXT_PAGE_TYPES` (`text/plain`, `text/csv`, `application/json`, `text/xml`, `application/xml`) is "text" (no challenge-wording check: a CSV
+may contain the word captcha), everything else stays "html" with the old checks. The bytes are written as received to
+`_probe/<st>/pages/page_<url path>.<pdf|txt|csv|json|xml>`; every saved entry in `result.json` (`pages.pages`, `pages.saved`) and every report
+line of `--save-pages` only (the bill-pages and vote-pages output keeps its old shape) carries `content_type` (the media type only, no parameters), byte length and `sha256`; an over-cap file (`--max-page-mb`, default 5)
+carries type and size and is not written (`pages.skipped_oversize`), never truncated. Only the media type of the response is read: no request
+or response header, cookie or key is recorded. `--save-bill-pages` and `--save-vote-pages` do not pass `typed` and behave as before. **Saved
+files are UNTRUSTED data**: un-tar `sample.tar.gz` into a new empty folder; text/JSON with `python3 -I` from another directory, a PDF with
+`pdftotext`; never execute or import anything from it. `sample.tar.gz` has no size limit of its own (see RUNBOOK). **Not built, on purpose:** a
+"text layer: yes/no" flag. Core's reader (`openstates.fulltext.utils.pdfdata_to_text`, used by `extract_simple_pdf`) runs `pdftotext` over the
+WHOLE file with no page limit or timeout, so it is not a first-page check; use `pdftotext -f 1 -l 1` on the saved file instead. **Do not**
+add a PDF library to the probe image or a second save path. Tests: `test_verify_jurisdiction.py` (`test_save_pages_*` OPEN-1417 block). Needs
+a new scrapers image (`verify-jurisdiction` is in the Dockerfile COPY line).
+
 **Gate A names the session difference (OPEN-1123).** `session_diff_lines(juris, site_sessions)` adds two lines, names only, to gate A's
 details (so to `report.md` and `result.json`, on a pass and on the failure that stops the run): "site lists, our scraper's list lacks: ..."
 (what core's `check_session_list()` refuses, e.g. a 2027 session we do not know) and "our list has, the site does not list: ...". A

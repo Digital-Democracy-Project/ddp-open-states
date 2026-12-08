@@ -874,7 +874,21 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   redirect ends the run)**; the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
   (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
   list, so `--from-dir` accepts them. `--dry-run` shows the task command with the (shell-quoted) URLs. **Needs an image
-  built after this change** (older image: exit 2). Colorado, after that image (a Mac command only Ramon runs):
+  built after this change** (older image: exit 2). **OPEN-1417: PDFs and text files are saved too.** A page whose answer is a PDF
+  (`Content-Type: application/pdf`, or a body that starts `%PDF`) or `text/plain`, `text/csv`, `application/json`, `text/xml` or
+  `application/xml` is saved as the raw bytes the site sent, next to the HTML pages in `_probe/<st>/pages/`, as `page_<url path>.pdf`
+  (`.txt`, `.csv`, `.json`, `.xml`); HTML (and any other type) behaves as before. No new option and no change to `probe-on-fargate`; same
+  one GET per address, same 10 s gap, same hosts (`--also-host`), same 8-page limit, same stop at the first refusal. A PDF answer that is
+  not a PDF (an error or challenge page under a PDF link) ends the run like any other refusal. `report.md` and `result.json` (`pages.saved`
+  and `pages.pages`) give each page's content type, byte length and `sha256`, never a request header, cookie or key. **A file over the
+  size limit (5 MB; `--max-page-mb 5..40` raises it for `--save-pages`) is not saved and not cut short:** its line says `skipped: over N MB`
+  with its size and type, and `pages.skipped_oversize` counts it. The cap bounds what is stored, not what is downloaded: the whole answer is read into the task's memory before that check
+  (the client has no streaming, as before this change), so use `--max-page-mb` only for a file you know is large (a multi-hundred-page journal PDF can pass 5 MB).
+  `sample.tar.gz` is the whole `_probe/` folder with no size limit of its own (S3 takes it in one `put_object`); a PDF is already
+  compressed, so the tarball grows by about the PDF's size (8 pages at the 5 MB limit: up to about 40 MB; at 40 MB, up to 320 MB, built in the
+  task's memory, so keep big caps to one or two pages). **The saved files are UNTRUSTED data from a website:** un-tar `sample.tar.gz` into a
+  new, empty folder, never open or run anything in it with a tool that executes code, and read text or JSON with `python3 -I` from a different
+  directory (a PDF is read with `pdftotext`, not opened in a viewer that runs scripts). Colorado, after that image (a Mac command only Ramon runs):
   `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate co --sample-bills 10 --max-objects 400 --save-pages
   https://leg.colorado.gov/bills/HB26-1033 https://leg.colorado.gov/bills/SB26-080 https://leg.colorado.gov/bills/HB26-1410
   https://leg.colorado.gov/bills/HB26-1325 https://leg.colorado.gov/bills/HB26-1226 --prefix dev-probe-co-pages-<date>
