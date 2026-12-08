@@ -644,12 +644,15 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
     assert any(e.startswith("xx.chambers.lower: a two-house legislature") for e in validate({"xx": entry}))
 
 
-def test_california_names_its_own_task_family_and_enrolls_nothing():
+def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
+    """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot, routing,
+    embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
     ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
-    assert ca["status"] == "probing"
+    assert ca["status"] == "scraping"
     assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
-    assert not any(ca["enrollment"].values())
-    assert ca["archive"]["enabled"] is False
+    assert ca["archive"]["enabled"] is True
+    on = {k for k, v in ca["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path"}
 
 
 def test_connecticut_is_a_probing_entry_that_enrolls_nothing():

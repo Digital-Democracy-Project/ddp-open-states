@@ -3156,13 +3156,13 @@ ny:
 # written by new-jurisdiction from /private/tmp/claude-502/-Users-agentsmith-Developer-repos-ddp-open-states/0eba40dc-d59f-431b-8712-c7104d68b45b/scratchpad/ca/probe/result.json on 2026-12-02 (OPEN-461)
 ca:
   name: California
-  status: probing
+  status: scraping
   scraper_module: ca      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ca/government"
   scrape:
     allow_duplicates: false
-    task_family: ddp-scrapers-ca   # OPEN-1136/OPEN-1131: own task family (MariaDB inside the task). HOLD: ddp-sync with SYNC-217 (ac90bcf) must be live first
-    probe_urls: [https://downloads.leginfo.legislature.ca.gov]   # OPEN-887: the host the scraper reads (scrapers/ca/download.py BASE_URL: the PUBINFO dump); leginfo.legislature.ca.gov is only linked, never fetched
+    task_family: ddp-scrapers-ca   # OPEN-1136/OPEN-1131: own task family (MariaDB inside the task). SYNC-217 (ddp-sync ac90bcf) has been live since ddp-sync 098e8dd (prod 2026-12-04), so the family is read by the launcher
+    probe_urls: [https://downloads.leginfo.legislature.ca.gov]   # OPEN-887: the host the scraper reads (scrapers/ca/download.py BASE_URL: the PUBINFO dump); the scraper's session check also reads leginfo.legislature.ca.gov/bilinfo.html (2026-12-08 read, OPEN-1066 comment 28894)
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ca-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
@@ -3176,21 +3176,21 @@ ca:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ca-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW
-    fargate_safe: true  # NEEDS HUMAN REVIEW
+    profile: none  # NEEDS HUMAN REVIEW (proposed none: the 12-08 v153 probe made 0 HTTP requests to a legislature site, no 403/429; the dump download by wget got 200 in the 11-30 trial. Caveat: leginfo answers a default Python client name with a Cloudflare challenge, error 1010)
+    fargate_safe: true  # NEEDS HUMAN REVIEW (proposed true: trial 2 and the v153 probe both finished on Fargate; family ddp-scrapers-ca)
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
     requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
     max_consecutive_blocks: null
@@ -3198,8 +3198,8 @@ ca:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
-  chambers:  # OPEN-556: Senate / Assembly. NOT read from the legislature's site (no live reads from the Mac, 2026-12-02): rests on the scraper's own chamber wording ("Assembly" in the California legislative database / scrapers/ca). Recheck against leginfo.legislature.ca.gov on Fargate or via the prod agent.
+    diff_cleaner: none  # NEEDS HUMAN REVIEW (proposed none, not measured: no California text is stored yet; revisit after the first scrape, checklist text checks)
+  chambers:  # OPEN-556: Senate / Assembly. Read on the legislature's own pages 2026-12-08 (OPEN-1066 comment 28894): "California State Senate" (40 senators), "California State Assembly" (80 members); matches the scraper's wording.
     unicameral: false
     upper: Senate
     lower: Assembly
