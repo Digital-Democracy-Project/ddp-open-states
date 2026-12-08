@@ -37,8 +37,9 @@ def _vote(voter, name="A", option="yes", dedupe_key=None, date="2026-02-01", pre
     return ve
 
 
-def _bill(identifier, session="2026RS", versions=("Introduced",), votes=(), sponsors=()):
+def _bill(identifier, session="2026RS", versions=("Introduced",), votes=(), sponsors=(), jurisdiction="Kentucky"):
     return {"identifier": identifier, "session": session, "title": identifier,
+            "jurisdiction": {"id": JID, "name": jurisdiction, "classification": "state"},
             "versions": [{"note": n} for n in versions], "votes": list(votes),
             "sponsorships": list(sponsors), "actions": []}
 
@@ -93,7 +94,15 @@ def _api(monkeypatch, bills, **kw):
 
 def _rules(unknown_notes=("???",)):
     """Stand-in classifier: only the notes named here have no stage."""
-    return (lambda note: (-1 if note in unknown_notes else 1, 0)), -1
+    return (lambda note: (-1 if note in unknown_notes else 1, 0)), -1, None
+
+
+def _state_aware_rules():
+    """Stand-in for core with OPEN-1407: the stateless reader knows nothing of "Current Version"; the state-aware one
+    gives it a stage for Tennessee only."""
+    def version_stage(name, note, text=None):
+        return (5, 0.0) if (name, note) == ("Tennessee", "Current Version") else (-1, 0.0)
+    return (lambda note: (-1, 0.0)), -1, version_stage
 
 
 def _by_label(report):
@@ -162,6 +171,21 @@ def test_version_with_no_stage_is_judged_by_the_injected_rules_and_the_ceiling(m
     report = Report()
     run_structural_gates_api(report, api, "ky", _rules(()))
     assert _by_label(report)["KY: version stage coverage"][0] == PASS
+
+
+def test_api_mode_reads_the_stage_with_the_jurisdictions_own_name_tennessee_current_version(monkeypatch):
+    bills = [_bill("HB1", versions=["Current Version"] * 10, jurisdiction="Tennessee")]
+    api, _ = _api(monkeypatch, bills)
+    report = Report()
+    run_structural_gates_api(report, api, "tn", _state_aware_rules())
+    sym, detail = _by_label(report)["TN: version stage coverage"]
+    assert sym == PASS and "0/10" in detail
+    # the same note in another state stays "no stage"
+    bills = [_bill("HB1", versions=["Current Version"] * 10, jurisdiction="Kentucky")]
+    api, _ = _api(monkeypatch, bills)
+    report = Report()
+    run_structural_gates_api(report, api, "ky", _state_aware_rules())
+    assert _by_label(report)["KY: version stage coverage"][0] == FAIL
 
 
 def test_people_loaded_reads_api_people(monkeypatch):
@@ -348,9 +372,10 @@ def test_guard_refuses_a_short_or_unreadable_commit(tmp_path, clean_imports):
 def test_guard_accepts_the_same_commit_by_record_file_and_uses_that_core(tmp_path, clean_imports):
     _fake_core(tmp_path, "from-the-checked-core")
     (tmp_path / "DDP_CORE_COMMIT").write_text("b" * 40 + "\n")
-    note_stage, unknown = load_stage_rules(str(tmp_path), "b" * 40)
+    note_stage, unknown, version_stage = load_stage_rules(str(tmp_path), "b" * 40)
     import openstates.utils.version_ordering as vo
     assert vo.MARK == "from-the-checked-core" and note_stage is vo.note_stage and unknown == -1
+    assert version_stage is None            # this fake core has no state-aware reader: the note alone then
 
 
 def test_guard_refuses_a_record_file_for_a_different_commit_it_cannot_compare(tmp_path, clean_imports):
