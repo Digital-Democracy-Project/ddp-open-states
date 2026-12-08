@@ -56,7 +56,7 @@ Safety (judgment calls made explicit, since the plan text doesn't spell out DB-w
 
 Usage:
     verify-jurisdiction <st> [--session ID] [--sample-bills N] [--max-objects M] [--import] [--notes-dir DIR]
-    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ... [--browser-cookies [--browser-cookies-ua]]] [--save-bill-pages FILE] [--record-responses N]   (OPEN-458: as a Fargate task, no database)
+    verify-jurisdiction <st> --fargate [--sample-bills N] [--max-objects M] [--save-documents D] [--save-pages URL ...] [--browser-pages URL ... [--browser-cookies [--browser-cookies-ua]]] [--save-bill-pages FILE] [--record-responses N] [--only-bills A1,S2,...]   (OPEN-458: as a Fargate task, no database)
     verify-jurisdiction <st> --from-dir DIR [--import]          (OPEN-458: finish a Fargate run here)
 
 --fargate runs gates A-D, E, F and I on a cloud IP and uploads report.md, result.json and the bounded
@@ -647,7 +647,7 @@ def flatten_scrape_output(objects):
             yield obj
 
 
-def cap_scrape_output(objects, max_bills, max_objects, tally):
+def cap_scrape_output(objects, max_bills, max_objects, tally, only_bills=None):
     """Pass on a scraper's output until `max_bills` bills have gone by, or `max_objects` objects in all
     (OPEN-459). The object cap bounds what is *pulled* from the scraper, not only what is kept: every vote
     event is a request to the state's website, so the scraper is never asked for more than `max_objects`
@@ -658,11 +658,35 @@ def cap_scrape_output(objects, max_bills, max_objects, tally):
     not sampled (the gate then says to raise --max-objects). Scrapers that yield a bill's votes after it,
     or apart from their bills, lose those votes (Florida's come after all its bills). `tally` is filled in:
     bills, votes, objects and stopped_by ("bill limit", "object cap", "scraper finished"). Yielded generators
-    are flattened first, as core does (`flatten_scrape_output`), so the caps count real objects."""
+    are flattened first, as core does (`flatten_scrape_output`), so the caps count real objects.
+    `only_bills` (OPEN-1415, a set of bill identifiers): a group whose bill is not listed is dropped and counts toward
+    no cap; the run ends as soon as every listed bill has gone by (stopped_by "bill list done"); `tally["missing"]`
+    lists the ids never seen. Default None: nothing changes."""
     tally.update(bills=0, votes=0, objects=0, stopped_by=None)
     pending = []
+    wanted = set(only_bills) if only_bills else None
     for obj in flatten_scrape_output(objects):
         pending.append(obj)
+        if wanted is not None:
+            if getattr(obj, "_type", None) != "bill":
+                continue
+            group, pending = pending, []
+            if obj.identifier not in wanted:
+                continue
+            if tally["objects"] + len(group) > max_objects:
+                tally["stopped_by"] = "object cap"
+                tally["missing"] = sorted(wanted)
+                return
+            yield from group
+            wanted.discard(obj.identifier)
+            tally["objects"] += len(group)
+            tally["votes"] += sum(1 for o in group if getattr(o, "_type", None) == "vote_event")
+            tally["bills"] += 1
+            if not wanted or tally["bills"] >= max_bills:
+                tally["stopped_by"] = "bill list done" if not wanted else "bill limit"
+                tally["missing"] = sorted(wanted)
+                return
+            continue
         if tally["objects"] + len(pending) > max_objects:
             tally["stopped_by"] = "object cap"
             tally["held"] = len(pending) - 1  # objects waiting for a bill that never came (OPEN-1168)
@@ -677,6 +701,10 @@ def cap_scrape_output(objects, max_bills, max_objects, tally):
         if tally["bills"] >= max_bills:
             tally["stopped_by"] = "bill limit"
             return
+    if wanted is not None:  # held objects with no bill after them are not part of a requested bill
+        tally["stopped_by"] = "scraper finished"
+        tally["missing"] = sorted(wanted)
+        return
     yield from pending
     tally["objects"] += len(pending)
     tally["votes"] += sum(1 for o in pending if getattr(o, "_type", None) == "vote_event")
@@ -1706,7 +1734,7 @@ def ftp_port_report_lines(summary):
 def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None, max_objects=DEFAULT_MAX_OBJECTS,
                save_documents=0, doc_summary=None, save_pages_urls=None, page_summary=None, bill_pages=False,
                vote_pages=False, vote_summary=None, record_responses=0, response_summary=None, also_host=None, max_page_mb=None, approved_hosts=(),
-               browser_pages_urls=None, browser_summary=None, browser_cookie_file=None, browser_cookies_ua=False):
+               browser_pages_urls=None, browser_summary=None, browser_cookie_file=None, browser_cookies_ua=False, only_bills=None):
     lock_path = os.path.join(SCRAPE_LOCK_DIR, st)
     if os.path.isdir(lock_path):
         return GateResult(
@@ -1742,7 +1770,7 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     tally = {}
 
     def capped_scrape(*a, **kw):
-        return cap_scrape_output(real_scrape(*a, **kw), sample_bills, max_objects, tally)
+        return cap_scrape_output(real_scrape(*a, **kw), sample_bills, max_objects, tally, only_bills)
 
     scraper.scrape = capped_scrape
 
@@ -1783,6 +1811,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
             f"sample: {tally['bills']} bill(s) and {tally['votes']} vote event(s) ({tally['objects']} objects); "
             f"stopped by: {tally['stopped_by']} (limits: {sample_bills} bills, {max_objects} objects)"
         )
+    if only_bills:  # OPEN-1415
+        details.append(f"--only-bills: {len(only_bills)} asked for, {tally.get('bills', 0)} sampled; not found: "
+                       f"{', '.join(tally.get('missing') or []) or 'none'}")
     if per_bill_latency is not None:
         details.append(f"avg per-bill latency: {per_bill_latency:.2f}s")
     details.extend(votes_lines)
@@ -2675,6 +2706,12 @@ def main(argv=None):
              "allow-listed headers, first 64 KB) as error_<nnn>_*.http, a cap apart from N (OPEN-1127). Default 0: nothing changes",
     )
     parser.add_argument(
+        "--only-bills", default=None, metavar="IDS",
+        help="with --fargate: sample exactly these bills (comma list of the scraper's own identifiers, e.g. A317,S12; at most 200) "
+             "instead of the first --sample-bills in scraper order; groups of other bills are skipped and count toward no cap; "
+             "needs --sample-bills at least as large as the list; gate D lists the ids not found (OPEN-1415). Default: the first N",
+    )
+    parser.add_argument(
         "--max-page-mb", type=int, default=None, metavar="MB",
         help=f"with --save-pages: skip a saved page only when it is over MB megabytes (whole number, 5 to {MAX_PAGE_MB_LIMIT}; default 5). "
              "Applies to --save-pages only: --save-documents, --save-bill-pages and --record-responses keep 5 MB (OPEN-1201)",
@@ -2742,6 +2779,15 @@ def main(argv=None):
             parser.error("--browser-pages cannot be combined with --save-pages or --save-bill-pages (one page list per run)")
         if len(args.browser_pages) > MAX_BROWSER_PAGES:
             parser.error(f"--browser-pages takes at most {MAX_BROWSER_PAGES} URLs (got {len(args.browser_pages)}); nothing was requested")
+    if args.only_bills is not None:  # OPEN-1415
+        if not args.fargate:
+            parser.error("--only-bills only works with --fargate")
+        ids = [i.strip() for i in args.only_bills.split(",") if i.strip()]
+        if not ids or len(set(ids)) != len(ids) or len(ids) > 200 or not all(re.match(r"^[A-Za-z]{1,6}[0-9]{1,6}$", i) for i in ids):
+            parser.error("--only-bills takes 1 to 200 different plain bill identifiers (letters then digits), comma separated; nothing was requested")
+        if len(ids) > args.sample_bills:
+            parser.error(f"--only-bills: {len(ids)} bills but --sample-bills is {args.sample_bills}; raise --sample-bills; nothing was requested")
+        args.only_bills = ids
     if args.record_responses:
         if not args.fargate:
             parser.error("--record-responses only works with --fargate")
@@ -2893,6 +2939,8 @@ def main(argv=None):
     if payload is None:
         ctx["documents"] = {}
         doc_kwargs = {"save_documents": args.save_documents, "doc_summary": ctx["documents"]} if args.save_documents else {}
+        if args.only_bills:  # OPEN-1415: gate D only; gate I's other-session sample stays the first N
+            doc_kwargs["only_bills"] = args.only_bills
         if args.record_responses:  # OPEN-1107
             ctx.setdefault("responses", {})
             doc_kwargs.update(record_responses=args.record_responses, response_summary=ctx["responses"])
