@@ -4252,3 +4252,195 @@ def test_a_probe_without_record_responses_writes_no_request_log(tmp_path, monkey
     result, _, _ = vj.run_gate_d(_FakeJurisWithBills(cls), "ri", None, 5, str(tmp_path / "data"))
     assert not (tmp_path / "data" / "_probe" / "ri" / "responses").exists()
     assert not any(x.startswith("request log:") for x in result.details)
+
+
+# ── OPEN-1415: --only-bills samples a given list instead of the first N ──────
+
+
+class _IdObj(_Obj):
+    def __init__(self, kind, name):
+        super().__init__(kind, name)
+        self.identifier = name.split("-")[0]
+
+
+def _id_scrape(*groups):
+    for votes, bill in groups:
+        for i in range(votes):
+            yield _IdObj("vote_event", f"{bill}-v{i}")
+        yield _IdObj("bill", bill)
+
+
+def test_only_bills_keeps_just_the_listed_groups_and_counts_nothing_else():
+    tally = {}
+    groups = [(0, "A1"), (2, "A2"), (1, "S3"), (3, "A4"), (0, "S5")]
+    kept = list(vj.cap_scrape_output(_id_scrape(*groups), 10, 6, tally, only_bills=["S3", "A4"]))
+    assert [o.name for o in kept] == ["S3-v0", "S3", "A4-v0", "A4-v1", "A4-v2", "A4"]
+    assert tally["bills"] == 2 and tally["votes"] == 4 and tally["objects"] == 6  # the skipped A2's votes did not use the cap of 6
+    assert tally["stopped_by"] == "bill list done" and tally["missing"] == []
+
+
+def test_only_bills_reports_ids_never_seen_and_ignores_votes_without_their_bill():
+    tally = {}
+    source = list(_id_scrape((1, "A1"), (1, "A2"))) + [_IdObj("vote_event", "A9-v0")]
+    kept = list(vj.cap_scrape_output(iter(source), 10, 100, tally, only_bills=["A2", "S77"]))
+    assert [o.name for o in kept] == ["A2-v0", "A2"]
+    assert tally["stopped_by"] == "scraper finished" and tally["missing"] == ["S77"]
+
+
+def test_only_bills_default_is_the_old_behaviour():
+    tally_a, tally_b = {}, {}
+    a = list(vj.cap_scrape_output(_id_scrape((1, "A1"), (1, "A2")), 1, 100, tally_a))
+    b = list(vj.cap_scrape_output(_id_scrape((1, "A1"), (1, "A2")), 1, 100, tally_b, only_bills=None))
+    assert [o.name for o in a] == [o.name for o in b] == ["A1-v0", "A1"] and tally_a == tally_b
+
+
+def test_only_bills_object_cap_still_applies_to_the_wanted_ones():
+    tally = {}
+    kept = list(vj.cap_scrape_output(_id_scrape((5, "A1"), (0, "A2")), 10, 3, tally, only_bills=["A1", "A2"]))
+    assert kept == [] and tally["stopped_by"] == "object cap"
+
+
+def test_only_bills_flag_is_fargate_only_and_needs_room_in_sample_bills():
+    import pytest
+    for argv in (["nj", "--only-bills", "A1,S2"], ["nj", "--fargate", "--sample-bills", "1", "--only-bills", "A1,S2"],
+                 ["nj", "--fargate", "--only-bills", "A1;rm"], ["nj", "--fargate", "--only-bills", "A1,A1"]):
+        with pytest.raises(SystemExit):
+            vj.main(argv)
+
+
+# ── OPEN-1417: --save-pages also saves PDFs and text types (raw bytes, size cap, type + size + sha256 recorded) ──
+
+_PDF = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n" + bytes(range(256)) * 4  # binary, not valid UTF-8
+_CSV = b"session,start,end\n2025B,2025-08-21,2025-08-26\n"
+_JSON = b'{"sessions": ["2025B"]}'
+_XML = b"<?xml version='1.0'?><sessions><s>2025B</s></sessions>"
+_PUB = [f"{_CO_HOST}/publication/{n}" for n in ("journal.pdf", "dates.csv", "data.json", "feed.xml", "notes.txt")]
+
+
+def _typed(body, ctype):
+    return (body, 200, {"Content-Type": ctype})
+
+
+def test_save_pages_saves_a_pdf_and_a_csv_as_raw_bytes_with_type_size_and_sha256(tmp_path):
+    import hashlib
+
+    src = _PageSource({_PUB[0]: _typed(_PDF, "application/pdf"), _PUB[1]: _typed(_CSV, "text/csv; charset=utf-8")})
+    summary, src, _, out = _pages(tmp_path, _PUB[:2], src, typed=True)
+    assert sorted(os.listdir(out)) == ["page_publication-dates-csv.csv", "page_publication-journal-pdf.pdf"]
+    assert (out / "page_publication-journal-pdf.pdf").read_bytes() == _PDF  # byte for byte, no decoding
+    assert (out / "page_publication-dates-csv.csv").read_bytes() == _CSV
+    pdf, csv_ = summary["saved"]
+    assert (pdf["content_type"], pdf["bytes"], pdf["sha256"]) == ("application/pdf", len(_PDF), hashlib.sha256(_PDF).hexdigest())
+    assert (csv_["content_type"], csv_["bytes"], csv_["sha256"]) == ("text/csv", len(_CSV), hashlib.sha256(_CSV).hexdigest())  # parameters dropped
+    lines = vj.page_report_lines(summary, _SCRAPER_HEADERS)
+    assert "type application/pdf" in lines[1] and f"sha256 {pdf['sha256']}" in lines[1] and f"{len(_PDF)} bytes" in lines[1]
+    assert src.gets == _PUB[:2] and summary["gets"] == 2  # one GET per address
+
+
+def test_save_pages_saves_json_xml_and_plain_text_with_their_own_extensions(tmp_path):
+    src = _PageSource({_PUB[2]: _typed(_JSON, "application/json"), _PUB[3]: _typed(_XML, "text/xml"), _PUB[4]: _typed(b"hello", "text/plain"),
+                       _PUB[0]: _typed(_XML, "application/xml")})
+    summary, _, _, out = _pages(tmp_path, [_PUB[2], _PUB[3], _PUB[4], _PUB[0]], src, typed=True)
+    assert [e["content_type"] for e in summary["saved"]] == ["application/json", "text/xml", "text/plain", "application/xml"]
+    assert sorted(os.listdir(out)) == ["page_publication-data-json.json", "page_publication-feed-xml.xml",
+                                       "page_publication-journal-pdf.xml", "page_publication-notes-txt.txt"]
+
+
+def test_save_pages_over_the_cap_is_skipped_with_its_size_and_nothing_is_written(tmp_path):
+    big = b"%PDF-1.4\n" + b"x" * 2000
+    src = _PageSource({_PUB[0]: _typed(big, "application/pdf"), _PUB[1]: _typed(_CSV, "text/csv")})
+    summary, _, _, out = _pages(tmp_path, _PUB[:2], src, typed=True, max_bytes=1000)
+    assert summary["skipped_oversize"] == 1 and [e["file"] for e in summary["saved"]] == ["page_publication-dates-csv.csv"]
+    entry = summary["pages"][0]
+    assert entry["bytes"] == len(big) and entry["content_type"] == "application/pdf" and "sha256" not in entry and entry["outcome"].startswith("skipped: over")
+    assert os.listdir(out) == ["page_publication-dates-csv.csv"]  # the over-cap file is not on disk, not even a truncated copy
+    assert f"{len(big)} bytes" in vj.page_report_lines(summary, None)[1]
+
+
+def test_save_pages_stops_at_a_refusal_for_a_pdf_run_too(tmp_path):
+    src = _PageSource({_PUB[1]: (b"", 406)})
+    summary, src, _, out = _pages(tmp_path, _PUB[:3], src, typed=True)
+    assert src.gets == _PUB[:2] and summary["saved"] != [] and "406" in summary["stopped"]
+    assert summary["pages"][2]["outcome"].startswith("not requested")
+
+
+def test_save_pages_a_pdf_link_that_answers_an_error_page_ends_the_run(tmp_path):
+    src = _PageSource({_PUB[0]: _typed(b"<html>Access denied</html>", "application/pdf")})
+    summary, src, _, out = _pages(tmp_path, _PUB[:2], src, typed=True)
+    assert src.gets == _PUB[:1] and summary["saved"] == [] and "not a PDF" in summary["stopped"]
+
+
+def test_save_pages_a_pdf_without_a_content_type_is_recognised_by_its_first_bytes(tmp_path):
+    src = _PageSource({_PUB[0]: (_PDF, 200)})
+    summary, _, _, out = _pages(tmp_path, _PUB[:1], src, typed=True)
+    assert os.listdir(out) == ["page_publication-journal-pdf.pdf"] and summary["saved"][0]["content_type"] == "application/pdf"
+
+
+def test_save_pages_text_types_are_not_checked_for_challenge_wording(tmp_path):
+    csv_with_word = b"note\ncaptcha was mentioned here\n"
+    summary, _, _, out = _pages(tmp_path, _PUB[1:2], _PageSource({_PUB[1]: _typed(csv_with_word, "text/csv")}), typed=True)
+    assert summary["stopped"] is None and len(summary["saved"]) == 1
+
+
+def test_save_pages_html_is_unchanged_by_typed(tmp_path):
+    answers = {_CO_PAGES[0]: _typed(_PAGE_HTML, "text/html; charset=utf-8"), _CO_PAGES[1]: (_PAGE_HTML, 200)}
+    summary, _, _, out = _pages(tmp_path, _CO_PAGES[:2], _PageSource(answers), typed=True)
+    assert sorted(os.listdir(out)) == ["page_bills-HB26-1033.html", "page_bills-SB26-080.html"]
+    assert [e["content_type"] for e in summary["saved"]] == ["text/html", None]
+    assert (out / "page_bills-HB26-1033.html").read_bytes() == _PAGE_HTML
+    # and a challenge page is still caught as before
+    src = _PageSource({_CO_PAGES[0]: _typed(b"<html>Just a moment...</html>", "text/html")})
+    summary, _, _, _ = _pages(tmp_path / "c", _CO_PAGES[:2], src, typed=True)
+    assert summary["saved"] == [] and "challenge" in summary["stopped"]
+
+
+def test_save_pages_without_typed_keeps_every_answer_as_html_as_before(tmp_path):
+    """The bill-pages and vote-pages lists do not pass typed: a PDF-looking or CSV answer is judged and named as HTML, exactly as before."""
+    src = _PageSource({_PUB[1]: _typed(_CSV, "text/csv")})
+    summary, _, _, out = _pages(tmp_path, _PUB[1:2], src)
+    assert os.listdir(out) == ["page_publication-dates-csv.html"]
+    # and the output keeps exactly its old shape: no new field in any entry, no new text in the report line
+    assert set(summary["pages"][0]) == {"url", "status", "bytes", "outcome"} and set(summary["saved"][0]) == {"file", "url", "bytes"}
+    assert "sha256" not in vj.page_report_lines(summary, None)[1] and "type " not in vj.page_report_lines(summary, None)[1]
+
+
+def test_save_pages_report_and_result_hold_no_request_header_cookie_key_or_query_value(tmp_path):
+    import json as _json
+
+    secret_headers = {"User-Agent": "Mozilla/5.0 SECRET-UA", "Cookie": "sid=SECRET-COOKIE", "Accept": "x"}
+    answers = {_PUB[0]: (_PDF, 200, {"Content-Type": "application/pdf; boundary=SECRET-PARAM", "Set-Cookie": "sid=SECRET-SET"})}
+    clock, source, out = _Clock(), _PageSource(answers, need=None), tmp_path / "pages"
+    summary = vj.save_pages(source.get, _PUB[:1], {"leg.colorado.gov"}, str(out), headers=secret_headers, clock=clock, sleep=clock.sleep, typed=True)
+    blob = _json.dumps(summary) + "\n".join(vj.page_report_lines(summary, secret_headers))
+    assert "SECRET" not in blob and "sid=" not in blob  # only header NAMES appear, never a value, and no response header at all
+    assert "Cookie" in blob
+
+
+def test_the_sample_tarball_keeps_a_saved_pdf_byte_for_byte(tmp_path):
+    import io, tarfile
+
+    summary, _, _, out = _pages(tmp_path / "w", _PUB[:1], _PageSource({_PUB[0]: _typed(_PDF, "application/pdf")}), typed=True)
+    probe = tmp_path / "root" / "_probe" / "co" / "pages"
+    os.makedirs(probe)
+    (probe / "page_publication-journal-pdf.pdf").write_bytes(_PDF)
+    uploaded = {}
+
+    class _S3:
+        def put_object(self, Bucket, Key, Body):
+            uploaded[Key.rsplit("/", 1)[1]] = Body
+
+    vj.upload_probe_output(_S3(), "b", "dev", "co", "r1", "report", {}, str(tmp_path / "root"))
+    with tarfile.open(fileobj=io.BytesIO(uploaded["sample.tar.gz"]), mode="r:gz") as tar:
+        assert tar.extractfile("_probe/co/pages/page_publication-journal-pdf.pdf").read() == _PDF
+
+
+def test_gate_d_save_pages_saves_a_pdf_but_the_bill_pages_list_does_not_change(tmp_path, monkeypatch):
+    monkeypatch.setattr(vj, "SCRAPE_LOCK_DIR", str(tmp_path / "no-locks"))
+    real = vj.save_pages
+    monkeypatch.setattr(vj, "save_pages", lambda *a, **kw: real(*a, **{**kw, "sleep": lambda s: None}))
+    for label, kwargs, name in (("pages", {}, "page_publication-journal-pdf.pdf"), ("bill", {"bill_pages": True}, "page_publication-journal-pdf.html")):
+        src = _PageSource({_PUB[0]: _typed(_PDF, "application/pdf")})
+        cls = _scraper_with_module_headers(src, tmp_path / label, _SCRAPER_HEADERS)
+        summ = {}
+        vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / label / "data"), save_pages_urls=_PUB[:1], page_summary=summ, **kwargs)
+        assert [e["file"] for e in summ["saved"]] == [name], label

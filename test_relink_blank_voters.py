@@ -331,6 +331,23 @@ def test_alaska_wrong_chamber_or_name_fills_nothing(db, wrong):
     assert fill == []
 
 
+# --- OPEN-1405: Florida cases (people #144 aliases, #145 legacy duplicate roles) ------------------------------------
+
+
+def test_florida_registers_the_seven_cases_and_not_the_accepted_unmatched_names():
+    fl = [c for c in rbv.CASES if c[0] == "fl"]
+    assert fl == [
+        ("fl", "lower", "Garcia"),
+        ("fl", "lower", "Campbell, Daryl"),
+        ("fl", "lower", "Rayner-Goolsby"),
+        ("fl", "lower", "Altman"),
+        ("fl", "lower", "Bell"),
+        ("fl", "lower", "Fine"),
+        ("fl", "lower", "Beltran"),
+        ("fl", "upper", "Powell"),
+    ]
+
+
 # --- OPEN-1183: the journal events mode ("Finn *", "Moran M.", "Mr. Speaker") -------------------------------------
 
 @pytest.mark.parametrize(

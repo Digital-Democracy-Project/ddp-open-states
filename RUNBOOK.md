@@ -635,7 +635,10 @@ The script does, in order, and stops at the first failure (nothing is live until
    it stops with the reason and builds nothing (start it with `colima-test.sh colima start`). It empties the test VM's
    build cache when it exits. Run `check-core-pin-drift.py --image` with the `DOCKER_HOST` it prints;
 1. loads the dev `.env`, sets the region (`us-east-1`), and checks the AWS credentials work;
-2. fresh-clones `main` to `/tmp/ddp-open-states-deploy` (the `.env` copy there is deleted on exit);
+2. takes the single-run lock `/tmp/deploy-scrapers-image.lock` (a second run stops at once and prints the holder's pid; if a run was
+   killed and left the lock, the message says how to remove it), fresh-clones `main` into its own private directory
+   `/tmp/ddp-open-states-deploy.XXXXXX` (printed with the pid at the start; the directory, with the `.env` copy in it, and the lock are
+   deleted on exit, success or failure), and stops at once if the clone lacks a file a later step needs (OPEN-1418);
 3. picks the **next unused tag** from ECR (highest `vN` + 1; ECR is immutable);
 4. builds with `--no-cache` for `linux/arm64` (required: both forks are cloned from `main` at build
    time, so a cached build would silently ship old scraper code);
@@ -792,6 +795,46 @@ it"** — never "please build this." Building is this checkout's/this Mac's job.
 
 ---
 
+## LegiScan named votes: the weekly dataset fetch (OPEN-1421; request for the prod agent)
+
+**Status: built and merged-ready only; nothing below is applied. Merging this changes nothing in production: Illinois stays `probing`, has no
+`cloud_path`, no timing and no schedule line (OPEN-1027, PLAN-illinois-legiscan-named-votes.md sections 6 to 10).** Each step needs Ramon's own go that names
+Illinois and the step.
+
+**What runs.** Inside the Illinois collection task, just before the scrape, `cloud_collector.py` runs `legiscan_dataset.fetch_dataset()` (PRIMITIVES.md,
+"`legiscan_dataset.py`"): list, then a download only when the hash changed, at most 2 LegiScan calls, the zip kept in the collection bucket under
+`<MEMORY_PREFIX>/il/_cache/`, and `IL_LEGISCAN_DATASET` pointed at it for the scrape. The run report (task log) has one line:
+`LegiScan named votes (il): downloaded|unchanged, dataset dated YYYY-MM-DD; N calls made`, or `fetch failed (LegiScan answered HTTP 403 to getDatasetList); ...
+scraping WITHOUT voter names (counts only)`.
+
+**Requests for the prod agent (write-up only; the builder applied none of them):**
+1. **Secret.** Create `LEGISCAN_API_KEY` in AWS Secrets Manager (name to follow the existing secrets' pattern). Ramon, or the prod agent under his go, puts the
+   value in; no session copies it, and it never goes in a file, the repo, a ticket, a note or a chat.
+2. **ONE task definition carries it (OPEN-639's rule: ECS gives every task from a definition all its secrets).** The fetch runs inside the collection task,
+   so the definition is **Illinois's collection family** (the code does not enforce that; the family must be one no other state's task is set to run on) (a new family used by Illinois's collection only, not the shared family, not any load, archive or
+   other state's task), set for the state with the existing `scrape.task_family` manifest value (OPEN-1136). Its `secrets` list gets
+   `{"name": "LEGISCAN_API_KEY", "valueFrom": "<the secret's ARN>"}`; the task role needs `secretsmanager:GetSecretValue` on that one secret. Nothing else about
+   the definition changes. Note: the scrape process shares that container (the collector removes the key from the scraper's own environment, but it is in the
+   task's); if Ramon wants the key out of the scrape's container entirely, a separate fetch-only task that writes the zip to the bucket first is the other
+   shape (it needs ddp-sync to run two tasks, not built here).
+3. **Image.** A new scrapers image with this change and OPEN-1420's reader (`deploy-scrapers-image.sh`, then its registration): the Dockerfile now copies
+   `legiscan_dataset.py`.
+4. **Manifest.** Roll `jurisdictions.yaml` out (`deploy/rollout-manifest.sh`, dry run first) so the image and both hosts carry
+   `il.votes.named_votes_source: legiscan`. Harmless alone: Illinois is not scraped.
+5. **First bounded fetch** (PLAN section 10 step 4): read the task log's report line and the two answers' shape (the code assumes `datasetlist` entries with
+   `dataset_hash`, `access_key`, `session_id`, `year_end`, `special`, and `dataset.zip` as base64; if a field differs, the fetch fails with a plain error and the
+   scrape runs counts-only, so nothing breaks, and the fix is one line here).
+6. **Terms gate (PLAN risk 1 / D1).** No production fetch until Ramon (or a person he names) has said the LegiScan web terms are read.
+
+**OPEN QUESTION, NOT DECIDED HERE (for Ramon / the PM): how a people checkout reaches the Fargate scrape task.** OPEN-1420's reader reads our people
+checkout from `IL_PEOPLE_DIR` (it needs `retired/` as well as `legislature/` for the seat-and-date lookup). Nothing in the image or the collector provides one
+today. Candidates (none chosen, none built): bake it into the image at build time; fetch the public people repo into the task at start (as
+`cloud_people_refresh.py` does for the weekly refresh, RUNBOOK "The weekly people refresh as a Fargate task"); or a fresh copy kept in the collection bucket.
+Until this is decided, the reader has no people directory in the cloud and Illinois cannot attach names there.
+
+**What a re-run does.** The dataset is a full snapshot and the attach is stateless (PLAN section 7), so each week's run uses the newest zip on hand; an
+unchanged hash reuses the kept zip with one call. About 9 calls a month for Illinois alone (PLAN section 6).
+
 ## Running the onboarding probe on Fargate (OPEN-458)
 
 `verify-jurisdiction <state>` normally runs on the Mac. If the state's website refuses the Mac's IP address
@@ -874,7 +917,21 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   redirect ends the run)**; the first refusal, challenge, timeout, rate limit, 406 or empty 200 ends it (no retry); a page over 5 MB is skipped and counted. `report.md` has one line per URL
   (status, size, what happened); `result.json` has `save_pages` and `pages`. The files are not in the `sample_files` hash
   list, so `--from-dir` accepts them. `--dry-run` shows the task command with the (shell-quoted) URLs. **Needs an image
-  built after this change** (older image: exit 2). Colorado, after that image (a Mac command only Ramon runs):
+  built after this change** (older image: exit 2). **OPEN-1417: PDFs and text files are saved too.** A page whose answer is a PDF
+  (`Content-Type: application/pdf`, or a body that starts `%PDF`) or `text/plain`, `text/csv`, `application/json`, `text/xml` or
+  `application/xml` is saved as the raw bytes the site sent, next to the HTML pages in `_probe/<st>/pages/`, as `page_<url path>.pdf`
+  (`.txt`, `.csv`, `.json`, `.xml`); HTML (and any other type) behaves as before. No new option and no change to `probe-on-fargate`; same
+  one GET per address, same 10 s gap, same hosts (`--also-host`), same 8-page limit, same stop at the first refusal. A PDF answer that is
+  not a PDF (an error or challenge page under a PDF link) ends the run like any other refusal. `report.md` and `result.json` (`pages.saved`
+  and `pages.pages`) give each page's content type, byte length and `sha256`, never a request header, cookie or key. **A file over the
+  size limit (5 MB; `--max-page-mb 5..40` raises it for `--save-pages`) is not saved and not cut short:** its line says `skipped: over N MB`
+  with its size and type, and `pages.skipped_oversize` counts it. The cap bounds what is stored, not what is downloaded: the whole answer is read into the task's memory before that check
+  (the client has no streaming, as before this change), so use `--max-page-mb` only for a file you know is large (a multi-hundred-page journal PDF can pass 5 MB).
+  `sample.tar.gz` is the whole `_probe/` folder with no size limit of its own (S3 takes it in one `put_object`); a PDF is already
+  compressed, so the tarball grows by about the PDF's size (8 pages at the 5 MB limit: up to about 40 MB; at 40 MB, up to 320 MB, built in the
+  task's memory, so keep big caps to one or two pages). **The saved files are UNTRUSTED data from a website:** un-tar `sample.tar.gz` into a
+  new, empty folder, never open or run anything in it with a tool that executes code, and read text or JSON with `python3 -I` from a different
+  directory (a PDF is read with `pdftotext`, not opened in a viewer that runs scripts). Colorado, after that image (a Mac command only Ramon runs):
   `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate co --sample-bills 10 --max-objects 400 --save-pages
   https://leg.colorado.gov/bills/HB26-1033 https://leg.colorado.gov/bills/SB26-080 https://leg.colorado.gov/bills/HB26-1410
   https://leg.colorado.gov/bills/HB26-1325 https://leg.colorado.gov/bills/HB26-1226 --prefix dev-probe-co-pages-<date>
