@@ -2633,7 +2633,7 @@ tn:
 # New Jersey (OPEN-1295, go-live OPEN-1029): entry only, nothing enrolled, NO timing. Made with new-jurisdiction nj --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/nj on notes/ops-handoff), then the fields it flags filled from the scraper on origin/main. The v119 100-bill probe folder was not available, so the dry-scrape facts are the 10-31 ones (see evidence)
 nj:
   name: New Jersey
-  status: probing
+  status: scraping
   scraper_module: nj      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nj/government"
   scrape:
@@ -2652,13 +2652,13 @@ nj:
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nj-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
