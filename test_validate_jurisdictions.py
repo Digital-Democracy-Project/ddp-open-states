@@ -790,6 +790,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: tuple(e["waf"][f] for f in limits) for c, e in data.items() if e["waf"]["profile"] != "none"} == {
         "mi": (10, 3, None, None, None),
         "fl": (10, 3, 3, 3, 300),
+        "ks": (10, 3, None, None, None),  # OPEN-1238: Michigan's precaution values, not measured for Kansas
     }
     assert all(all(e["waf"][f] is None for f in limits) for e in data.values() if e["waf"]["profile"] == "none")
     retries = {c: (e["scrape"]["session_list_attempts"], e["scrape"]["session_list_backoff_s"]) for c, e in data.items()}
