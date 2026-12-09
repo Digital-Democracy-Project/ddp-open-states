@@ -184,6 +184,15 @@ should reuse rather than reimplement:
   the site still honours it (OPEN-232); `ddp-sync` now records `_meta.minted_at` and each Michigan run that gets past that
   check logs the cookie's age to stderr (a refused run prints its own ERROR instead) ("no minted_at recorded" for one published before that). Informational only:
   nothing refuses on age.
+  **The lookback margin (OPEN-1467): `_incremental_start_arg` hands the scraper `start=` = watermark minus 1 hour minus
+  `scraper_start_margin_days(source)` days** (code default `DEFAULT_START_MARGIN_DAYS` = 7; optional per-state override
+  `scrape.start_margin_days`, a whole number 1..60, validated by `validate_jurisdictions.py`; a bad value gives the default,
+  never 0). Why: the scrapers that compare a bill's OWN last-action date with `start=` (fl, va, ut, az, wa, ok, wy, ak) skipped a
+  bill the legislature listed days after that date, on every later run (Florida 12-04 bills listed 12-06..12-09). The margin
+  only moves `start`, so it reaches every `start_filter` scraper with no scraper change; **do not add a second per-scraper
+  margin** (the Florida/Virginia ones, openstates-scrapers #516/#517, are an unmerged fallback and would double it). It protects
+  the future only: a bill already lost needs one manual run WITHOUT `start` (`full=true`). `run-scrape.sh` (the Mac path) still
+  derives its own 1-hour start.
   **Which scrapers it asks for is read from `jurisdictions.yaml`, never a list in this file:**
   `scraper_takes_start()` (OPEN-501, `scrape.start_filter`: may `bills` be handed `start=`) and
   `scraper_has_votes()` (OPEN-592, `scrape.votes_scraper`: also run the state's SEPARATE `votes`
@@ -925,6 +934,10 @@ state (reuse of the existing run-state store, nothing new):** `S3Memory.cache_ke
 * **Do not duplicate:** a second fetcher, a second state store (use `S3Memory`'s cache keys), a manifest read of this key outside this repo's ETL
   (PLAN-state-specific-handling's binding rule), per-bill API calls, or a key in a manifest value. The answer shapes are from LegiScan's public API
   manual; no session has made a real request, so the first bounded Illinois run reads them for real (PLAN section 10 step 4).
+* **The people checkout (OPEN-1457).** `cloud_collector.download_named_votes_people()` reuses `cloud_people_refresh.download_people` (do not add a second
+  downloader or bake the people repo into the image), checks `data/<code>/legislature` and `data/<code>/retired`, and the scrape gets `<CODE>_PEOPLE_DIR`
+  together with `<CODE>_LEGISCAN_DATASET`, or neither: the reader raises on a dataset without the checkout, which would end the scrape. A failed download is one
+  report line naming the exception class, and the run goes counts-only without any LegiScan call. No state branch: it runs for whatever the manifest key names.
 * Tests: `test_legiscan_dataset.py` (fake HTTP layer and fake S3; no network, dummy key). Needs an image built after OPEN-1421 (Dockerfile copies the module).
 
 ## `unmatched-voters.py` — one state's unmatched roll-call voter names, as JSON (repo root, OPEN-855)
@@ -1478,6 +1491,13 @@ functions, layered on top of the ordering work above rather than changing it.
   * **Not fixed here:** hard-wrap reflow (343 HTML and 313 PDF comparisons still change 5x or more their real word count) is a separate decision; 6 HTML documents with a header wrapped over two lines keep those fragments.
   * **Release:** a scrapers image with core including #194, the manifest rollout (EC2 and Mac copy, prod agent, Ramon's go), then `recompute-diff-order ms` without `--flags-only` (dry run first).
   * **Do not** add a second Mississippi comparison cleaner or a downstream (LegBot) header filter; extend `_clean_ms_text`.
+- **OPEN-1451: West Virginia's page style rules (".csXXXXXXXX{...}") are not changes (pre-diff cleaner).**
+  * **Why:** every stored West Virginia text (HTML, the reader keeps the page's style block) opens with one CSS rule per line, with generated class names that differ from one version to the next. Mac replica: 963 of 1,034 stored comparisons carried them; 9,364 of 21,226 changed non-blank lines (44%).
+  * **Where:** openstates-core `ddp_states/wv.py`, `clean_text` (-> `_clean_wv_text`, core #263), through the one `apply_prediff_cleaning` chain: whole style lines are dropped from the top block of both texts before the comparison; every other line is kept byte for byte. The stored `raw_text` is not changed. Manifest `quality.diff_cleaner: clean_wv_text` (HELD until #263 is merged and in a scrapers image).
+  * **Effect (all 4,543 documents, all 1,034 comparisons):** style lines in changed lines 9,364 to 0; non-blank body changes unchanged in all 1,034; `recompute-diff-order wv --dry-run`: corrected=1034, unchanged=3509, nulled=0.
+  * **Not fixed here:** the run-together header line and blank-line spacing still show in comparisons.
+  * **Release:** merge core #263; a scrapers image; this manifest change on both hosts (prod agent, Ramon's go); then `recompute-diff-order wv` (dry run first, `--commit` on his go).
+  * **Do not** add a second West Virginia comparison cleaner or a downstream (LegBot) style-line filter; extend `_clean_wv_text`.
 - **OPEN-970: Nevada's title page, Counsel's Digest, footers and indentation are not changes (pre-diff cleaner).**
   * **Why:** Nevada's "As Enrolled" text adds a title page, the "Legislative Counsel's Digest", the EXPLANATION line and page footers, and re-indents the whole bill, so a comparison listed them as changes and LegBot wrote two wrong changelogs (SB 7 "removes two rules", SB 6 "8 sections modified"; both had no real change). Mac replica, all 45 stored comparisons (session 2025Special36): 13,998 changed lines.
   * **Where:** openstates-core `ddp_states/nv.py`, `clean_text` (-> `_clean_nv_text`, core #199, merged as 3df21fd8, not live), through the one `apply_prediff_cleaning` chain: those parts, blank lines and indentation are dropped from both texts before the comparison (the digest cut needs the dropped prefix to say "this bill"); every other line is kept word for word. The stored `raw_text` is not changed. Manifest `quality.diff_cleaner: clean_nv_text`.
