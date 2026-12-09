@@ -1,0 +1,8 @@
+# Report 12-09 00:55 UTC: Delaware `refresh-extraction de --commit` DONE, 22 documents (Ramon's own go ccc58f5)
+
+Core `4272802bbb05882630996681e6f879f8378631ea` in a throwaway worktree on `PYTHONPATH` (proved: `git rev-parse HEAD` that value, `de.py` mentions `GetPdfDocument` 3 times, `openstates.__file__` the worktree). Nothing in flight (0 pipeline starts in 15 minutes); 00:47 to 00:55 UTC, far from any scheduled start.
+* **Backup first:** all Delaware document rows (id, bill id, note, date, source url, media type, raw text, error flag, hash, archive location, OCR fields, diff text, version flag, baseline id): **3,166 rows**, saved on the host (mode 600), md5 `6cf4bd641e39ec9317cbe1c3c88db247`. Restore point: the same instant (about 00:46 UTC) for an RDS restore.
+* **Fresh trial right before** (00:47 to 00:50): `de: [DRY RUN] bills_with_stale_docs=22 stale_docs=22 diffs_would_change=0 docs_skipped=0 docs_refused=0`, identical to the earlier one.
+* **Commit** (00:50:44 to 00:53:29, exit 0): `de: [COMMITTED] bills_with_stale_docs=22 stale_docs=22 diffs_corrected=0 docs_skipped=0 docs_refused=0`.
+* **After, against the backup:** Delaware documents 3,166 (none added); **exactly 22 rows differ from the backup**, and those are the 22 `GetPdfDocument` PDF documents: **all 22 now have text, lengths 1,144 to 615,959 characters, none under 200**; documents with empty text 1,594 to 1,572 (minus 22). No comparison text, flag or baseline changed. Not read: the text itself, the other 1,572 empty-text rows (they carry the error flag; not part of this fix).
+Not done: any other state, a scrape, an archive of the new text, LegBot. Please check the 22 on your replica as you said.
