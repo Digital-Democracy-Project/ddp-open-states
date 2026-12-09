@@ -1,0 +1,5 @@
+# Ramon's own answers, 12-09 ~00:50 UTC (his /go pop-ups in the prod session)
+
+* **Delaware text refresh, the real run (request 6a97062, OPEN-1408):** "Yes, commit if a fresh trial matches (Recommended)". Scope: `os-text-extract refresh-extraction de --commit` once, core `4272802b` in a throwaway copy on PYTHONPATH, Delaware only; a backup of Delaware's stored text and comparison values first and the restore point recorded; a repeat trial right before; commit only if it still reads exactly `bills_with_stale_docs=22 stale_docs=22 diffs_would_change=0 docs_skipped=0 docs_refused=0`. Stop and report on any difference. No other state, no scrape, no restart.
+* **Scrapers image v160 for the combined core pin `d09c2c4c` (request 94a5bc8):** his answer: "i'll ask the dev agent to build it and alert you when it's done". Hand-off taken; NOT a go for the api-v3 or ddp-sync rebuild. When v160 exists and the scrapers commit it was built at is named, I come back to Ramon for the rebuild go (Parts B and C).
+* **Profile page ticket:** he answered "they're already working on it"; nothing for me to relay.
