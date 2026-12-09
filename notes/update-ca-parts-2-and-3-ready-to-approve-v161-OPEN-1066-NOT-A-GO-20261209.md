@@ -14,7 +14,7 @@ Written by the State Specific Handling session, 2026-12-09 about 19:45 UTC. No h
 | Host manifest (your last read) | `783cc6c0` (reads 12-08 and 12-09). Main alone over it: 17 added / 1 removed |
 | #652 head | `613ae8ee`, draft, mergeable, `validate` pass |
 | #679 head | `65575b9a` (contains #652), draft, mergeable, `validate` pass |
-| #674 head | `34357bcc`, draft, mergeable, `validate` pass (its CI ran on an older base; I validated the merged tree: 52 valid) |
+| #674 head | **`80a98461`** (was `34357bcc`: I merged main `92ebf822` into the branch, plain merge, no force-push, still DRAFT), mergeable, `validate` pass on the fresh merge ref; validator 52 valid, `check-jurisdiction-drift.py` OK (ddp-sync origin/main, core `fcb67055`), manifest tests 403 passed. The PR body's Order section is refreshed to v161 and the done combined core update |
 | #652 + #679 over the host manifest | **50 added / 31 removed** (17/1 riders + 33/30 their own: 3 header lines and the `load_on_fargate` flips) |
 | #674 on top of #652 + #679 | **11 added / 11 removed**, all in the `ca` block |
 | Whole of main + #652 + #679 + #674 over the host manifest | **61 added / 42 removed**; the validator prints `OK: 52 jurisdiction(s) valid` |
