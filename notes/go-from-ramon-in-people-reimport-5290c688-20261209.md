@@ -1,0 +1,3 @@
+# Ramon's own go, 12-09 ~04:35 UTC (his /go pop-up in the prod session): Indiana people re-import, request a3c196d (OPEN-1461)
+
+His answer: "Yes, trial then run if exactly 0 created, 5 updated (Recommended)". Scope: `os-people to-database in --safe` on people `5290c6886265da753298288f8432d785e2954f10` from a separate worktree (the production people checkout not moved); the real run only if the trial reads `processed 346 person files, 0 created, 5 updated`; a repeat trial must read 0 and 0; afterwards the 5 printed names present on Indiana members only. Before the Indiana manifest rollout and first scrape (neither is part of this go). Stop and report on any difference, including anyone created; Voatz stays off.
