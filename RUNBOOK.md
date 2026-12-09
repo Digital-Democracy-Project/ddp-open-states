@@ -826,11 +826,13 @@ scraping WITHOUT voter names (counts only)`.
    scrape runs counts-only, so nothing breaks, and the fix is one line here).
 6. **Terms gate (PLAN risk 1 / D1).** No production fetch until Ramon (or a person he names) has said the LegiScan web terms are read.
 
-**OPEN QUESTION, NOT DECIDED HERE (for Ramon / the PM): how a people checkout reaches the Fargate scrape task.** OPEN-1420's reader reads our people
-checkout from `IL_PEOPLE_DIR` (it needs `retired/` as well as `legislature/` for the seat-and-date lookup). Nothing in the image or the collector provides one
-today. Candidates (none chosen, none built): bake it into the image at build time; fetch the public people repo into the task at start (as
-`cloud_people_refresh.py` does for the weekly refresh, RUNBOOK "The weekly people refresh as a Fargate task"); or a fresh copy kept in the collection bucket.
-Until this is decided, the reader has no people directory in the cloud and Illinois cannot attach names there.
+**How the people checkout reaches the Fargate scrape task (decided in OPEN-1457).** OPEN-1420's reader reads our people checkout from `IL_PEOPLE_DIR`
+(it needs `data/il/retired/` as well as `data/il/legislature/` for the seat-and-date lookup). Just before the fetch, `cloud_collector.py` downloads the
+public people repo as a plain HTTPS tarball into the task's staging folder (the weekly refresh's own `cloud_people_refresh.download_people`; no credential,
+no git, nothing baked into the image, no bucket copy; `PEOPLE_REPO` / `PEOPLE_REF` override as for the refresh) and checks both folders are there. The
+scrape is handed `IL_LEGISCAN_DATASET` and `IL_PEOPLE_DIR` together or neither. If the download fails (or lacks a folder) the report has one line,
+`LegiScan named votes (il): the people files could not be fetched (<ExceptionClass>); scraping WITHOUT voter names (counts only)`, no LegiScan call is
+made, and the scrape runs counts-only. No production step: the task needs outbound HTTPS to codeload.github.com, as the weekly refresh task already does.
 
 **What a re-run does.** The dataset is a full snapshot and the attach is stateless (PLAN section 7), so each week's run uses the newest zip on hand; an
 unchanged hash reuses the kept zip with one call. About 9 calls a month for Illinois alone (PLAN section 6).

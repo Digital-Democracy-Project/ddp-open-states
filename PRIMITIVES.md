@@ -925,6 +925,10 @@ state (reuse of the existing run-state store, nothing new):** `S3Memory.cache_ke
 * **Do not duplicate:** a second fetcher, a second state store (use `S3Memory`'s cache keys), a manifest read of this key outside this repo's ETL
   (PLAN-state-specific-handling's binding rule), per-bill API calls, or a key in a manifest value. The answer shapes are from LegiScan's public API
   manual; no session has made a real request, so the first bounded Illinois run reads them for real (PLAN section 10 step 4).
+* **The people checkout (OPEN-1457).** `cloud_collector.download_named_votes_people()` reuses `cloud_people_refresh.download_people` (do not add a second
+  downloader or bake the people repo into the image), checks `data/<code>/legislature` and `data/<code>/retired`, and the scrape gets `<CODE>_PEOPLE_DIR`
+  together with `<CODE>_LEGISCAN_DATASET`, or neither: the reader raises on a dataset without the checkout, which would end the scrape. A failed download is one
+  report line naming the exception class, and the run goes counts-only without any LegiScan call. No state branch: it runs for whatever the manifest key names.
 * Tests: `test_legiscan_dataset.py` (fake HTTP layer and fake S3; no network, dummy key). Needs an image built after OPEN-1421 (Dockerfile copies the module).
 
 ## `unmatched-voters.py` — one state's unmatched roll-call voter names, as JSON (repo root, OPEN-855)
