@@ -667,20 +667,48 @@ def named_votes_source(source, manifest_path=None):
     return code, (entry or {}).get("votes", {}).get("named_votes_source")
 
 
-def fetch_named_votes_dataset(code, source, memory, staging, scrape_env):
+def download_named_votes_people(code, staging, opener=urllib.request.urlopen):
+    """OPEN-1457: the public people repo for the named-votes reader (`<CODE>_PEOPLE_DIR`), by the weekly refresh's own helper
+    (cloud_people_refresh.download_people: plain HTTPS tarball, no credential, no git in the image). The reader needs the
+    state's `legislature/` AND `retired/` folders (the seat-and-date lookup), so a tarball without both is a failure here, not a
+    half-set directory. Returns the checkout root; raises on any problem."""
+    import cloud_people_refresh  # lazy: it imports this module
+    root, _commit = cloud_people_refresh.download_people(
+        os.environ.get("PEOPLE_REPO", "Digital-Democracy-Project/people"), os.environ.get("PEOPLE_REF", "main"),
+        os.path.join(staging, "people"), opener)
+    for folder in ("legislature", "retired"):
+        if not os.path.isdir(os.path.join(root, "data", code, folder)):
+            raise FileNotFoundError(f"data/{code}/{folder}")
+    return root
+
+
+def fetch_named_votes_dataset(code, source, memory, staging, scrape_env, people_opener=urllib.request.urlopen):
     """OPEN-1421: the LegiScan fetch before the scrape (legiscan_dataset.py has the rules). Returns the environment the
-    scraper runs with: `<CODE>_LEGISCAN_DATASET` names the zip when the fetch worked; the scraper then attaches names.
-    A failed fetch only costs the names: any failure anywhere in this step (the fetch, the report, the variable) is
-    reported by class name and the scrape runs without them, never failing the run."""
+    scraper runs with: `<CODE>_LEGISCAN_DATASET` names the zip and `<CODE>_PEOPLE_DIR` the people checkout, both or neither
+    (OPEN-1457: the reader refuses a dataset without the checkout, which would end the scrape). The checkout is fetched first,
+    so a failure there costs no LegiScan call. A failed fetch or download only costs the names: any failure anywhere in this
+    step is reported by class name and the scrape runs without them, never failing the run."""
     scrape_env = dict(scrape_env)
+    prefix = code.upper()
+    # scrape_env starts as a copy of the task's own environment: a value an operator left there must not survive a failure
+    scrape_env.pop(f"{prefix}_LEGISCAN_DATASET", None)
+    scrape_env.pop(f"{prefix}_PEOPLE_DIR", None)
     try:
+        try:
+            people_dir = download_named_votes_people(code, staging, people_opener)
+        except Exception as exc:
+            print(f"LegiScan named votes ({code}): the people files could not be fetched ({type(exc).__name__}); scraping "
+                  f"WITHOUT voter names (counts only) (OPEN-1457)", file=sys.stderr)
+            return scrape_env
         result = legiscan_dataset.fetch_dataset(code, memory, source, staging, os.environ)
         for line in legiscan_dataset.report_lines(code, result):
             print(f"{line} (OPEN-1421)", file=sys.stderr)
         if result.status != "failed":
-            scrape_env[f"{code.upper()}_LEGISCAN_DATASET"] = result.zip_path
+            scrape_env[f"{prefix}_LEGISCAN_DATASET"] = result.zip_path
+            scrape_env[f"{prefix}_PEOPLE_DIR"] = people_dir
     except Exception as exc:  # fetch_dataset does not raise; a belt for the one rule that matters
-        scrape_env.pop(f"{code.upper()}_LEGISCAN_DATASET", None)
+        scrape_env.pop(f"{prefix}_LEGISCAN_DATASET", None)
+        scrape_env.pop(f"{prefix}_PEOPLE_DIR", None)
         try:
             print(f"LegiScan named votes ({code}): fetch failed (unexpected {type(exc).__name__}); scraping WITHOUT "
                   f"voter names (counts only) (OPEN-1421)", file=sys.stderr)
