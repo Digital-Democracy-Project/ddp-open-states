@@ -184,6 +184,15 @@ should reuse rather than reimplement:
   the site still honours it (OPEN-232); `ddp-sync` now records `_meta.minted_at` and each Michigan run that gets past that
   check logs the cookie's age to stderr (a refused run prints its own ERROR instead) ("no minted_at recorded" for one published before that). Informational only:
   nothing refuses on age.
+  **The lookback margin (OPEN-1467): `_incremental_start_arg` hands the scraper `start=` = watermark minus 1 hour minus
+  `scraper_start_margin_days(source)` days** (code default `DEFAULT_START_MARGIN_DAYS` = 7; optional per-state override
+  `scrape.start_margin_days`, a whole number 1..60, validated by `validate_jurisdictions.py`; a bad value gives the default,
+  never 0). Why: the scrapers that compare a bill's OWN last-action date with `start=` (fl, va, ut, az, wa, ok, wy, ak) skipped a
+  bill the legislature listed days after that date, on every later run (Florida 12-04 bills listed 12-06..12-09). The margin
+  only moves `start`, so it reaches every `start_filter` scraper with no scraper change; **do not add a second per-scraper
+  margin** (the Florida/Virginia ones, openstates-scrapers #516/#517, are an unmerged fallback and would double it). It protects
+  the future only: a bill already lost needs one manual run WITHOUT `start` (`full=true`). `run-scrape.sh` (the Mac path) still
+  derives its own 1-hour start.
   **Which scrapers it asks for is read from `jurisdictions.yaml`, never a list in this file:**
   `scraper_takes_start()` (OPEN-501, `scrape.start_filter`: may `bills` be handed `start=`) and
   `scraper_has_votes()` (OPEN-592, `scrape.votes_scraper`: also run the state's SEPARATE `votes`
@@ -227,6 +236,7 @@ should reuse rather than reimplement:
   `log_egress_address()` (`scrapers/ok/bills.py`, an INFO line through the `openstates` logger, which did not show in
   the v98 task log) is kept as it is; this one is the generic, always-visible one. A new state adds its host(s) to
   `probe_urls` in the manifest (the validator checks the shape; `test_cloud_collector.py` requires every state to have one).
+- **`log_scraper_image()` (`cloud_collector.py`, OPEN-1478, 2026-12-09)** — every collection task prints ONE line to stderr, right after the PROBE line and before the scraper starts: `scraper image: scrapers=<sha> core=<sha>`, read from `/opt/openstates-scrapers/DDP_SCRAPERS_COMMIT` and `/opt/openstates-core/DDP_CORE_COMMIT` (the files the Dockerfile writes, both before it deletes `.git`; a missing, unreadable or empty file, such as an image older than OPEN-579, reads `unknown`: images built before OPEN-1478 have no scrapers file). Never raises, no environment variable. **Which image ran a run:** CloudWatch group `/aws/ecs/ddp-scrapers`, stream `scraper/scraper/<task id>` has this line; ddp-sync's job log has the matching `taskDefinitionArn` (the family:revision) on its "Fargate task started" line for that task id (ddp-sync OPEN-1478). **Do not add a GIT_SHA/IMAGE_TAG environment variable or a second image-record file.**
 - **`apply_rds_task_secret()` (`cloud_collector.py`, OPEN-633, 2026-11-19)** — the one place a Fargate runner builds
   `DATABASE_URL` from the task definition's RDS secret (`RDS_USERNAME`/`RDS_PASSWORD` from `secrets`,
   `RDS_HOST`/`RDS_PORT`/`RDS_DBNAME` from `environment`; URL-encoded exactly as ddp-sync's
@@ -925,6 +935,10 @@ state (reuse of the existing run-state store, nothing new):** `S3Memory.cache_ke
 * **Do not duplicate:** a second fetcher, a second state store (use `S3Memory`'s cache keys), a manifest read of this key outside this repo's ETL
   (PLAN-state-specific-handling's binding rule), per-bill API calls, or a key in a manifest value. The answer shapes are from LegiScan's public API
   manual; no session has made a real request, so the first bounded Illinois run reads them for real (PLAN section 10 step 4).
+* **The people checkout (OPEN-1457).** `cloud_collector.download_named_votes_people()` reuses `cloud_people_refresh.download_people` (do not add a second
+  downloader or bake the people repo into the image), checks `data/<code>/legislature` and `data/<code>/retired`, and the scrape gets `<CODE>_PEOPLE_DIR`
+  together with `<CODE>_LEGISCAN_DATASET`, or neither: the reader raises on a dataset without the checkout, which would end the scrape. A failed download is one
+  report line naming the exception class, and the run goes counts-only without any LegiScan call. No state branch: it runs for whatever the manifest key names.
 * Tests: `test_legiscan_dataset.py` (fake HTTP layer and fake S3; no network, dummy key). Needs an image built after OPEN-1421 (Dockerfile copies the module).
 
 ## `unmatched-voters.py` — one state's unmatched roll-call voter names, as JSON (repo root, OPEN-855)
@@ -966,6 +980,21 @@ ddp-sync reads it and sends the broker scorecard signal only for states marked d
 `PEOPLE_REPO` / `PEOPLE_REF` override the repository and branch. **Do not add a second `os-people` call path or a second DSN builder;
 if the people repo ever goes private this needs a credential (a token secret on `ddp-scrapers-db`, a production step) or a
 bake-at-build, see RUNBOOK.** The daily `people_pull` (git only, in ddp-sync) is unrelated and stays.
+
+## `cloud_session_list_check.py` — the session-list pre-flight as a Fargate task (repo root, OPEN-1475)
+
+`RUNNER_SCRIPT=cloud_session_list_check.py`, command `<run_id> <state>[,<state>...]` (a source id as `os-update` takes it: `fl`, `usa`),
+in the scrapers image, launched by ddp-sync's `session_list_preflight` job on the **collection** task definition (no database login).
+It runs openstates-core's own `check_session_list()` (via `get_jurisdiction`, as `os-update` does) per state, with a per-state
+timeout (`SESSION_LIST_TIMEOUT_S`, 60: the states run one after another, so ~60 states fit ddp-sync's 3,600 s hard stop), and writes `<WORKING_TIER_PREFIX>/session-list-check/<run_id>/session-list-check.json`:
+`{"run_id", "states": {"<st>": {"status": "clean"|"mismatch"|"unreadable", "message"?}}}`. `mismatch` carries core's own refusal text (an
+unlisted session, an empty list, no active session: it names the scraper and the sessions); `unreadable` is any other failure
+(message = exception type only). Exit 0 all ok, 1 some state not ok (result still written), 2 nothing tried (no result).
+**Read-only:** no scrape, no import, no lock, nothing but the one result object is written. Why: Mississippi's first scheduled run
+failed in 3 s on three session names the scraper lacked (OPEN-1331). **Do not copy `check_session_list()`'s comparison** (it is
+the guard `os-update` itself applies, so the pre-flight cannot disagree with it); gate A's `session_diff_lines` in
+`verify-jurisdiction` is the per-state probe's own report of the same difference and stays separate. Tests: `test_cloud_session_list_check.py`
+(fake scrapers, core's real guard, no network).
 
 ## `quality_check.py` — live-vs-replica data quality diff (repo root)
 
@@ -1478,6 +1507,13 @@ functions, layered on top of the ordering work above rather than changing it.
   * **Not fixed here:** hard-wrap reflow (343 HTML and 313 PDF comparisons still change 5x or more their real word count) is a separate decision; 6 HTML documents with a header wrapped over two lines keep those fragments.
   * **Release:** a scrapers image with core including #194, the manifest rollout (EC2 and Mac copy, prod agent, Ramon's go), then `recompute-diff-order ms` without `--flags-only` (dry run first).
   * **Do not** add a second Mississippi comparison cleaner or a downstream (LegBot) header filter; extend `_clean_ms_text`.
+- **OPEN-1451: West Virginia's page style rules (".csXXXXXXXX{...}") are not changes (pre-diff cleaner).**
+  * **Why:** every stored West Virginia text (HTML, the reader keeps the page's style block) opens with one CSS rule per line, with generated class names that differ from one version to the next. Mac replica: 963 of 1,034 stored comparisons carried them; 9,364 of 21,226 changed non-blank lines (44%).
+  * **Where:** openstates-core `ddp_states/wv.py`, `clean_text` (-> `_clean_wv_text`, core #263), through the one `apply_prediff_cleaning` chain: whole style lines are dropped from the top block of both texts before the comparison; every other line is kept byte for byte. The stored `raw_text` is not changed. Manifest `quality.diff_cleaner: clean_wv_text` (HELD until #263 is merged and in a scrapers image).
+  * **Effect (all 4,543 documents, all 1,034 comparisons):** style lines in changed lines 9,364 to 0; non-blank body changes unchanged in all 1,034; `recompute-diff-order wv --dry-run`: corrected=1034, unchanged=3509, nulled=0.
+  * **Not fixed here:** the run-together header line and blank-line spacing still show in comparisons.
+  * **Release:** merge core #263; a scrapers image; this manifest change on both hosts (prod agent, Ramon's go); then `recompute-diff-order wv` (dry run first, `--commit` on his go).
+  * **Do not** add a second West Virginia comparison cleaner or a downstream (LegBot) style-line filter; extend `_clean_wv_text`.
 - **OPEN-970: Nevada's title page, Counsel's Digest, footers and indentation are not changes (pre-diff cleaner).**
   * **Why:** Nevada's "As Enrolled" text adds a title page, the "Legislative Counsel's Digest", the EXPLANATION line and page footers, and re-indents the whole bill, so a comparison listed them as changes and LegBot wrote two wrong changelogs (SB 7 "removes two rules", SB 6 "8 sections modified"; both had no real change). Mac replica, all 45 stored comparisons (session 2025Special36): 13,998 changed lines.
   * **Where:** openstates-core `ddp_states/nv.py`, `clean_text` (-> `_clean_nv_text`, core #199, merged as 3df21fd8, not live), through the one `apply_prediff_cleaning` chain: those parts, blank lines and indentation are dropped from both texts before the comparison (the digest cut needs the dropped prefix to say "this bill"); every other line is kept word for word. The stored `raw_text` is not changed. Manifest `quality.diff_cleaner: clean_nv_text`.
@@ -2294,7 +2330,7 @@ scope line was deliberate, not an oversight.
   true` for a state whose `waf.profile` is not `none`**, which replaces ddp-sync's `jurisdictions_excluded: [mi]`, OPEN-53),
   `scrape.cadence_escalation` (true everywhere), `scrape.fargate_max_wait_s` (ma 86400, else null = ddp-sync's shared 12 h), **`scrape.load_timeout_s`** (SYNC-228, optional, absent everywhere until a state needs it): this state's own limit for one load in seconds, read by ddp-sync when the load starts (null/absent = its shared 7200 s; needs ddp-sync with SYNC-228).
   `waf.scrapebot_fallback` (mi; ddp-sync's scrape and archive both read it) and `enrollment.broker_bill_event_signal` (none).
-  **OPEN-633 adds an eighth, `scrape.load_on_fargate`** (false everywhere at first; **`az` was the canary, true from 2026-11-24**; **stage 1 (prepared 2026-11-29, live from its manifest rollout): also `ut`, `nm`, `wy`, `ri`, `id`, `ne`, `nc`, `la`, `mo`, `ms`**, each with a measured load of 10 minutes or less; the rest follow in stages, OPEN-633): true makes ddp-sync run that
+  **OPEN-633 adds an eighth, `scrape.load_on_fargate`** (false everywhere at first; **`az` was the canary, true from 2026-11-24**; **stage 1 (prepared 2026-11-29, live from its manifest rollout): also `ut`, `nm`, `wy`, `ri`, `id`, `ne`, `nc`, `la`, `mo`, `ms`**, each with a measured load of 10 minutes or less; the rest follow in stages, OPEN-633; **OPEN-1250, HELD draft: every other `scraping`/`live` state in one batch, only `probing` states stay false, on Ramon's go after the plan's gate**): true makes ddp-sync run that
   state's load as a Fargate task of the scrapers image instead of locally; flipped one state at a time, and removed with
   the local path once every state is on Fargate (ddp-infra `PLAN-cloud-load-on-fargate.md`).
   ddp-sync also reads `scrape.timeout_s` / `archive.timeout_s` here now (it deleted `SCRAPE_TIMEOUT_S` / `ARCHIVE_TIMEOUT_S`),
@@ -2708,7 +2744,10 @@ without it. Two pieces make that impossible now:
 - **`advance-jurisdiction`** sets them, in one step: `scraping` (from `probing`) sets `status`, `people_refresh`,
   `archive.enabled` and `enrollment.cloud_path` (left alone with a warning when `waf.fargate_safe` is false); `live`
   (from `scraping`, `validating`, `archived` or `paused`) sets the status and the same flags (nothing more since OPEN-521). `--dry-run` prints the
-  lines it would change.
+  lines it would change. **OPEN-1441 adds `scrape.load_on_fargate: true`** to what both set, and the validator refuses a
+  `scraping` or `live` state with it false (`probing` and `paused` may stay false): `new-jurisdiction` still writes false, so
+  every state advanced after OPEN-1250 gets it from the command instead of loading locally by accident. A held draft that
+  flips a state to `scraping` by hand must set it true too, or CI `validate` fails.
 - **Never touches** `legbot_replica`, `embedding`, `replica_routing`, `search_refresh`, `qa_sweep`,
   `api_smoke_test`, `waf` or `quality.diff_cleaner`. LegBot stays the one switch a human flips (Ramon, 2026-11-03: it
   depends on the data being good); embedding and routing stay behind their own gates (backfill, parity check).
