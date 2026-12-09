@@ -178,7 +178,9 @@ WORKDIR /app
 # cloud_people_refresh.py (OPEN-882) is the weekly people refresh as a task: RUNNER_SCRIPT=cloud_people_refresh.py with
 # `<run_id> <state>[,<state>...]` downloads the (public) people repo at start and runs `os-people to-database` per state, writing
 # a per-state JSON result to S3 for ddp-sync to read.
-COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh docker-entrypoint.sh ./
+# cloud_session_list_check.py (OPEN-1475) is the read-only session-list pre-flight as a task (RUNNER_SCRIPT=cloud_session_list_check.py,
+# `<run_id> <state>[,<state>...]`): core's check_session_list() per state, a per-state JSON result to S3; no database login.
+COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_session_list_check.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 
 # Found live 2026-09-09: cloud_archiver.py's archive_bill_versions() (openstates-core) creates

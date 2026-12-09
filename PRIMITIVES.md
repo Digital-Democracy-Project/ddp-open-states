@@ -980,6 +980,21 @@ ddp-sync reads it and sends the broker scorecard signal only for states marked d
 if the people repo ever goes private this needs a credential (a token secret on `ddp-scrapers-db`, a production step) or a
 bake-at-build, see RUNBOOK.** The daily `people_pull` (git only, in ddp-sync) is unrelated and stays.
 
+## `cloud_session_list_check.py` — the session-list pre-flight as a Fargate task (repo root, OPEN-1475)
+
+`RUNNER_SCRIPT=cloud_session_list_check.py`, command `<run_id> <state>[,<state>...]` (a source id as `os-update` takes it: `fl`, `usa`),
+in the scrapers image, launched by ddp-sync's `session_list_preflight` job on the **collection** task definition (no database login).
+It runs openstates-core's own `check_session_list()` (via `get_jurisdiction`, as `os-update` does) per state, with a per-state
+timeout (`SESSION_LIST_TIMEOUT_S`, 60: the states run one after another, so ~60 states fit ddp-sync's 3,600 s hard stop), and writes `<WORKING_TIER_PREFIX>/session-list-check/<run_id>/session-list-check.json`:
+`{"run_id", "states": {"<st>": {"status": "clean"|"mismatch"|"unreadable", "message"?}}}`. `mismatch` carries core's own refusal text (an
+unlisted session, an empty list, no active session: it names the scraper and the sessions); `unreadable` is any other failure
+(message = exception type only). Exit 0 all ok, 1 some state not ok (result still written), 2 nothing tried (no result).
+**Read-only:** no scrape, no import, no lock, nothing but the one result object is written. Why: Mississippi's first scheduled run
+failed in 3 s on three session names the scraper lacked (OPEN-1331). **Do not copy `check_session_list()`'s comparison** (it is
+the guard `os-update` itself applies, so the pre-flight cannot disagree with it); gate A's `session_diff_lines` in
+`verify-jurisdiction` is the per-state probe's own report of the same difference and stays separate. Tests: `test_cloud_session_list_check.py`
+(fake scrapers, core's real guard, no network).
+
 ## `quality_check.py` — live-vs-replica data quality diff (repo root)
 
 Samples bills/people from the local DB, fetches the same records from both `localhost:8002`
