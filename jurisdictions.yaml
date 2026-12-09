@@ -3179,7 +3179,7 @@ ca:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1192: true with status scraping (OPEN-1441 validator); same as #652 flips every scraping state
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
