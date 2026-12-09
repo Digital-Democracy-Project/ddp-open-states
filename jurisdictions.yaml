@@ -2296,7 +2296,7 @@ ak:
 # written by new-jurisdiction sd --from-probe notes/probe-all-20261031/sd/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
 sd:
   name: South Dakota
-  status: scraping
+  status: live
   scraper_module: sd      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:sd/government"
   scrape:
@@ -2324,8 +2324,8 @@ sd:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
+    replica_routing: false   # OPEN-1476: left unchanged on purpose: Ramon 2026-12-06 removes the routing flag (BROKER-715); the broker derives "switched on" from status
+    legbot_replica: true     # OPEN-1476 (same shape as Maryland #645 / Arkansas #635); rolls out only after the OPEN-987 readiness items and a separate go naming South Dakota
     broker_bill_event_signal: false
   waf:
     profile: none  # none (accepted by Ramon 12-02, OPEN-994 comment 26394). None is scoped to the API paths the scraper reads: no 403, 429, challenge or block text in the 10-bill or 100-bill v110 Fargate probes (prod notes d3f5211, b0c116b). But the legislature front page https://sdlegislature.gov/ answered a challenge page to the v106 page probe (prod note bb5c9ca), so a WAF on the site is not ruled out; Ramon accepted none on 12-02. Revisit if a scrape is refused
