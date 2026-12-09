@@ -867,6 +867,29 @@ def log_connection_probe(source, manifest_path=None):
         pass
 
 
+IMAGE_COMMIT_FILES = (("scrapers", "/opt/openstates-scrapers/DDP_SCRAPERS_COMMIT"),
+                      ("core", "/opt/openstates-core/DDP_CORE_COMMIT"))
+
+
+def log_scraper_image(files=IMAGE_COMMIT_FILES):
+    """OPEN-1478: at the start of a collection task, print ONE line naming the commits the image carries (the two files
+    the Dockerfile writes), so a failed run can be tied to its image from the task's own log:
+    `scraper image: scrapers=<sha> core=<sha>`. A file that is missing, unreadable or empty reads `unknown`. Information
+    only: it never raises and never changes the run. No environment variable: the files are the record."""
+    try:
+        parts = []
+        for name, path in files:
+            try:
+                with open(path) as f:
+                    value = f.read().strip()
+            except Exception:
+                value = ""
+            parts.append(f"{name}={value.split()[0] if value else 'unknown'}")
+        print("scraper image: " + " ".join(parts), file=sys.stderr, flush=True)
+    except Exception:  # even a log line that cannot be written must not stop the collection
+        pass
+
+
 def derive_scrape_key(source, params):
     """Distinguishes different scrape targets that share one jurisdiction so their watermarks
     and OPEN-203 import locks never collide -- found missing during OPEN-191's Fargate
@@ -1088,6 +1111,7 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
 
         # OPEN-887: before the scraper starts, so a run that dies on its first request still says what it saw
         log_connection_probe(source)
+        log_scraper_image()  # OPEN-1478: which image this run is
 
         os.makedirs(cache_dir, exist_ok=True)
         out_dir = os.path.join(staging, "scraped")

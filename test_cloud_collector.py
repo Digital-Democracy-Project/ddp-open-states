@@ -1645,6 +1645,47 @@ def test_collect_runs_the_probe_before_the_scraper_starts(tmp_path, monkeypatch,
     assert order[0] == ("probe", "ut") and order[1][0] == "scraper", order
 
 
+def test_scraper_image_line_has_both_commits(tmp_path, capsys):
+    a, b = tmp_path / "s", tmp_path / "c"
+    a.write_text("a" * 40 + "\n")
+    b.write_text("b" * 40 + "\n")
+    cc.log_scraper_image((("scrapers", str(a)), ("core", str(b))))
+    assert capsys.readouterr().err == f"scraper image: scrapers={'a' * 40} core={'b' * 40}\n"
+
+
+def test_scraper_image_line_says_unknown_for_a_missing_or_empty_file(tmp_path, capsys):
+    empty = tmp_path / "c"
+    empty.write_text("\n")
+    cc.log_scraper_image((("scrapers", str(tmp_path / "nope")), ("core", str(empty))))
+    assert capsys.readouterr().err == "scraper image: scrapers=unknown core=unknown\n"
+
+
+def test_scraper_image_line_treats_each_file_on_its_own(tmp_path, capsys):
+    good = tmp_path / "good"
+    good.write_text("c" * 40 + "\n")
+    cc.log_scraper_image((("scrapers", str(tmp_path / "nope")), ("core", str(good))))
+    cc.log_scraper_image((("scrapers", str(good)), ("core", str(tmp_path))))  # a directory: reading it raises
+    assert capsys.readouterr().err == (f"scraper image: scrapers=unknown core={'c' * 40}\n"
+                                       f"scraper image: scrapers={'c' * 40} core=unknown\n")
+
+
+def test_scraper_image_line_is_written_once_before_the_scraper_starts(tmp_path, monkeypatch, capsys):
+    order = []
+    monkeypatch.setattr(cc, "log_scraper_image", lambda *a, **k: order.append("image"))
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
+    real_popen = cc.subprocess.Popen
+
+    def popen(*a, **kw):
+        order.append("scraper")
+        return real_popen(*a, **kw)
+
+    monkeypatch.setattr(cc.subprocess, "Popen", popen)
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path))
+    cc.main(["ut", "session=2025"], s3_client=FakeS3Client())
+    assert order[0] == "image" and order.count("image") == 1 and order[1] == "scraper", order
+
+
 def test_a_failing_probe_cannot_fail_the_run(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cc, "log_connection_probe", _REAL_PROBE)
     monkeypatch.setattr(cc, "_manifest_scrape_entry", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
