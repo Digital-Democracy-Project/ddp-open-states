@@ -256,7 +256,7 @@ def test_main_second_run_is_incremental(tmp_path, monkeypatch, capsys):
     # confirm the actual argv includes both the derived start= cutoff and a --cachedir so
     # mi/bills.py-style per-jurisdiction cache reads have somewhere real to look.
     argv = argv_file.read_text().splitlines()
-    assert any(a.startswith("start=2026-08-27T23:00:00") for a in argv), argv
+    assert any(a.startswith("start=2026-08-20T23:00:00") for a in argv), argv
     assert "--cachedir" in argv, argv
 
 
@@ -437,7 +437,7 @@ def test_main_votes_scraper_true_appends_votes_after_bills_args(tmp_path, monkey
     rc, record, argv = _run_oregon(tmp_path, monkeypatch, capsys, watermark=True,
                                    manifest=_manifest_with_oregon(tmp_path, votes_scraper=True))
     assert rc == 0 and record["mode"] == "incremental"
-    assert argv == ["or", "--scrape", "bills", "session=2025R1", "start=2026-08-27T23:00:00",
+    assert argv == ["or", "--scrape", "bills", "session=2025R1", "start=2026-08-20T23:00:00",
                     "votes", "session=2025R1", "--cachedir", argv[8], "--datadir", argv[10]], argv
 
 
@@ -586,7 +586,7 @@ def test_main_plain_state_command_unchanged(tmp_path, monkeypatch, capsys):
     rc = cc.main(["ut", "session=2025S2"], s3_client=client)
     assert rc == 0
     argv = argv_file.read_text().splitlines()
-    assert argv == ["ut", "--scrape", "bills", "session=2025S2", "start=2026-08-27T23:00:00",
+    assert argv == ["ut", "--scrape", "bills", "session=2025S2", "start=2026-08-20T23:00:00",
                     "--cachedir", argv[6], "--datadir", argv[8]], argv
 
 
@@ -1650,6 +1650,7 @@ def test_a_failing_probe_cannot_fail_the_run(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cc, "_manifest_scrape_entry", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
     monkeypatch.setattr(cc, "scraper_takes_start", lambda *a, **k: True)
     monkeypatch.setattr(cc, "scraper_has_votes", lambda *a, **k: False)
+    monkeypatch.setattr(cc, "scraper_start_margin_days", lambda *a, **k: cc.DEFAULT_START_MARGIN_DAYS)
     _fake_network(monkeypatch)
     monkeypatch.setenv("MEMORY_BUCKET", "bucket")
     monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
@@ -1677,3 +1678,128 @@ def test_a_stderr_that_cannot_be_written_does_not_stop_the_probe(tmp_path, monke
 
     monkeypatch.setattr(cc.sys, "stderr", _BrokenStderr())
     _REAL_PROBE("ut", manifest_path=_manifest_with_probe(tmp_path, ["https://a.example.gov"]))  # must not raise
+
+
+# ---- OPEN-1467: the central lookback margin ----------------------------------------------------------------
+
+def _ts_file(tmp_path, stamp="2026-08-28T00:00:00"):
+    path = tmp_path / "x.ts"
+    path.write_text(stamp)
+    return str(path)
+
+
+def test_start_arg_subtracts_the_default_margin_after_the_one_hour_overlap(tmp_path):
+    # watermark 08-28 00:00 -> minus 1 h -> minus 7 days
+    assert cc._incremental_start_arg(_ts_file(tmp_path)) == "start=2026-08-20T23:00:00"
+    assert cc.DEFAULT_START_MARGIN_DAYS == 7
+
+
+def test_start_arg_uses_the_margin_it_is_given(tmp_path):
+    assert cc._incremental_start_arg(_ts_file(tmp_path), 14) == "start=2026-08-13T23:00:00"
+    assert cc._incremental_start_arg(_ts_file(tmp_path), 1) == "start=2026-08-26T23:00:00"
+
+
+def test_start_arg_without_a_watermark_is_none_so_the_run_stays_full(tmp_path):
+    assert cc._incremental_start_arg(str(tmp_path / "absent.ts")) is None
+    assert cc._incremental_start_arg(_ts_file(tmp_path, "not a time")) is None
+
+
+@pytest.mark.parametrize("bad", [0, -3, True, "7", 7.5, None, 61, 10**9])
+def test_start_arg_with_an_invalid_margin_uses_the_default_never_zero(tmp_path, bad, capsys):
+    assert cc._incremental_start_arg(_ts_file(tmp_path), bad) == "start=2026-08-20T23:00:00"
+    assert "using 7" in capsys.readouterr().err
+
+
+def _manifest_with(tmp_path, **scrape_extra):
+    import yaml
+    with open(cc.REPO_ROOT / "jurisdictions.yaml") as fh:
+        data = yaml.safe_load(fh)
+    data["ut"]["scrape"].update(scrape_extra)
+    path = tmp_path / "m.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return str(path)
+
+
+def test_margin_reader_gives_the_default_when_the_manifest_has_no_key():
+    assert cc.scraper_start_margin_days("ut") == 7
+    assert cc.scraper_start_margin_days("fl") == 7
+    assert cc.scraper_start_margin_days("usa") == 7   # usa reads the "us" entry
+    assert cc.scraper_start_margin_days("zz") == 7    # a source with no entry
+
+
+def test_margin_reader_gives_a_states_own_override(tmp_path):
+    path = _manifest_with(tmp_path, start_margin_days=14)
+    assert cc.scraper_start_margin_days("ut", manifest_path=path) == 14
+    assert cc.scraper_start_margin_days("fl", manifest_path=path) == 7  # other states keep the default
+
+
+def test_margin_reader_never_trusts_a_bad_value_the_validator_would_have_refused():
+    # the reader is handed an entry the validator did not see (an old manifest with a newer key's typo)
+    from unittest import mock
+    for bad in (0, -1, True, "7", 61, None):
+        with mock.patch.object(cc, "_manifest_scrape_entry", return_value={"start_margin_days": bad}):
+            assert cc.scraper_start_margin_days("ut") == 7, bad
+
+
+def test_main_hands_the_scraper_the_margin_in_start(tmp_path, monkeypatch, capsys):
+    """The value the scraper sees is what its skip compares against: watermark - 1 h - margin."""
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
+    argv_file = tmp_path / "argv.txt"
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=1, argv_file=argv_file))
+    real = cc.scraper_start_margin_days
+    monkeypatch.setattr(cc, "scraper_start_margin_days",
+                        lambda source: real(source, manifest_path=_manifest_with(tmp_path, start_margin_days=3)))
+    client = FakeS3Client()
+    client.objects["dev-open201/ut/ut_2025S2/ut_2025S2.ts"] = b"2026-08-28T00:00:00"
+
+    assert cc.main(["ut", "session=2025S2"], s3_client=client) == 0
+    assert "start=2026-08-24T23:00:00" in argv_file.read_text().splitlines()
+
+
+def test_main_first_run_has_no_start_whatever_the_margin(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
+    argv_file = tmp_path / "argv.txt"
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=1, argv_file=argv_file))
+    assert cc.main(["ut", "session=2025S2"], s3_client=FakeS3Client()) == 0
+    assert not any(a.startswith("start=") for a in argv_file.read_text().splitlines())
+
+
+def test_a_bill_before_the_old_cutoff_but_inside_the_margin_is_read_by_the_scrapers_rule(tmp_path):
+    """The scrapers (fl, va, ut, az, wa, ok, wy, ak) skip a bill whose own last action is before `start` (scrapers/fl/bills.py
+    process_item `last_action < start`, va `latest <= start_dt`, ...). Florida's 12-04 bills were listed after the 12-06 02:00
+    run: against that run's old cutoff they were skipped on every later run; against the margin's cutoff they are read."""
+    import datetime
+
+    def skipped(last_action, start_arg):
+        return last_action < datetime.datetime.strptime(start_arg.split("=")[1], "%Y-%m-%dT%H:%M:%S")
+
+    bill_last_action = datetime.datetime(2026, 12, 4)
+    assert skipped(bill_last_action, "start=2026-12-06T01:00:44")  # the old cutoff (watermark - 1 h): skipped
+    assert not skipped(bill_last_action, cc._incremental_start_arg(_ts_file(tmp_path, "2026-12-06T02:00:44")))
+    # just outside the margin is still skipped (the margin is a bound, not "read everything")
+    assert skipped(datetime.datetime(2026, 11, 28), cc._incremental_start_arg(_ts_file(tmp_path, "2026-12-06T02:00:44")))
+
+
+def _start_filter_sources():
+    import yaml
+    with open(cc.REPO_ROOT / "jurisdictions.yaml") as fh:
+        data = yaml.safe_load(fh)
+    # mi refuses to start without its last-action baseline and a fresh WAF cookie (tested elsewhere); its start= comes from the same line
+    return sorted(e["scraper_module"] for e in data.values() if e["scrape"]["start_filter"] and e["scraper_module"] != "mi")
+
+
+@pytest.mark.parametrize("source", _start_filter_sources())
+def test_every_start_filter_state_gets_the_margin_in_the_start_its_scraper_compares(source, tmp_path, monkeypatch, capsys):
+    """Each start_filter state's scraper takes its cutoff only from the start= it is handed, so the argument is where the
+    margin must show: watermark 08-28 00:00 -> 08-20 23:00 for a state on the default."""
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
+    argv_file = tmp_path / "argv.txt"
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=1, argv_file=argv_file))
+    client = FakeS3Client()
+    key = f"{source}_2026"
+    client.objects[f"dev-open201/{source}/{key}/{key}.ts"] = b"2026-08-28T00:00:00"
+    cc.main([source, "session=2026"], s3_client=client)
+    assert "start=2026-08-20T23:00:00" in argv_file.read_text().splitlines()
