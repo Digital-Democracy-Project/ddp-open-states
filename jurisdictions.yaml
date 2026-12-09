@@ -2872,7 +2872,7 @@ dc:
 # Delaware (OPEN-1231, go-live OPEN-1023): the first full read. Facts from the v115 Fargate probe (prod note 43217ed: YELLOW, 5 bills in 105.9 s, 21.19 s a bill, 101 requests, 4 of 4 vote events with named voters equal to counts, 0 refusals) and scrapers/de on origin/main
 de:
   name: Delaware
-  status: scraping
+  status: live
   scraper_module: de      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:de/government"
   scrape:
@@ -2900,7 +2900,7 @@ de:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
