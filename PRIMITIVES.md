@@ -2708,7 +2708,10 @@ without it. Two pieces make that impossible now:
 - **`advance-jurisdiction`** sets them, in one step: `scraping` (from `probing`) sets `status`, `people_refresh`,
   `archive.enabled` and `enrollment.cloud_path` (left alone with a warning when `waf.fargate_safe` is false); `live`
   (from `scraping`, `validating`, `archived` or `paused`) sets the status and the same flags (nothing more since OPEN-521). `--dry-run` prints the
-  lines it would change.
+  lines it would change. **OPEN-1441 adds `scrape.load_on_fargate: true`** to what both set, and the validator refuses a
+  `scraping` or `live` state with it false (`probing` and `paused` may stay false): `new-jurisdiction` still writes false, so
+  every state advanced after OPEN-1250 gets it from the command instead of loading locally by accident. A held draft that
+  flips a state to `scraping` by hand must set it true too, or CI `validate` fails.
 - **Never touches** `legbot_replica`, `embedding`, `replica_routing`, `search_refresh`, `qa_sweep`,
   `api_smoke_test`, `waf` or `quality.diff_cleaner`. LegBot stays the one switch a human flips (Ramon, 2026-11-03: it
   depends on the data being good); embedding and routing stay behind their own gates (backfill, parity check).

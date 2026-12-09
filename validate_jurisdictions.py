@@ -152,6 +152,8 @@ REMOVED_FIELDS = {
 # still false when the state went to `scraping`. `paused` is left out on purpose (a paused state keeps whatever
 # it had), and LegBot (enrollment.legbot_replica), embedding and routing stay human decisions: they are not here.
 STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE = {"scraping", "validating", "archived", "live"}
+# OPEN-1441: a scraping or live state's load runs as a Fargate task (OPEN-1250), never inside ddp-sync.
+STATUSES_THAT_NEED_LOAD_ON_FARGATE = {"scraping", "live"}
 
 # OPEN-318: which per-feature jurisdiction lists this jurisdiction belongs to. Each is the manifest's
 # statement of a list that is otherwise hard-coded somewhere (see check-jurisdiction-drift.py for where),
@@ -414,6 +416,14 @@ def validate(data):
                 errors.append(
                     f"{code}.archive.enabled: must be true when status is {status!r}: a scraped state's scrape is "
                     f"followed by its archive. `advance-jurisdiction` sets it."
+                )
+
+        if isinstance(status, str) and status in STATUSES_THAT_NEED_LOAD_ON_FARGATE:
+            if isinstance(entry.get("scrape"), dict) and entry["scrape"].get("load_on_fargate") is False:
+                errors.append(
+                    f"{code}.scrape.load_on_fargate: must be true when status is {status!r}: no load runs inside "
+                    f"ddp-sync any more (OPEN-1250), so a scraping or live state left false would load locally. "
+                    f"`advance-jurisdiction` sets it."
                 )
 
         if isinstance(entry.get("waf"), dict):
