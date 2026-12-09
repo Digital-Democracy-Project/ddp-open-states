@@ -8,6 +8,7 @@ import io
 import json
 import os
 import sys
+import tarfile
 import zipfile
 
 import pytest
@@ -323,13 +324,27 @@ def _recording_scraper(tmp_path):
     """A fake os-update that records the two environment variables the scraper would see."""
     script = _fake_os_update(tmp_path, bill_files=2)
     body = open(script).read().replace(
-        "set -e\n", 'set -e\nprintf "%s|%s\\n" "${IL_LEGISCAN_DATASET:-}" "${LEGISCAN_API_KEY:-}" > '
+        "set -e\n", 'set -e\nprintf "%s|%s|%s\\n" "${IL_LEGISCAN_DATASET:-}" "${LEGISCAN_API_KEY:-}" "${IL_PEOPLE_DIR:-}" > '
                     f'{str(tmp_path / "env.txt")!r}\n', 1)
     open(script, "w").write(body)
     return script
 
 
-def _run_il(tmp_path, monkeypatch, capsys, http, manifest, client=None, key=DUMMY_KEY):
+def _people_checkout(tmp_path, folders=("legislature", "retired")):
+    root = tmp_path / "people-checkout"
+    for folder in folders:
+        (root / "data" / "il" / folder).mkdir(parents=True, exist_ok=True)
+    return str(root)
+
+
+def _run_il(tmp_path, monkeypatch, capsys, http, manifest, client=None, key=DUMMY_KEY, people="ok"):
+    # OPEN-1457: no test reaches GitHub; the people download is a stand-in unless the test says it fails
+    def fake_people(code, staging, opener=None):
+        if people == "fail":
+            raise ConnectionResetError("github down")
+        return _people_checkout(tmp_path)
+
+    monkeypatch.setattr(cc, "download_named_votes_people", fake_people)
     monkeypatch.setenv("MEMORY_BUCKET", "bucket")
     monkeypatch.setenv("MEMORY_PREFIX", PREFIX)
     monkeypatch.setenv("OS_UPDATE", _recording_scraper(tmp_path))
@@ -352,8 +367,9 @@ def test_main_fetches_before_the_scrape_and_hands_the_zip_path_not_the_key(tmp_p
     http = FakeHttp({"getDatasetList": _json(_list_payload()), "getDataset": _dataset_answer()})
     rc, record, err, env_seen, client = _run_il(tmp_path, monkeypatch, capsys, http, _il_manifest(tmp_path))
     assert rc == 0 and record["status"] == "ok"
-    path, key = env_seen.split("|")
-    assert path.endswith(ld.ZIP_NAME) and key == ""  # the scraper gets the path, never the API key
+    path, key, people_dir = env_seen.split("|")
+    assert path.endswith(ld.ZIP_NAME) and key == ""
+    assert people_dir.endswith("people-checkout")  # OPEN-1457: the reader gets the checkout with the dataset  # the scraper gets the path, never the API key
     assert "LegiScan named votes (il): downloaded, dataset dated 2026-12-06; 2 calls made" in err
     assert DUMMY_KEY not in err and ACCESS_KEY not in err
     assert not any(DUMMY_KEY in k or ACCESS_KEY in k for k in client.objects)
@@ -367,15 +383,82 @@ def test_main_fetches_before_the_scrape_and_hands_the_zip_path_not_the_key(tmp_p
 def test_main_scrape_proceeds_without_names_when_the_fetch_fails(tmp_path, monkeypatch, capsys, answers):
     rc, record, err, env_seen, client = _run_il(tmp_path, monkeypatch, capsys, FakeHttp(answers), _il_manifest(tmp_path))
     assert rc == 0 and record["status"] == "ok" and record["found"] == 2  # the scrape ran and published
-    assert env_seen == "|"  # no dataset path: counts only
+    assert env_seen == "||"  # no dataset path: counts only
     assert "scraping WITHOUT voter names" in err and DUMMY_KEY not in err
     assert any(k.endswith("_manifest.json") for k in client.put_calls)
+
+
+def test_main_a_people_download_failure_runs_counts_only_with_one_line_and_no_legiscan_call(tmp_path, monkeypatch, capsys):
+    http = FakeHttp({"getDatasetList": _json(_list_payload()), "getDataset": _dataset_answer()})
+    rc, record, err, env_seen, client = _run_il(tmp_path, monkeypatch, capsys, http, _il_manifest(tmp_path), people="fail")
+    assert rc == 0 and record["status"] == "ok" and record["found"] == 2
+    assert env_seen == "||"  # neither variable: never a dataset without the checkout
+    lines = [ln for ln in err.splitlines() if "people files could not be fetched" in ln]
+    assert len(lines) == 1 and "ConnectionResetError" in lines[0] and "github down" not in err
+    assert http.requests == [] and DUMMY_KEY not in err
+
+
+@pytest.mark.parametrize("people,answers", [
+    ("fail", {}),
+    ("ok", {"getDatasetList": (403, b"blocked")}),
+])
+def test_stale_named_vote_variables_in_the_task_environment_never_reach_a_counts_only_scrape(
+        tmp_path, monkeypatch, capsys, people, answers):
+    monkeypatch.setenv("IL_LEGISCAN_DATASET", "/stale/dataset.zip")
+    monkeypatch.setenv("IL_PEOPLE_DIR", "/stale/people")
+    rc, record, err, env_seen, _ = _run_il(tmp_path, monkeypatch, capsys, FakeHttp(answers), _il_manifest(tmp_path),
+                                           people=people)
+    assert rc == 0 and env_seen == "||"
+
+
+def _people_tarball(folders):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for folder in folders:
+            info = tarfile.TarInfo(f"people-main/data/il/{folder}/a.yml")
+            info.size = 8
+            tar.addfile(info, io.BytesIO(b"name: A\n"))
+    return buf.getvalue()
+
+
+class _Opener:
+    def __init__(self, payload):
+        self.payload, self.urls = payload, []
+
+    def __call__(self, url, timeout=None):
+        self.urls.append(url)
+        resp = io.BytesIO(self.payload)
+        resp.__enter__ = lambda: resp
+        resp.__exit__ = lambda *a: False
+        return resp
+
+
+def test_the_people_download_reads_legislature_and_retired_and_names_the_public_tarball(tmp_path, monkeypatch):
+    monkeypatch.delenv("PEOPLE_REPO", raising=False)
+    monkeypatch.delenv("PEOPLE_REF", raising=False)
+    opener = _Opener(_people_tarball(["legislature", "retired"]))
+    root = cc.download_named_votes_people("il", str(tmp_path), opener)
+    assert os.path.isfile(os.path.join(root, "data", "il", "retired", "a.yml"))
+    assert os.path.isfile(os.path.join(root, "data", "il", "legislature", "a.yml"))
+    assert opener.urls == ["https://codeload.github.com/Digital-Democracy-Project/people/tar.gz/refs/heads/main"]
+
+
+def test_the_people_download_without_retired_is_a_failure_not_a_half_directory(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        cc.download_named_votes_people("il", str(tmp_path), _Opener(_people_tarball(["legislature"])))
+
+
+def test_the_people_download_feeds_the_real_reader_directory_shape(tmp_path):
+    """The directory handed over is the one OPEN-1420's reader walks: <root>/data/il/{legislature,retired}."""
+    root = cc.download_named_votes_people("il", str(tmp_path), _Opener(_people_tarball(["legislature", "retired"])))
+    for folder in ("legislature", "retired"):
+        assert os.path.isdir(os.path.join(root, "data", "il", folder))
 
 
 def test_main_scrape_proceeds_without_names_when_the_key_is_missing(tmp_path, monkeypatch, capsys):
     http = FakeHttp({})
     rc, record, err, env_seen, _ = _run_il(tmp_path, monkeypatch, capsys, http, _il_manifest(tmp_path), key=None)
-    assert rc == 0 and env_seen == "|" and http.requests == []
+    assert rc == 0 and env_seen == "||" and http.requests == []
     assert "LEGISCAN_API_KEY is not set" in err
 
 
@@ -389,7 +472,7 @@ def test_main_a_state_without_the_manifest_key_makes_no_request_and_keeps_its_ke
 
 def test_main_no_scraper_of_a_state_that_does_not_fetch_is_handed_the_key(tmp_path, monkeypatch, capsys):
     rc, record, err, env_seen, _ = _run_il(tmp_path, monkeypatch, capsys, FakeHttp({}), _il_manifest(tmp_path, source="null"))
-    assert rc == 0 and env_seen == "|"  # the key is in the task's environment (DUMMY_KEY), the scraper does not see it
+    assert rc == 0 and env_seen == "||"  # the key is in the task's environment (DUMMY_KEY), the scraper does not see it
 
 
 def test_main_a_report_that_raises_never_fails_the_scrape(tmp_path, monkeypatch, capsys):
@@ -399,7 +482,7 @@ def test_main_a_report_that_raises_never_fails_the_scrape(tmp_path, monkeypatch,
     monkeypatch.setattr(ld, "report_lines", bad_report)
     http = FakeHttp({"getDatasetList": _json(_list_payload()), "getDataset": _dataset_answer()})
     rc, record, err, env_seen, _ = _run_il(tmp_path, monkeypatch, capsys, http, _il_manifest(tmp_path))
-    assert rc == 0 and record["status"] == "ok" and env_seen == "|"  # no half-set dataset variable
+    assert rc == 0 and record["status"] == "ok" and env_seen == "||"  # no half-set dataset variable
     assert "unexpected RuntimeError" in err and DUMMY_KEY not in err
 
 
@@ -409,7 +492,7 @@ def test_main_a_fetch_that_raises_anyway_never_fails_the_scrape(tmp_path, monkey
 
     monkeypatch.setattr(ld, "fetch_dataset", explode)
     rc, record, err, env_seen, _ = _run_il(tmp_path, monkeypatch, capsys, FakeHttp({}), _il_manifest(tmp_path))
-    assert rc == 0 and record["status"] == "ok" and env_seen == "|"
+    assert rc == 0 and record["status"] == "ok" and env_seen == "||"
     assert "unexpected RuntimeError" in err and DUMMY_KEY not in err
 
 
