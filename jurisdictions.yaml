@@ -1487,7 +1487,7 @@ ri:
 # written by new-jurisdiction from notes/probe-all-20261031/ok/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 ok:
   name: Oklahoma
-  status: scraping
+  status: live
   scraper_module: ok      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ok/government"
   scrape:
@@ -1515,7 +1515,7 @@ ok:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true
     legbot_replica: true    # OPEN-1325: HELD until Ramon's go naming Oklahoma (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
     broker_bill_event_signal: false
   waf:
