@@ -76,7 +76,7 @@ def test_a_failed_load_after_a_good_collect_leaves_the_published_watermark(env, 
     argv_file = tmp_path / "argv2.txt"
     monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=1, argv_file=argv_file))
     assert cc.main(["ut", "session=2025S2"], s3_client=client) == 0
-    assert any(a.startswith("start=2026-08-27T23:00:00") for a in argv_file.read_text().splitlines())
+    assert any(a.startswith("start=2026-08-20T23:00:00") for a in argv_file.read_text().splitlines())
 
 
 def test_a_good_load_publishes_that_runs_watermark(env, tmp_path, monkeypatch, capsys):
@@ -204,4 +204,4 @@ def test_an_early_bill_changed_later_in_the_walk_is_inside_the_next_window(env, 
     argv_file = tmp_path / "argv3.txt"
     monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=1, argv_file=argv_file))
     assert cc.main(["ut", "session=2025S2"], s3_client=client) == 0
-    assert any(a.startswith("start=2030-12-31T23:00:00") for a in argv_file.read_text().splitlines())  # T0 minus 1 h, not T0 + days
+    assert any(a.startswith("start=2030-12-24T23:00:00") for a in argv_file.read_text().splitlines())  # T0 minus 1 h minus the 7-day margin (OPEN-1467), not T0 + days

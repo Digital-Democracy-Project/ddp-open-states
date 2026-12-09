@@ -1460,6 +1460,17 @@ To check recent summaries:
 grep "SCRAPE SUMMARY\|WARNING.*over-filtering" logs/scraper.log | tail -30
 ```
 
+### The lookback margin on `start=` (OPEN-1467)
+
+The cloud collector's `start=` is the previous watermark minus 1 hour **minus a margin of days** (default 7, `DEFAULT_START_MARGIN_DAYS`
+in `cloud_collector.py`; per-state `scrape.start_margin_days` in `jurisdictions.yaml`, optional, 1..60). Without it a bill that the
+legislature lists days after its last action (Florida: ~2-5 days) is skipped by every following incremental run. Cost: each run re-reads
+the bills whose last action falls in the margin; an unchanged re-read bill imports as `noop` (core `import_item`: no `save()`, so no
+`updated_at` bump). The run is never bigger than the full walk its timeout was sized for. Raise a state's margin (a manifest
+change, and the host validator must already be the OPEN-1467 one) if a lag longer than the margin is seen; lower it for a nightly
+state whose in-season cost matters. **A bill already lost** (Florida/Virginia 2027, before the image carrying this) is not found by the
+margin: run that state once without `start` (`/trigger/openstates-scrape/<state>?full=true`). The Mac `run-scrape.sh` path is unchanged.
+
 ### Per-jurisdiction caveats
 
 | State | Signal used | Known limitation |

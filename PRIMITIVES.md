@@ -184,6 +184,15 @@ should reuse rather than reimplement:
   the site still honours it (OPEN-232); `ddp-sync` now records `_meta.minted_at` and each Michigan run that gets past that
   check logs the cookie's age to stderr (a refused run prints its own ERROR instead) ("no minted_at recorded" for one published before that). Informational only:
   nothing refuses on age.
+  **The lookback margin (OPEN-1467): `_incremental_start_arg` hands the scraper `start=` = watermark minus 1 hour minus
+  `scraper_start_margin_days(source)` days** (code default `DEFAULT_START_MARGIN_DAYS` = 7; optional per-state override
+  `scrape.start_margin_days`, a whole number 1..60, validated by `validate_jurisdictions.py`; a bad value gives the default,
+  never 0). Why: the scrapers that compare a bill's OWN last-action date with `start=` (fl, va, ut, az, wa, ok, wy, ak) skipped a
+  bill the legislature listed days after that date, on every later run (Florida 12-04 bills listed 12-06..12-09). The margin
+  only moves `start`, so it reaches every `start_filter` scraper with no scraper change; **do not add a second per-scraper
+  margin** (the Florida/Virginia ones, openstates-scrapers #516/#517, are an unmerged fallback and would double it). It protects
+  the future only: a bill already lost needs one manual run WITHOUT `start` (`full=true`). `run-scrape.sh` (the Mac path) still
+  derives its own 1-hour start.
   **Which scrapers it asks for is read from `jurisdictions.yaml`, never a list in this file:**
   `scraper_takes_start()` (OPEN-501, `scrape.start_filter`: may `bills` be handed `start=`) and
   `scraper_has_votes()` (OPEN-592, `scrape.votes_scraper`: also run the state's SEPARATE `votes`

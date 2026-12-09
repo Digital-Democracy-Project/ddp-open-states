@@ -102,6 +102,11 @@
 # before the scrape and points `<CODE>_LEGISCAN_DATASET` at the zip. READ ONLY BY THE ETL (this repo's collector and the scrapers
 # fork's reader); no downstream repo (ddp-sync, broker, ddp-next, agents, votebot) may read it to branch by state. The API key is
 # the task's LEGISCAN_API_KEY (Secrets Manager, one collection task definition: scrape.task_family), never a manifest value.
+# OPEN-1467 (2026-12-09): `scrape.start_margin_days` (optional, a whole number of days 1..60; absent = the collector's code default, 7).
+# How far before the previous run's watermark an incremental (`start=`) collection starts: cloud_collector.py subtracts it after its
+# one hour of overlap, so a bill the legislature lists days after its last action (Florida: up to ~5 days) is still read. READ ONLY BY
+# THE ETL (cloud_collector.scraper_start_margin_days); no downstream repo reads it. No state sets it today: the default applies, and the
+# manifest needs no rollout for that. Setting it for a state needs the validator in this change on the host that rolls the manifest out.
 # SYNC-157 (2026-11-12): ddp-sync keeps no list of states of its own any more; it reads these (values copied from its
 # sync_schedule.yaml that day): scrape.sweep_import, scrape.full_walk, scrape.retry (never with a WAF profile, OPEN-53),
 # scrape.cadence_escalation, scrape.fargate_max_wait_s (null = ddp-sync's shared Fargate wait), waf.scrapebot_fallback and
