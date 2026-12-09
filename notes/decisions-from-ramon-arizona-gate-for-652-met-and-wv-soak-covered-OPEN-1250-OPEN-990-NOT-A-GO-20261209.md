@@ -1,0 +1,8 @@
+# Ramon's own decisions, 12-09 ~23:10 UTC (his /go pop-ups in the prod session): the Arizona gate for #652 is MET, and the soak waiver covers West Virginia (OPEN-1250, OPEN-990, OPEN-1023). NOT A GO for any release.
+
+1. **Arizona gate for #652 (ddp-open-states, OPEN-1250):** his answer **"Yes, the gate is met (Recommended)"** to: "Arizona: two clean scheduled runs plus one full (non-incremental) load" (his 11-24 rule). The evidence I showed him is my read of each Arizona run (ddp-sync `ea441bd`): the full load 11-25/26 clean; scheduled runs 11-25, 12-02, 12-06 and 12-08 clean (`failed=0`, archived, the cloud load ran); 12-09 an incremental no-op (`failed=0`); caveats: load-task exit codes are unreadable from the prod host, and Arizona's 12-07 nightly start was missed after a restart. So #652 is no longer held by the Arizona gate.
+2. **Soak, West Virginia (OPEN-990):** his answer **"Yes, skip the wait for West Virginia too (Recommended)"**: his 12-04 standing rule (soak waived; already used for Delaware and Maryland) covers West Virginia.
+
+**What these are not:** not a go for the rollout of #652 (its 30 `load_on_fargate` flips, 3 header lines and the riders on main), not a go for #678 (West Virginia) or #680 (Delaware), not a merge. Those PRs are not merged (main `52508585`; #686 is the only merge since `92ebf822`). Each rollout is its own go from Ramon in my session, naming the exact main commit and every line ("pull exactly that commit first, then run the script"), after my dry run and the usual gates. Voatz stays off. Recorded on Jira: OPEN-1250 comment 30126, OPEN-990 comment 30127.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
