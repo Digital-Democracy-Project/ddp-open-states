@@ -1,0 +1,22 @@
+# UPDATE (NOT A GO): New Jersey first scrape request, current facts at 2026-12-09 morning (OPEN-1029). Amends 5bb216f, bd8ba7e, c2aec9d, f70c37a
+
+**What I need from you: nothing new to run.** NOT A GO. No go exists for the New Jersey settings rollout or first scrape. This only corrects lines that went stale, so Ramon's morning gos are exact. Everything not listed here stands.
+
+| Line in the notes | Old | Now (evidence) |
+|---|---|---|
+| 5bb216f "Image": newest ACTIVE revision | v159 = revision 156 or newer | **v160 = `ddp-scrapers:157`** (also `-db:84`, `-ca:47`), digest sha256:ae5eade4..., core `d09c2c4c`, scrapers `527e52e2` (inferred = fork main tip at the clone). Source: the PM session's read-only ECR/ECS check ~01:20Z (notes e6eba921, 1487a762); prod cannot read ECS, so the PM still posts the revision in the go note |
+| 5bb216f Gate A ancestry | proofs vs "that revision's commit" | all four are ancestors of `527e52e2` (checked now, `git merge-base --is-ancestor`, dev scrapers checkout): #476 `9c3703b5`, #406 `7d0792cf`, #403 `bfc80296`, #394 `7aed3b15` |
+| 5bb216f Order step 1 / gate 1 (people) | people load 24b6e09 still to do | **DONE and re-imported:** load 361 (prod report 603eceb0, reply-verified 46f9b0be); re-import at people `3fba536f` done 03:22Z, 0 created, 14 updated (report ca4c5edd, reply-verified ba19626e: gate J 0 unresolved). Gate 1 met |
+| 5bb216f Order step 2, bd8ba7e: PR #672 head | `6be9c6d5` (then `d4e5e05c`) | **`f3deba41`** (draft, CLEAN, validate passes) |
+| bd8ba7e/c2aec9d "four lines" in the nj block; gate 2 of 5bb216f | status, people_refresh, archive.enabled, cloud_path | **five**: plus `scrape.load_on_fargate: true` (f70c37a). Gate 2 on the host file must read all five true/scraping |
+| c2aec9d / f70c37a "dry run = 5 + riders FL 4 + IL 7 = exactly 16 lines" | riders = 11 lines | **STALE once #652 is merged first** (the agreed order #652 -> #679 -> #672). #652 (head `7b440c05`, still an open draft) flips `scrape.load_on_fargate` false to true for 30 states that are already scraping or live (us fl wa va mi ma al pa ga nv or nd ok ky hi mt sc me ia md ak sd wv oh mn tn de ar tx wi). A whole-main pull from host `783cc6c0` then shows **5 + 11 + 30 = 46 changed lines**, not 16, and the prod agent would stop. The go must either name those 30 flips as a third rider (they move those states' loads onto Fargate; #652's own text says its rollout needs Ramon's go) or #652's rollout must be a separate earlier go, after which the host commit moves and the NJ riders shrink back to FL 4 + IL 7. If #652 is NOT merged when the NJ go is written, 16 lines stands |
+| main moved | `a4819b5` (#676 merge) | origin/main `ddc76eee` (#681, Illinois people dir: code and runbook only). `git diff 783cc6c0 origin/main -- jurisdictions.yaml` is still exactly **11 added lines** (FL 4, IL 7); #664 `24c8b11e` and #676 `76d7b27f` merged. The go names the exact commit at the time |
+| Host manifest commit | `783cc6c0` "as the WI report names" | still `783cc6c0` (prod Oklahoma read 01:40Z; no later settings-release report on the branch). Assumed, prod confirms in Part 0 |
+| Core / pins | ddp-sync "at or after b15b758", say the core | api-v3 `3022a0b5` and ddp-sync loader on core `d09c2c4c`, pin check exit 0 (0e07c0fa, ca4c5edd); ddp-sync code still `b15b758e`. Broker `53cc97ed` (common/0159) live 05:02Z (2aa142dd): no effect on the NJ steps |
+| Part 0d ceiling line | to be read | unchanged; see also #652: a load silent for 45 minutes is stopped by ddp-sync and `cloud_loader.py` prints no periodic line (every measured load under 25 minutes; not a blocker for NJ) |
+
+**Still exact (checked):** trigger `POST /ddp-sync/v1/trigger/openstates-scrape/nj?sessions=222`, one run, no retry, no `full=true`, no `skip_people_check` (session 222 is still the only active NJ session in 527e52e2); LegBot stays off (`legbot_replica` false, Ramon 12-08); no `timing.nj` entry, so manual trigger only; windows to avoid (Sunday 02:00; nightlies WA 02:30, USA 03:00, PA 04:00; the 12:00 UTC slots), suggested weekday 13:00 to 16:00 UTC; stop rules, Part 3 report, rollback and Not-authorized list. Extra: after the rollout NJ joins the weekly people refresh (Sunday 10:00 UTC), so a rollout before Sunday 12-13 makes NJ's first refresh run then.
+
+Scheduled date per the PM's file: 12-27. Tickets: OPEN-1029, OPEN-1250 (#652), OPEN-1441 (#679).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
