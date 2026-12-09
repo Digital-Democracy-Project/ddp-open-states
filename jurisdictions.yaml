@@ -623,12 +623,12 @@ ma:
     timeout_s: 14400                    # ARCHIVE_TIMEOUT_S default, 4h (no MA-specific entry)
   enrollment:
     people_refresh: true
-    search_refresh: false    # INTENTIONAL (OPEN-331): ddp-sync's search-refresh list is the states routed to the replica (replica_routing) and MA is not routed yet (BROKER-16, OPEN-68); enroll it together with replica_routing
-    embedding: false    # INTENTIONAL (OPEN-331): same as search_refresh, and its knowledge-base backfill has not been run (SYNC-95)
+    search_refresh: true    # OPEN-1473 (Ramon 2026-11-22, OPEN-68: search on at go-live): MA is live, so the broker's served search-refresh list (from the manifest status since BROKER-715) already includes it; same as the other live states. HELD until Ramon's go naming Massachusetts
+    embedding: true    # OPEN-1473 (Ramon 2026-11-22): ddp-sync reads its embedding list from this flag (SYNC-157). The MA knowledge-base backfill has NOT been run (SYNC-95): a separate production step, to run with the rollout
     cloud_path: true
     api_smoke_test: true    # OPEN-331: GET /jurisdictions/ma?include=legislative_sessions answers 200 on the local api-v3 (checked 2026-10-21)
     qa_sweep: true
-    replica_routing: false    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates; BROKER-16 has not flipped MA (the dev broker's list has no MA)
+    replica_routing: false    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates; still false for MA (not changed by OPEN-1473; search_refresh no longer depends on it)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
