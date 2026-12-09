@@ -611,20 +611,40 @@ def apply_rds_task_secret(environ=None):
     return True
 
 
-def _incremental_start_arg(ts_path):
-    """Reads a hydrated `.ts` file and returns a `start=<cutoff>` scrape parameter, exactly as
-    run-scrape.sh derives INCREMENTAL_FLAG (run-scrape.sh:235-245) -- one hour before the
-    recorded watermark, same format, same one-hour overlap. Returns None if the file is absent
-    or unparsable, in which case the caller falls back to a full run rather than guessing.
+# OPEN-1467: how many days before the previous run's watermark a `start=` run still re-reads bills. A scraper that
+# compares a bill's OWN last-action date with `start=` (fl, va, ut, az, wa, ok, wy, ak) skips a bill whose last action
+# is older than the cutoff, but the legislature's list can show a bill days AFTER that action (Florida: filed 12-04,
+# listed 12-06..12-09), so with only a 1-hour overlap a bill first listed after a later run's cutoff was skipped on
+# every following run. 7 days covers the longest lag seen (Florida, about 5 days) and costs about half of 14
+# (measured in the PR). A state overrides it with the optional `scrape.start_margin_days`; no key = this default.
+DEFAULT_START_MARGIN_DAYS = 7
+MAX_START_MARGIN_DAYS = 60  # the validator's bound; a bigger value is a typo (the full walk is the end of the scale)
+
+
+def _valid_margin_days(value):
+    """True for a whole number of days from 1 to MAX_START_MARGIN_DAYS (a bool is not one)."""
+    return type(value) is int and 1 <= value <= MAX_START_MARGIN_DAYS
+
+
+def _incremental_start_arg(ts_path, margin_days=DEFAULT_START_MARGIN_DAYS):
+    """Reads a hydrated `.ts` file and returns a `start=<cutoff>` scrape parameter: the recorded
+    watermark minus run-scrape.sh's one hour of overlap (run-scrape.sh:235-245), minus `margin_days`
+    more (OPEN-1467), same format. Returns None if the file is absent or unparsable, in which case
+    the caller falls back to a full run rather than guessing. A margin that is not a whole number of
+    days from 1 to MAX_START_MARGIN_DAYS is never used as 0: it falls back to the default.
     """
     import datetime
 
     if not os.path.isfile(ts_path):
         return None
+    if not _valid_margin_days(margin_days):
+        print(f"WARNING: start margin {margin_days!r} is not a whole number of days from 1 to "
+              f"{MAX_START_MARGIN_DAYS}; using {DEFAULT_START_MARGIN_DAYS} (OPEN-1467)", file=sys.stderr)
+        margin_days = DEFAULT_START_MARGIN_DAYS
     try:
         last_run = open(ts_path).read().strip()
         dt = datetime.datetime.strptime(last_run, "%Y-%m-%dT%H:%M:%S")
-        start = (dt - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+        start = (dt - datetime.timedelta(hours=1, days=margin_days)).strftime("%Y-%m-%dT%H:%M:%S")
         return f"start={start}"
     except Exception:
         return None
@@ -729,6 +749,17 @@ def scraper_takes_start(source, manifest_path=None):
     """
     scrape = _manifest_scrape_entry(source, manifest_path)
     return True if scrape is None else scrape["start_filter"]
+
+
+def scraper_start_margin_days(source, manifest_path=None):
+    """OPEN-1467: how many days before the watermark this source's incremental run starts, from the
+    manifest's optional `scrape.start_margin_days`; DEFAULT_START_MARGIN_DAYS when the source has no
+    entry or no such key. The validator refuses a bad value, but this never trusts it: a value that is
+    not a whole number of days from 1 to MAX_START_MARGIN_DAYS also gives the default, never 0.
+    A manifest that does not load or validate raises, as for the other readers."""
+    scrape = _manifest_scrape_entry(source, manifest_path)
+    value = None if scrape is None else scrape.get("start_margin_days")
+    return DEFAULT_START_MARGIN_DAYS if not _valid_margin_days(value) else value
 
 
 def scraper_has_votes(source, manifest_path=None):
@@ -1029,6 +1060,7 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
         try:
             takes_start = scraper_takes_start(source)
             has_votes = scraper_has_votes(source)
+            margin_days = scraper_start_margin_days(source)
             named_code, named_source = named_votes_source(source)
         except RuntimeError as e:
             print(f"ERROR: {e} -- not scraping {source} (OPEN-501/OPEN-592)", file=sys.stderr)
@@ -1051,7 +1083,7 @@ def _collect(source, scrape_key, session, params, run_id, started, memory, force
         # run-scrape.sh's own derivation (run-scrape.sh:233-245) exactly -- one hour of
         # overlap, same format -- via the *hydrated* `.ts` this process just fetched, not a
         # local file left over from some other run.
-        start_arg = (_incremental_start_arg(os.path.join(last_run_dir, f"{scrape_key}.ts"))
+        start_arg = (_incremental_start_arg(os.path.join(last_run_dir, f"{scrape_key}.ts"), margin_days)
                      if mode == "incremental" else None)
 
         # OPEN-887: before the scraper starts, so a run that dies on its first request still says what it saw
