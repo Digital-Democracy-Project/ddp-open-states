@@ -3317,7 +3317,7 @@ wi:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: true
-    legbot_replica: false
+    legbot_replica: true    # OPEN-1025: HELD, on only after the LegBot sample verdict and the owner's go; 2027+ sessions only (SYNC-243)
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1235: none. The refusals are HTTP 429 rate limits on docs.legis.wisconsin.gov (no Retry-After, no challenge page), answered by the scraper's own pacing (30 a minute, 10 s between vote pages, a 60 s pause every 50 requests), not a WAF cookie
