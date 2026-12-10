@@ -663,6 +663,26 @@ def test_connecticut_is_a_probing_entry_that_enrolls_nothing():
     assert ct["archive"]["enabled"] is False
 
 
+def test_new_jersey_is_a_scraping_entry_and_nothing_further():
+    """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held-draft PR #672 sets it. The hold (no rollout before the
+    people load and Ramon's go naming New Jersey) is a process hold, NOT a manifest property: this asserts the configuration
+    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot
+    (legbot_replica) and replica_routing included (Ramon 2026-12-08: New Jersey LegBot stays OFF until 2027 bills), plus
+    the inputs Ramon accepted 2026-12-08."""
+    nj = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["nj"]
+    assert nj["status"] == "scraping"
+    assert nj["archive"]["enabled"] is True
+    assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
+    assert len(nj["enrollment"]) == 9
+    on = {k for k, v in nj["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path"}
+    assert nj["enrollment"]["legbot_replica"] is False
+    assert nj["enrollment"]["replica_routing"] is False
+    assert nj["waf"]["profile"] == "none" and nj["waf"]["fargate_safe"] is True
+    assert nj["quality"]["diff_cleaner"] == "none"
+    assert (nj["chambers"]["upper"], nj["chambers"]["lower"]) == ("Senate", "Assembly")
+
+
 def test_the_real_manifest_names_each_legislatures_chambers():
     """OPEN-556: the values checked against each legislature's own site (see the PR). Pinned so a wrong edit is seen."""
     with open(DEFAULT_MANIFEST_PATH) as fh:
