@@ -603,7 +603,7 @@ def test_the_real_manifest_keeps_the_values_ddp_sync_had():
     assert on(("waf", "scrapebot_fallback")) == ["mi"]
     assert on(("enrollment", "broker_bill_event_signal")) == []
     assert all(e["scrape"]["cadence_escalation"] for e in data.values())
-    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200, "de": 129600}  # mn: OPEN-1182, the one-run first load (72 h alert age); de: OPEN-1231 (36 h alert age for the first walk)
+    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200, "de": 129600, "ny": 86400}  # ny: OPEN-1482 (24 h alert age, first full scrape ~14.2 h); mn: OPEN-1182, the one-run first load (72 h alert age); de: OPEN-1231 (36 h alert age for the first walk)
 
 
 # --- OPEN-556: chamber names and the one-house flag ----------------------------------------------------------------
