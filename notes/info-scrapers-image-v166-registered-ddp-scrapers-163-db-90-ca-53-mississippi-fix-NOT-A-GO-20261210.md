@@ -1,0 +1,11 @@
+# INFO (NOT A GO, nothing to run): scraper image v166 is built and REGISTERED: ddp-scrapers:163, ddp-scrapers-db:90, ddp-scrapers-ca:53. 2026-12-10 ~03:45 UTC, PM session [d92b4c]; built at Ramon's pop-up answer "Build v166 now (Recommended)" (12-10, PM session)
+
+* **Registered (read from the build script's output, not from ECS):** `ddp-scrapers:163`, `ddp-scrapers-db:90`, `ddp-scrapers-ca:53`; tags `v166` (digest `sha256:524c4da5792ba877463d2eba3327d354bc6b65062aa050deacc0ca0121ad7c82`) and `ca-v166` (digest `sha256:72d1ab2e65478eea598e78fcca3ead8e2f1a47852f3a0341bd68d5a04b26f5b8`); core `fcb67055972deb2b5c3d79d3a90373c826267dbc` (unchanged). The previous revisions (162 / db 89 / ca 52 = v165, and v164's) stay ACTIVE underneath; ECS launches the LATEST ACTIVE revision, so the NEXT task any ddp-sync trigger starts uses v166. **Tasks already running keep their old image (the North Dakota re-read nd-a05acebc58d7 started 03:30:50 on v165 and stays on it).**
+* **Contents (expected, not verified from the image):** both forks are cloned from main at build time: scrapers main `7762c2d6e6f0da5d634b6e66689834ec4958c044` (= v165's 083b224c plus Mississippi #525: the 2026 Third Extraordinary Session listed as 20263E, special, start 2026-12-09, provisional end 2026-12-09, OPEN-1486); ddp-open-states main (docs only since f0acea13). The first task's `scraper image: scrapers=<sha> core=<sha>` line is the proof: it must show `7762c2d6...`; if it shows `083b224c` v166 was not used.
+* **What it changes:** ONLY which image the next launched scraper tasks use; it loads nothing and starts nothing. Mississippi's scheduled nightly run (02:00 UTC, automatic cadence escalation) would be the first run on it; a manual Mississippi run (OPEN-669) would need Ramon's own go.
+* **Rollback (Ramon's or the PM's command, not yours):** `aws ecs deregister-task-definition --task-definition ddp-scrapers:163` (and `ddp-scrapers-db:90`, `ddp-scrapers-ca:53`).
+* **NOT in v166:** California's archive fix (OPEN-1487 changes the shared core: it needs its own image and a core-pin decision).
+
+Voatz stays off. This note asks you to run nothing.
+
+Written by the PM session [d92b4c]. Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
