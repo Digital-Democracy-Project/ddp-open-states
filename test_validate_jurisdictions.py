@@ -13,7 +13,7 @@ import sys
 import pytest
 import yaml
 
-from validate_jurisdictions import validate, load_and_validate, DEFAULT_MANIFEST_PATH
+from validate_jurisdictions import validate, load_and_validate, DEFAULT_MANIFEST_PATH, MAX_START_MARGIN_DAYS
 
 
 def _valid_entry():
@@ -34,7 +34,7 @@ def _valid_entry():
             "retry": False,
             "cadence_escalation": True,
             "fargate_max_wait_s": None,
-            "load_on_fargate": False,
+            "load_on_fargate": True,
             "session_list_attempts": None,
             "session_list_backoff_s": None,
         },
@@ -995,3 +995,32 @@ def test_votes_block_still_rejects_an_unknown_field():
     entry = _valid_entry()
     entry["votes"]["named_votes_sauce"] = "legiscan"
     assert any("named_votes_sauce" in e and "unknown field" in e for e in validate({"xx": entry}))
+
+
+# OPEN-1467: scrape.start_margin_days is optional (absent = the collector's default); else a whole number of days from 1 to 60
+def _with_margin(value):
+    entry = _valid_entry()
+    entry["scrape"]["start_margin_days"] = value
+    return validate({"xx": entry})
+
+
+@pytest.mark.parametrize("ok", [1, 7, 14, 60])
+def test_start_margin_days_accepts_a_whole_number_of_days(ok):
+    assert _with_margin(ok) == []
+
+
+def test_start_margin_days_may_be_left_out_and_no_state_in_the_real_manifest_sets_it():
+    assert validate({"xx": _valid_entry()}) == []
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert [c for c, e in data.items() if "start_margin_days" in e["scrape"]] == []
+
+
+@pytest.mark.parametrize("bad", [0, -1, True, False, "7", 1.5, None, [7], 61, 10**30])
+def test_start_margin_days_rejects_what_is_not_a_whole_number_of_days_from_1_to_60(bad):
+    assert any("xx.scrape.start_margin_days" in e for e in _with_margin(bad))
+
+
+def test_the_collector_and_the_validator_agree_on_the_largest_margin():
+    import cloud_collector
+    assert cloud_collector.MAX_START_MARGIN_DAYS == MAX_START_MARGIN_DAYS

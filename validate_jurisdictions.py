@@ -119,7 +119,14 @@ SCRAPE_OPTIONAL_FIELDS = {
     # null = ddp-sync's shared cloud_path.fargate.load_timeout_seconds (7200). Read by ddp-sync when the load starts, so a change here
     # reaches a run already in flight (after one ddp-sync restart onto the SYNC-228 code).
     "load_timeout_s": (int, type(None)),
+    # OPEN-1467: how many days before the previous run's watermark an incremental (`start=`) collection starts, so a bill the
+    # legislature lists days after its last action is still read. Read ONLY by cloud_collector.scraper_start_margin_days (the ETL).
+    # Absent = the collector's DEFAULT_START_MARGIN_DAYS (7), so no state has to carry it and a new key never breaks rollout.
+    "start_margin_days": int,
 }
+
+# OPEN-1467: the largest scrape.start_margin_days; cloud_collector.MAX_START_MARGIN_DAYS is the same number (a test pins both).
+MAX_START_MARGIN_DAYS = 60
 
 # OPEN-1136: a plain family name, optionally `:<revision>` (ECS allows letters, digits, hyphens and underscores, up to 255).
 TASK_FAMILY_RE = re.compile(r"^[A-Za-z0-9_-]{1,255}(:[0-9]{1,6})?$")
@@ -152,6 +159,8 @@ REMOVED_FIELDS = {
 # still false when the state went to `scraping`. `paused` is left out on purpose (a paused state keeps whatever
 # it had), and LegBot (enrollment.legbot_replica), embedding and routing stay human decisions: they are not here.
 STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE = {"scraping", "validating", "archived", "live"}
+# OPEN-1441: a scraping or live state's load runs as a Fargate task (OPEN-1250), never inside ddp-sync.
+STATUSES_THAT_NEED_LOAD_ON_FARGATE = {"scraping", "live"}
 
 # OPEN-318: which per-feature jurisdiction lists this jurisdiction belongs to. Each is the manifest's
 # statement of a list that is otherwise hard-coded somewhere (see check-jurisdiction-drift.py for where),
@@ -372,6 +381,10 @@ def validate(data):
             if isinstance(load_limit, bool) or (isinstance(load_limit, int) and not 0 < load_limit <= MAX_LOAD_TIMEOUT_S):  # bool is an int subclass
                 errors.append(f"{code}.scrape.load_timeout_s: must be null or a whole number of seconds from 1 to {MAX_LOAD_TIMEOUT_S} "
                               f"(7 days), got {load_limit!r}")
+            margin = entry["scrape"].get("start_margin_days")
+            if "start_margin_days" in entry["scrape"] and (isinstance(margin, bool) or not (isinstance(margin, int) and 1 <= margin <= MAX_START_MARGIN_DAYS)):
+                errors.append(f"{code}.scrape.start_margin_days: must be a whole number of days from 1 to {MAX_START_MARGIN_DAYS} "
+                              f"(leave the key out for the default), got {margin!r}")
             wait = entry["scrape"].get("fargate_max_wait_s")
             if isinstance(wait, bool) or (isinstance(wait, int) and wait <= 0):  # bool is an int subclass
                 errors.append(f"{code}.scrape.fargate_max_wait_s: must be null or a positive whole number of seconds, got {wait!r}")
@@ -414,6 +427,14 @@ def validate(data):
                 errors.append(
                     f"{code}.archive.enabled: must be true when status is {status!r}: a scraped state's scrape is "
                     f"followed by its archive. `advance-jurisdiction` sets it."
+                )
+
+        if isinstance(status, str) and status in STATUSES_THAT_NEED_LOAD_ON_FARGATE:
+            if isinstance(entry.get("scrape"), dict) and entry["scrape"].get("load_on_fargate") is False:
+                errors.append(
+                    f"{code}.scrape.load_on_fargate: must be true when status is {status!r}: no load runs inside "
+                    f"ddp-sync any more (OPEN-1250), so a scraping or live state left false would load locally. "
+                    f"`advance-jurisdiction` sets it."
                 )
 
         if isinstance(entry.get("waf"), dict):
