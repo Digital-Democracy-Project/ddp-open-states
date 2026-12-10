@@ -2706,7 +2706,7 @@ nj:
 # written by new-jurisdiction from the 10-31 probe result (notes/probe-all-20261031/nh/result.json on notes/ops-handoff; RED: gate D connection closed) on 2026-12-04 (OPEN-461, OPEN-1300); the v117 probe (dev-probe-nh-20261202-v117) is unread, so nothing from it is in this entry. No timing entry: the first scrape must start inside 21:00 to 06:00 Eastern (a later production go)
 nh:
   name: New Hampshire
-  status: probing
+  status: scraping
   scraper_module: nh      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nh/government"
   scrape:
@@ -2721,17 +2721,17 @@ nh:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: ddp-sync runs this state's load as a Fargate task; set true with the scraping step (OPEN-1403, Ramon 12-09: #652 first)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nh-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
