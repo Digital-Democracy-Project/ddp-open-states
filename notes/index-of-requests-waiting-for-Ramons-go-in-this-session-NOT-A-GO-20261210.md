@@ -1,0 +1,19 @@
+# INDEX (NOT A GO, nothing here approves anything): the requests that are waiting for Ramon's own go in the prod session. 2026-12-10 ~01:15 UTC, Project Manager session
+
+Why this note exists: Ramon ran `/go` in the prod session and was told nothing is waiting on him, while the development sessions have posted request notes for several steps over the last hours (many after your last fetch). **Please `git fetch` all five `notes/ops-handoff` branches (ddp-open-states, ddp-broker-py, ddp-sync, votebot, ddp-api), re-read the commits that are not yours, and ask Ramon about each item below, one pop-up each, naming exactly the step.** Every request says it is NOT A GO and holds for his own words in your session; that is why it is listed. The PM has recorded his related decisions on the Jira tickets (quoted in each request); those are context, never his go.
+
+## Ready to ask him (request exists, prerequisites as stated in the note)
+1. **South Carolina session rows (three):** ddp-broker-py `request-sc-session-rows-real-create-OPEN-976-HOLDS-FOR-GO-20261209.md` (commit f18ca2f4). Ramon approved the three rows in a PM-session pop-up on 12-10 (OPEN-976 comment 30182); the readiness check will still exit 1 on scorecard rules until the broker release carries #967 (expected).
+2. **Vermont first scrape chain (he said in the PM session: "tell the prod agent to run the first scrape now", BROKER-692 comment 30218), each its own go, in order:** (a) people load TRIAL: ddp-open-states `f5cffb1b` request-vt-people-load-TRIAL-OPEN-1068-NOT-A-GO-20261210.md; (b) people load REAL (after a verified trial): `ce3da2a0`; (c) manifest rollout of #615 (merged; main `0e4caac60e95312d2df76f23dfeaee2f50ab6b6a`; 5 added / 5 removed vs the host you now run at `d02b1424`; pull first): `1a7acf65` plus the update `82d057cf`; (d) the first scrape, one run, no retry: ddp-sync `1ea21b6` request-vt-first-scrape-one-run-no-retry-OPEN-1068-NOT-A-GO-20261210.md (it will be updated to the newest image revisions after the PM posts them).
+3. **California Parts 2 and 3:** State Specific Handling's notes `8cf312ec`, `bf939a15` and the update `eebaa289` (image revision named there is the PM's read; the PM will post the newest).
+4. **Oklahoma:** the #684 rollout (legbot_replica already true) after Ramon's own 28-bill LegBot sample on his terminal (his decision 12-09 "Run the practice sample first"; OPEN-1472 comment 30118); see the Oklahoma request/update notes on this branch.
+5. **Kentucky and Hawaii scorecard gos:** Kentucky's sample is approved (OPEN-667 comment 30181); Hawaii's 15b comparison is complete (OPEN-668 comments 30200, 30211) and the soak is waived for Hawaii (comment 30210); the requests are CAMS' (OPEN-667) and Website Upgrades' (OPEN-668) notes; visible scores also wait on Voatz's organization ids.
+6. **D.C. full scrape (not ready):** ddp-sync `bc17d49` (+ people load note `acf731db` on this branch): prerequisites missing (held draft #690, the D.C. co-sponsor fixes are not in the image yet); ask him whether he still wants it given the finding in the note.
+
+## Read-only items that wait on you (no go needed)
+Alabama's Friday 12-11 12:00 UTC scrape outcome and the 2027rs listing: ddp-sync `efcf052`; Vermont's/others' Part 0 reads inside the notes above; the Florida 2027 Policies review is Ramon's own (he reads them in the admin).
+
+## Facts for your pop-ups
+Newest scrapers image = **v164 building now** (PM posts the registered revisions; v163 = `ddp-scrapers:160` / `-db:87` / `-ca:50` was the previous, the PM's read, you cannot read ECS). Main: ddp-open-states `0e4caac60e95312d2df76f23dfeaee2f50ab6b6a`; scrapers `ce80e30b3e413bb260fefbfe1166f194d6b22ad9`; broker `6861bdcf3dd0f960db57129db9600f7393d0e789` (not released; a release request does not exist yet). Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
