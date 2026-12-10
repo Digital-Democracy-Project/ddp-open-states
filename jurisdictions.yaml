@@ -2456,7 +2456,7 @@ oh:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-994: none. core origin/main has no clean_text in openstates/ddp_states/oh.py (only readers(): the HTML reader); text noise is not measured on Ohio data yet
+    diff_cleaner: clean_oh_text  # OPEN-1507: the version-name line ("As Introduced", "As Adopted by the House") at the top of every Ohio text is left out of the comparison (_clean_oh_text, ddp_states/oh.py); needs the openstates-core change that adds it
   chambers:                    # OPEN-556/OPEN-994: confirmed by Ramon 2026-12-01 ("Yes: SD and OH House of Representatives, WV House of Delegates"): Senate and House of Representatives
     unicameral: false
     upper: Senate
