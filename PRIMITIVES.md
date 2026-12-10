@@ -874,6 +874,18 @@ step matters — a newer pip breaks one of the pinned deps' build.
   outside the discipline checklist's resumability/logging/Slack-alert items: it is an operator-run,
   foreground, run-once script whose output *is* the log, and a failure is seen by the person running it.
 
+- **Per-state task families on the shared image (OPEN-1522): `scraper_families.py`** (repo root; tests in `test_deploy_scrapers_image.py`).
+  `SHARED_IMAGE_FAMILIES` (code -> family name + a secret-NAME allowlist; today `il` -> `ddp-scrapers-il`, `LEGISCAN_API_KEY`) is what
+  `deploy-scrapers-image.sh` registers on EVERY release, LAST (after ca, db and `ddp-scrapers`, so a failure there changes nothing earlier): a copy of the NEW `ddp-scrapers` revision
+  (same image tag, roles, logs, size, plain entries) whose `secrets` are replaced by exactly its allowlist, because ECS gives every task of a
+  definition all its secrets (OPEN-639), so a key only one state reads must sit on no other family. The secret's value is an input:
+  `TASK_<NAME>_SECRET_ARN` (a Secrets Manager ARN, or `<arn>:<json-key>::`), or, when not given, the entry the family already has (a later release
+  moves it to the new tag without being told again); with neither, the family is skipped and the script says so (it then stays on its old image).
+  It refuses RDS_*/DATABASE_URL and any plain entry named like a key (`_KEY`, SECRET, PASSWORD, TOKEN: move it to Secrets Manager first, OPEN-880);
+  output carries names only (ARN as `<arn>`). `python3 scraper_families.py dry <ddp-scrapers.json> <tag> [<family.json>]` prints what each
+  would be (no AWS call, nothing written). `built_families()` is what a manifest `scrape.task_family` may name: `test_validate_jurisdictions.py`
+  fails if a state names any other. California's family (own image) is NOT built here and its definition is unchanged. **Do not** hand-copy a
+  family in the console (it would stay on an old image) or add a state's key to `ddp-scrapers`.
 - **The California trial image (OPEN-1017)** — `Dockerfile.california`, `docker-entrypoint-california.sh`,
   `california_trial_taskdef.py` and `deploy-california-trial.sh`, with `test_california_trial.py`. California's scraper does not fetch
   pages: it loads the Legislature's PUBINFO dump (about 1.1 GB zipped; the Legislature's own table and load scripts are

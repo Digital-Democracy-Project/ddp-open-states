@@ -35,7 +35,7 @@ def _snippet():
     return m.group(1)
 
 
-def _register(tmp_path, current, db_current=None, **env):
+def _register(tmp_path, current, db_current=None, il_current=None, **env):
     """Run the step; returns (process, the ddp-scrapers definition to register, the ddp-scrapers-db one)."""
     # the step reads and writes its files under $TMPBASE (OPEN-1418): the test's own folder
     names = {"cur.json": "taskdef-current.json", "db.json": "taskdef-db-current.json", "reg.json": "taskdef-register.json",
@@ -52,9 +52,16 @@ def _register(tmp_path, current, db_current=None, **env):
         (tmp_path / names["db.json"]).write_text("")
         (tmp_path / names["rc"]).write_text("254\n")
         (tmp_path / names["err"]).write_text(db_current or NOT_FOUND)
+    # OPEN-1522: the Illinois family's current definition (None: it does not exist yet), read like the db family's
+    il = "taskdef-ddp-scrapers-il-current"
+    (tmp_path / (il + ".json")).write_text(json.dumps(il_current) if il_current else "")
+    (tmp_path / (il + ".rc")).write_text("0\n" if il_current else "254\n")
+    (tmp_path / (il + ".err")).write_text("" if il_current else NOT_FOUND)
     for name in ("reg.json", "dbreg.json", "careg.json"):
         if os.path.exists(paths[name]):
             os.remove(paths[name])
+    if os.path.exists(tmp_path / "taskdef-ddp-scrapers-il-register.json"):
+        os.remove(tmp_path / "taskdef-ddp-scrapers-il-register.json")
     run_env = {k: v for k, v in os.environ.items()
                if not k.startswith("TASK_") and k not in ("DB_DROP_PLAIN_ENV", "COLLECTION_PLAIN_TO_SECRET")}
     run_env.update(TAG="v99", TMPBASE=str(tmp_path), **env)
@@ -547,7 +554,7 @@ def test_the_california_family_follows_every_release_by_deriving_from_the_new_ta
     assert proc.returncode == 0
 
 
-def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None, missing=(), hold=False, rm_ca_at_build=False, hold_prune=False):
+def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None, missing=(), hold=False, rm_ca_at_build=False, hold_prune=False, env_extra=None):
     """The stand-ins for a release run: returns (env, calls.log path). missing: files the stand-in clone lacks. hold: `docker info`
     blocks until tmp_path/go exists (and touches tmp_path/started first). rm_ca_at_build: the shared build deletes
     Dockerfile.california from the working directory, as the 12-08 failure looked."""
@@ -558,7 +565,7 @@ def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None
     (tmp_path / "colima-test.sh").write_text('case "$1" in docker-host) echo unix:///stub.sock;; esac\n')
     taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "executionRoleArn": "arn:role/e",
                           "containerDefinitions": [{"name": "scraper", "image": "stub/ddp-scrapers:v69", "environment": []}]})
-    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py") if f not in missing)
+    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py", "scraper_families.py") if f not in missing)
     stubs = {
         "docker": ((f'case "$1" in info) touch "{tmp_path}/started"; while [ ! -f "{tmp_path}/go" ]; do sleep 0.1; done;; esac; ' if hold else "")
                   + ('case "$*" in *"-f Dockerfile ."*) rm -f Dockerfile.california;; esac; ' if rm_ca_at_build else "")
@@ -576,6 +583,7 @@ def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None
     e = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "DDP_COLIMA_TEST_SH": str(tmp_path / "colima-test.sh"), **_own_tmp(tmp_path)}
     if core_ref is not None:
         e["DDP_CORE_REF"] = core_ref
+    e.update(env_extra or {})
     return e, log
 
 
@@ -639,6 +647,133 @@ def test_the_cli_refuses_a_family_other_than_the_two_california_ones(tmp_path):
                             str(tmp_path / f"{family}.json"), "ca-v99", family], capture_output=True, text=True)
         assert (p.returncode == 0) == ok, family
         assert (tmp_path / f"{family}.json").exists() == ok       # a refused family writes nothing
+
+
+# ---- OPEN-1522: per-state families on the shared image tag that hold only their own secret ---------------------------------
+
+LEGI = "arn:aws:secretsmanager:us-east-1:111122223333:secret:ddp-scrapers/legislature-api-keys-AbCdEf:LEGISCAN_EXAMPLE::"
+FIVE = ("INDIANA", "NEW_YORK", "DC", "VA", "CONGRESS")
+
+
+def _five():
+    return [{"name": n, "valueFrom": LEGI.rsplit(":", 3)[0] + f":{n}::"} for n in FIVE]
+
+
+def _il(tmp_path, cur=None, il_current=None, **env):
+    proc, main, _ = _register(tmp_path, cur or _current(secrets=_five()), None, il_current=il_current, **env)
+    path = tmp_path / "taskdef-ddp-scrapers-il-register.json"
+    return proc, main, (json.loads(path.read_text()) if path.exists() else None)
+
+
+def test_the_illinois_family_is_the_new_collection_revision_with_only_the_legiscan_secret(tmp_path):
+    proc, main, il = _il(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=LEGI)
+    assert proc.returncode == 0, proc.stderr
+    assert il["family"] == "ddp-scrapers-il" and main["family"] == "ddp-scrapers"
+    assert _secrets(il) == {"LEGISCAN_API_KEY": LEGI}                                   # exactly one secret, from the input
+    assert il["containerDefinitions"][0]["image"] == main["containerDefinitions"][0]["image"] == "repo/ddp-scrapers:v99"   # same tag
+    assert _env(il) == _env(main) == {"KEEP": "1"}                                       # the plain entries are the shared family's
+    for key in ("executionRoleArn", "taskRoleArn"):
+        assert il[key] == main[key]
+    assert _no_login(il)
+    # nothing else moved: the shared family keeps its five keys and the LegiScan key is on no other family
+    assert set(_secrets(main)) == set(FIVE) and "LEGISCAN_API_KEY" not in _secrets(main) | _secrets(_ca(tmp_path))
+    # names only in the output: no ARN, no key name
+    assert "ddp-scrapers-il: image repo/ddp-scrapers:v99, secrets LEGISCAN_API_KEY (<arn>)" in proc.stdout
+    assert "arn:aws" not in proc.stdout and "LEGISCAN_EXAMPLE" not in proc.stdout + proc.stderr
+
+
+def test_the_illinois_secret_name_is_never_a_written_name_or_arn(tmp_path):
+    # the JSON key is the caller's: another key name gives another valueFrom, and the code holds no ARN
+    other = LEGI.replace("LEGISCAN_EXAMPLE", "SOMETHING_ELSE")
+    _, _, il = _il(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=other)
+    assert _secrets(il) == {"LEGISCAN_API_KEY": other}
+    assert "arn:aws:" not in open(os.path.join(HERE, "scraper_families.py")).read()
+
+
+def test_without_the_secret_value_and_without_a_family_illinois_is_skipped_and_the_release_goes_on(tmp_path):
+    proc, main, il = _il(tmp_path)
+    assert proc.returncode == 0 and il is None and main is not None
+    assert "ddp-scrapers-il: NOT registered: set TASK_LEGISCAN_API_KEY_SECRET_ARN" in proc.stdout
+
+
+def test_a_later_release_moves_the_existing_illinois_family_to_the_new_tag_keeping_its_entry(tmp_path):
+    old = _current(family="ddp-scrapers-il", secrets=[{"name": "LEGISCAN_API_KEY", "valueFrom": LEGI}])
+    old["containerDefinitions"][0]["image"] = "repo/ddp-scrapers:v50"
+    proc, _, il = _il(tmp_path, il_current=old)          # no TASK_LEGISCAN_API_KEY_SECRET_ARN this time
+    assert proc.returncode == 0, proc.stderr
+    assert il["containerDefinitions"][0]["image"] == "repo/ddp-scrapers:v99" and _secrets(il) == {"LEGISCAN_API_KEY": LEGI}
+    assert set(_secrets(il)) == {"LEGISCAN_API_KEY"}     # still none of the five, although ddp-scrapers has them
+
+
+def test_an_unreadable_illinois_family_stops_the_release_and_is_not_rebuilt(tmp_path):
+    _register(tmp_path, _current(), None)                # writes the files; now break the il describe
+    src = _snippet()
+    (tmp_path / "taskdef-ddp-scrapers-il-current.rc").write_text("254\n")
+    (tmp_path / "taskdef-ddp-scrapers-il-current.err").write_text("An error occurred (AccessDeniedException) when calling the DescribeTaskDefinition operation")
+    env = {**os.environ, "TAG": "v99", "TMPBASE": str(tmp_path), "TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI}
+    p = subprocess.run([sys.executable, "-c", src], env=env, capture_output=True, text=True, cwd=HERE)
+    assert p.returncode != 0 and "not rebuilt" in p.stderr
+
+
+@pytest.mark.parametrize("name", ["VA_API_KEY", "SOME_SECRET", "DB_PASSWORD", "GITHUB_TOKEN"])
+def test_a_plain_entry_that_looks_like_a_key_stops_the_illinois_family(tmp_path, name):
+    cur = _current(secrets=_five(), environment=[{"name": "KEEP", "value": "1"}, {"name": name, "value": "x"}])
+    proc, _, il = _il(tmp_path, cur=cur, TASK_LEGISCAN_API_KEY_SECRET_ARN=LEGI)
+    assert proc.returncode != 0 and il is None and name in proc.stderr and "OPEN-880" in proc.stderr
+
+
+def test_a_login_on_the_collection_definition_never_reaches_the_illinois_family(tmp_path):
+    cur = _current(secrets=_five())
+    cur["containerDefinitions"][0]["environment"].append({"name": "DATABASE_URL", "value": "x"})
+    proc, main, il = _il(tmp_path, cur=cur, TASK_LEGISCAN_API_KEY_SECRET_ARN=LEGI)
+    assert proc.returncode != 0 and il is None
+
+
+@pytest.mark.parametrize("where", ["secrets", "environment"])
+def test_the_illinois_family_itself_refuses_a_login_on_any_container(where):
+    # (in a release the guards above it stop first; this pins the family's own, so it holds if it is ever called alone)
+    sys.path.insert(0, HERE)
+    from scraper_families import SHARED_IMAGE_FAMILIES, family_task_definition
+    cur = _current(secrets=_five())
+    entry = {"name": "RDS_PASSWORD", "valueFrom": ARN} if where == "secrets" else {"name": "DATABASE_URL", "value": "x"}
+    cur["containerDefinitions"].append({"name": "log-router", "image": "x/log:1", where: [entry]})
+    with pytest.raises(SystemExit, match="database login"):
+        family_task_definition(cur, SHARED_IMAGE_FAMILIES["il"], None, {"TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI})
+
+
+@pytest.mark.parametrize("bad", ["not-an-arn", "arn:aws:secretsmanager:us-east-1:111122223333:secret:x:key", ARN + ":a:b::"])
+def test_a_bad_legiscan_value_is_refused_without_printing_it(tmp_path, bad):
+    proc, _, il = _il(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=bad)
+    assert proc.returncode != 0 and il is None and bad not in proc.stdout + proc.stderr
+
+
+def test_the_dry_run_prints_the_illinois_definition_by_names_only_and_writes_nothing(tmp_path):
+    (tmp_path / "cur.json").write_text(json.dumps(_current(secrets=_five())))
+    env = {**os.environ, "TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI}
+    p = subprocess.run([sys.executable, os.path.join(HERE, "scraper_families.py"), "dry", str(tmp_path / "cur.json"), "v99"],
+                       env=env, capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert p.stdout.strip() == ("ddp-scrapers-il: image repo/ddp-scrapers:v99, secrets LEGISCAN_API_KEY (<arn>), plain entries KEEP; RDS login: no")
+    assert sorted(os.listdir(tmp_path)) == ["cur.json"]
+
+
+def test_one_release_registers_illinois_last_on_the_same_tag_so_a_failure_there_leaves_the_others_as_before(tmp_path):
+    p, calls = _release_run(tmp_path, env_extra={"TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI})
+    scratch = tmp_path / "scratch"
+    assert p.returncode == 0, p.stdout[-800:] + p.stderr
+    registers = [c for c in calls if "register-task-definition" in c]
+    assert [c.split("--cli-input-json file://")[1].split()[0].rsplit("/", 1)[1] for c in registers] == [
+        "taskdef-ca-register.json", "taskdef-db-register.json", "taskdef-register.json", "taskdef-ddp-scrapers-il-register.json"]
+    il = json.loads(open(f"{scratch}/taskdef-ddp-scrapers-il-register.json").read())
+    assert il["family"] == "ddp-scrapers-il" and il["containerDefinitions"][0]["image"].endswith("/ddp-scrapers:v70")
+    assert "registered ddp-scrapers-il:7 (rollback: aws ecs deregister-task-definition" in p.stdout and "arn:aws" not in p.stdout
+    assert "run-task" not in "\n".join(calls)
+
+
+def test_the_script_reads_each_shared_image_family_before_building_it():
+    text = _script_text()
+    assert 'scraper_families.py" names' in text and 'taskdef-$FAM-current.json' in text
+    assert "scraper_families.py" in text.split("need_files() {")[1].split("}")[0]   # a clone without it stops before any push
 
 
 # ── OPEN-1148: DDP_CORE_REF pins the core the image carries ───────────────────────────────────────────────────────────
