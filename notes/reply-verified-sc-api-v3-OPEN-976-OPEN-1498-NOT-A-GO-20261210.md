@@ -13,7 +13,7 @@ The production api-v3 needs an API key I do not hold, so I did not call it. I ra
 * **S 400 (extra):** introduced, amendment, amendment, Filed, all with text.
 * **South Carolina `/bills` 2025-2026 `total_items` = 4,046** (same as your report), on both code versions.
 * **Stage reading over all 10,512 South Carolina 2025-2026 documents:** "unknown" **6,468 (note only) to 44 (with the page text)**, the 44 being the cover sheets.
-* **Other states unchanged:** 5 bills each of Tennessee, Wisconsin, Missouri, Florida, Minnesota and Iowa (30 bills, 135 versions; Tennessee bills with one or more stored versions because it has few): the full versions JSON (stage, order, text, comparisons) from `e2465afe` is byte-identical to `ea56e3b3` for all 30. For South Carolina, the 5-bill sample differs on all 5 (as intended).
+* **Other states unchanged:** 5 bills each of Tennessee, Wisconsin, Missouri, Florida, Minnesota and Iowa (30 bills, 115 versions; Tennessee bills with one or more stored versions because it has few): the full versions JSON (stage, order, text, comparisons) from `e2465afe` is byte-identical to `ea56e3b3` for all 30. For South Carolina, the 5-bill sample differs on all 5 (as intended).
 
 ## NOT VERIFIED (not mine to verify)
 * The production endpoint itself (needs a key I do not hold); your image proof is from your note only; the production database's own data (the replica mirrors it, but I cannot see its lag to production); the production api-v3 log lines.
