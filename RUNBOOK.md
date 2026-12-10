@@ -2152,6 +2152,20 @@ are kept in sync is not evidence they actually are. If a runtime dependency gets
 image because a real command failed without it, check every *other* image that runs the same
 toolchain, don't assume the comment already covers it.
 
+### A stale `ddp-open-states-dev` checkout makes `quality_check.py` print a false Stage 3 failure (OPEN-1485)
+
+**Symptom:** `quality_check.py --structural <st>` run from `~/Developer/repos/ddp-open-states-dev`
+fails the version-stage gate with a large number (South Carolina read 61.5%), while the same check
+on current code reads a fraction of a percent (45/10,513 = 0.4% with core `fcb67055`).
+**Cause:** the dev checkout is long-lived and can sit on an old commit (it sat on `1fbaf118` from
+2026-12-02), so it lacks the Stage 3 gate patch from PR #656 (merge `e9feeb45`) that passes the
+stored page text to the state's stage rule. **Check before trusting any Stage 3 result:**
+`git -C <checkout> log -1` and `git -C <checkout> merge-base --is-ancestor e9feeb45 HEAD` (exit 0 =
+has the patch). **Fix:** run the script from `origin/main`'s copy, not the dev checkout: `git -C
+~/Developer/repos/ddp-open-states fetch -q origin && git -C ~/Developer/repos/ddp-open-states show
+origin/main:quality_check.py > <scratch>/quality_check.py` (or a scratch worktree of `origin/main`),
+with the Mac replica `DATABASE_URL` and the core checkout on `PYTHONPATH`.
+
 ### A missing system binary on the *investigating* host can look exactly like a data-quality regression
 
 `refresh-extraction`'s dry-run reports a bare `docs_refused` count with no reason attached
