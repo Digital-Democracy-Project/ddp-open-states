@@ -1,0 +1,6 @@
+# Ramon's own gos, 12-10 ~03:30 UTC (/go pop-ups in the prod session): (1) api-v3 update to `ea56e3b3` (OPEN-1483), (2) South Carolina relabel commit with `--expect 148` (OPEN-976, OPEN-1429)
+
+1. **api-v3:** **"Yes, update api-v3 to ea56e3b3 now (Recommended)"**. Pull api-v3 from `3022a0b5` to exactly `ea56e3b306fe4f756e5e8b65e7101bcd9d1b4cbc` (PR #87: 3 files, +223), rebuild api-v3 only on core `fcb67055`, swap, run Part B; record the BEFORE `/bills` totals first (through the broker's own connection, no key shown) and compare after; rollback tag `pre-ea56e3b3` set first. Stop on any failed check; no automatic rollback. Not covered: ddp-sync, the broker, any other service. Voatz stays off.
+2. **South Carolina relabel:** **"Yes, run the real relabel with exactly 148 (Recommended)"**. `os-text-extract relabel sc --commit --expect 148 --list <path>` once (never another `--expect`, never a retry), only after Part 2 step 1 (broker bill-event task read; South Carolina has 0 bills there), then a second dry run (must read 0) and the read-back counts. My production trial at 03:21 UTC read exactly 148 / 0 bills, list md5 `a8c9fa819ecbf43aec9b4923a089a8a7`, baselines equal the dev's. Not covered: any other state or option.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
