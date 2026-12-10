@@ -1061,6 +1061,20 @@ or registered. The family is registered with the others but launched by nobody u
 (SYNC-217). `deploy-california-trial.sh` below remains the way to make a one-off trial image (family `ddp-scrapers-ca-trial`); it shares the
 same checks. Rollback lines for all three families are printed at the end of the release. The release is gated, not transactional: every check (the shared image's and California's) completes before the first push, and the registrations come last, California's first; after a failed push nothing is registered, and after a failed registration the printed rollback lines undo the earlier ones. Re-running is safe: the next run takes the next free tag.
 
+**Per-state families on the shared image (OPEN-1522).** The same release also registers `ddp-scrapers-il` (last, after the three others) (Illinois's collection; `scraper_families.py`):
+the new `ddp-scrapers` revision with its `secrets` replaced by exactly `LEGISCAN_API_KEY`, on the shared tag (no `il-v` tag), never the database login.
+Give the key once, by the secret and the JSON key NAME Ramon confirms (names only in notes; the script prints `<arn>`):
+
+```bash
+TASK_LEGISCAN_API_KEY_SECRET_ARN='<secret ARN>:<json key name>::' bash ~/Developer/repos/ddp-open-states/deploy-scrapers-image.sh
+```
+
+Later releases need no variable: the family's own entry is carried to the new tag. Without the variable and without an existing family the
+release skips Illinois and prints `ddp-scrapers-il: NOT registered`; the other families are unaffected. To read what it would register before a release:
+`aws ecs describe-task-definition --task-definition ddp-scrapers --query taskDefinition > /tmp/cur.json`, then
+`TASK_LEGISCAN_API_KEY_SECRET_ARN=... python3 scraper_families.py dry /tmp/cur.json v<N>` (names only). The execution role must be able to read that secret
+(ECS reads it at task start); the manifest line `il.scrape.task_family: ddp-scrapers-il` is a separate step, after the family exists. Rollback is printed.
+
 **Not yet done (needs Ramon's go on OPEN-1017):** every step below that pushes, registers or launches. `BUILD_ONLY=1` builds and
 checks the image on the test Docker VM and pushes and registers nothing.
 

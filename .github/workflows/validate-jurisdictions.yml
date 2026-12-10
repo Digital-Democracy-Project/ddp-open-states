@@ -32,6 +32,8 @@ on:
       - "test_check_core_pin_drift.py"
       - "Dockerfile"
       - "deploy-scrapers-image.sh"
+      # OPEN-1522: the families the release script builds; test_validate_jurisdictions.py checks every manifest task_family against them
+      - "scraper_families.py"
       - "refresh-api-v3.sh"
       # OPEN-501: the cloud collector reads scrape.start_filter / votes_scraper from the manifest
       # (scraper_takes_start, scraper_has_votes), and run-scrape.sh now asks it the same question

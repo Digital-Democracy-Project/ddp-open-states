@@ -77,7 +77,7 @@ echo "this run: pid $$, working directory $WORK (removed on exit)"
 # Every file the later steps read from the clone; checked right after the clone and again before the California build.
 need_files() {
     local f
-    for f in Dockerfile Dockerfile.california check-california-image.sh check-california-in-container.sh california_trial_taskdef.py; do
+    for f in Dockerfile Dockerfile.california check-california-image.sh check-california-in-container.sh california_trial_taskdef.py scraper_families.py; do
         [ -f "$WORK/$f" ] || die "$f is missing from the working directory $WORK ($1). Nothing was pushed or registered."
     done
 }
@@ -201,6 +201,15 @@ aws ecs describe-task-definition --task-definition ddp-scrapers-db --region "$RE
     --query taskDefinition > "$TMPBASE/taskdef-db-current.json" 2> "$TMPBASE/taskdef-db-describe.err"
 echo $? > "$TMPBASE/taskdef-db-describe.rc"
 set -e
+# OPEN-1522: the families that share this image tag and hold only their own secrets (scraper_families.py); each one's current
+# definition is read the same way as ddp-scrapers-db's (only a "does not exist" answer lets it be created; any other failure stops)
+for FAM in $(python3 "$WORK/scraper_families.py" names); do
+    set +e
+    aws ecs describe-task-definition --task-definition "$FAM" --region "$REGION" \
+        --query taskDefinition > "$TMPBASE/taskdef-$FAM-current.json" 2> "$TMPBASE/taskdef-$FAM-current.err"
+    echo $? > "$TMPBASE/taskdef-$FAM-current.rc"
+    set -e
+done
 TAG="$TAG" TMPBASE="$TMPBASE" python3 - <<'EOF'
 import copy, json, os, re, sys
 
@@ -336,6 +345,14 @@ ca = california_task_definition(main, 'ca-' + os.environ['TAG'], RELEASE_FAMILY)
 if any(carries_login(c) for c in ca['containerDefinitions']):
     raise SystemExit(RELEASE_FAMILY + ' would carry RDS_* or DATABASE_URL entries; it must never hold the database login (OPEN-1131)')
 json.dump(ca, open(T + 'ca-register.json', 'w'), indent=2)
+# OPEN-1522: per-state families on the SHARED image tag whose secrets are exactly their allowlist (Illinois: the LegiScan key only),
+# copied from the new ddp-scrapers revision. A family with no secret value yet (first time, no TASK_<NAME>_SECRET_ARN) is skipped.
+from scraper_families import SHARED_IMAGE_FAMILIES, family_task_definition, read_existing
+for code, spec in SHARED_IMAGE_FAMILIES.items():
+    fam_td, line = family_task_definition(main, spec, read_existing(T + spec['family'] + '-current'))
+    if fam_td:
+        json.dump(fam_td, open(T + spec['family'] + '-register.json', 'w'), indent=2)
+    print(line)
 print(RELEASE_FAMILY + ': image', ca['containerDefinitions'][0]['image'] + ', cpu', ca['cpu'] + ', memory', ca['memory'], 'MiB, temporary disk',
       ca['ephemeralStorage']['sizeInGiB'], 'GiB; RDS login: no')
 EOF
@@ -350,6 +367,16 @@ DB_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "f
 echo "registered ddp-scrapers-db:$DB_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-db:$DB_REV)"
 REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$TMPBASE/taskdef-register.json" \
         --query 'taskDefinition.revision' --output text)
+
+for FAM in $(python3 "$WORK/scraper_families.py" names); do   # OPEN-1522: LAST, so a failure here leaves every earlier registration as before
+    if [ -f "$TMPBASE/taskdef-$FAM-register.json" ]; then
+        FAM_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$TMPBASE/taskdef-$FAM-register.json" \
+                --query 'taskDefinition.revision' --output text)
+        echo "registered $FAM:$FAM_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition $FAM:$FAM_REV)"
+    else
+        echo "$FAM: not registered this run (no secret value given); it stays on its previous image"
+    fi
+done
 
 say "DONE: $TAG and $CA_TAG pushed, task-definition revisions ddp-scrapers:$REV, ddp-scrapers-db:$DB_REV and ddp-scrapers-ca:$CA_REV registered"
 echo "Tell Claude:   tag $TAG, revision $REV (db $DB_REV, ca $CA_REV), California image $CA_TAG, core $CORE"
