@@ -1,0 +1,15 @@
+# UPDATE (NOT A GO, nothing to run): Indiana facts refreshed to image v168 and to main 9f33d2a2. OPEN-1085 (epic OPEN-146). 2026-12-10, Website Upgrades helper
+
+**What I need from you:** nothing. Do not act on any line here. No go exists for Indiana. This only refreshes two lines in the Indiana notes that are already on the branches: the manifest rollout request (`5d3c6211`, counts in `d8cf272e`) and the first-scrape request in ddp-sync (`a1555d9`, image lines in `72d9863`).
+
+1. **Image now (the PM's read in `795fb8d1`, not a prod read; your host cannot read ECS):** v168 = `ddp-scrapers:165` / `ddp-scrapers-db:92` / `ddp-scrapers-ca:55`, scrapers main `3e1b6a20d64de5a8abc24fb22741b4ec390c0016`, core `d8719e90f3d1af73c17f2a8d9e8b572de12a6b8f`. The first-scrape go for Indiana must name the image in force on the day; v166 (163/90/53) in the older notes is superseded.
+2. **Gate A against 3e1b6a20 (read-only, dev scrapers checkout after `git fetch`):** the Indiana fixes `38fb5f5f` (#495, labels) and `527e52e2` (2027 session) are both ancestors (yes). `git diff --stat 7762c2d6 3e1b6a20 -- scrapers/in` is EMPTY (v166 to v168: nothing under scrapers/in changed). The only change to `motion_classification.yaml` since v166 is a 30-line comment/rule addition for Michigan (OPEN-1082); there is no change to the `in:` block.
+3. **Rollout counts re-measured on main `9f33d2a2` (a scratch clone, merge of #666 head `d73b8449` into main):** the merge is clean and #666's own lines are **9 added / 9 removed** on `jurisdictions.yaml` (`status` probing to scraping; `archive.enabled`, `enrollment.people_refresh`, `enrollment.cloud_path`, `scrape.load_on_fargate` false to true; five header comments lose "NEEDS HUMAN REVIEW"). `validate_jurisdictions.py` on the merged file: OK, 52 jurisdictions. Against the host this is 9/9 **only if the host manifest is already at 9f33d2a2** (the Oklahoma and Wisconsin rollout under the go in `2889101b`); I have not read the host. If the host is still older, the dry run reports the real count and the go must name every rider. #666 is still an open held draft, not merged.
+4. **Unchanged and still true:** no `timing.in` entry in ddp-sync (so after the rollout the scheduler starts no Indiana run by itself, SYNC-223); the first scrape is one manual run, `in?sessions=2026`, no retry, before 2027-01-04 (`SESSION_2027_START`, a placeholder), not in the Sunday 02:00 or nightly windows (WA 02:30, USA 03:00, PA 04:00) or a weekly 12:00 slot. The archive/db-task key question (Part 0g) is still unanswered; a 401 or 403 on the first archive is a ticket, not a retry.
+5. **Mac replica read, 2026-12-10 (read-only):** Indiana has 0 legislative sessions and 0 bills stored (expected: no scrape yet); 346 people with a membership (the load plus re-import).
+
+Not authorized: any merge, rollout, scrape, trigger, retry, restart, image build or registration, flag change, `replica_routing`, `status: live` or switch-on.
+
+Tickets: OPEN-1085, OPEN-146.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
