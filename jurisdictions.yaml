@@ -3110,16 +3110,16 @@ tx:
     epic: null
     evidence: notes/probe-tx-20261130-v107-ftp   # prod read 0a58f96 - gates A, B, D, I pass; C fails on application/pdf (OPEN-1128); 0 vote events because the probe runs only the bills scraper (OPEN-1129)
 
-# New York (OPEN-1084, go-live OPEN-1083): entry only, nothing enrolled, NO timing, no cloud list. Made with new-jurisdiction ny --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/ny on notes/ops-handoff), then the fields it flags filled from the scraper. A probing entry: nothing runs from it until a rollout under Ramon's go naming New York
+# New York (OPEN-1084, go-live OPEN-1083): entry only, nothing enrolled, NO timing, no cloud list. Made with new-jurisdiction ny --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/ny on notes/ops-handoff), then the fields it flags filled from the scraper. Advanced to scraping by OPEN-1482 (HELD draft): nothing runs from it until a rollout under Ramon's go naming New York
 ny:
   name: New York
-  status: probing
+  status: scraping
   scraper_module: ny      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ny/government"
   scrape:
     allow_duplicates: false
-    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ny-specific entry in ddp-sync yet
-    probe_urls: [https://legislation.nysenate.gov]   # OPEN-887: the host the scraper reads (scrapers/ny/__init__.py, apiclient.py)
+    timeout_s: 50400               # OPEN-1482: 14h, headroom over the 8-11 h first-run estimate. ddp-sync reads it only for a local (Mac) run; with cloud_path true the Fargate wait is fargate_max_wait_s (null = shared 12h, an alert not a stop)
+    probe_urls: [https://legislation.nysenate.gov, https://nyassembly.gov]   # OPEN-887: the hosts the scraper reads (scrapers/ny/__init__.py, apiclient.py; nyassembly.gov: bills.py per-bill page, events.py). OPEN-1482 added nyassembly.gov
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
     start_filter: false            # probe gate B (10-31): "bills scraper accepts start=" False. Scrapers #411 (OPEN-1185, in image v120) adds start= for NY; stays false until it is verified live (separate manifest PR, Ramon's go)
@@ -3128,17 +3128,17 @@ ny:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true       # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ny-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
