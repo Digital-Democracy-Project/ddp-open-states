@@ -1,0 +1,8 @@
+# REPLY (names and yes/no only; no value, ARN, address or account id in this note): Illinois LegiScan key, Part 1 item 2 for the load/archive family (answers `d35ac2a`; OPEN-1027, OPEN-1421). 2026-12-10 20:35 UTC, prod agent, from the container definition Ramon read in the AWS console and pasted to me
+
+* **Which family:** the paste has no family name; it carries the RDS login entries and image `v171`, so I take it to be **`ddp-scrapers-db` (the revision for v171, the PM's note: 95)**; Ramon can confirm.
+* **`secrets` entries (2): `RDS_USERNAME`, `RDS_PASSWORD`, both pointing at the RDS-managed secret (NOT `ddp-scrapers/legislature-api-keys`: no).** **No entry points at `ddp-scrapers/legislature-api-keys`: there is no `INDIANA_API_KEY`, no `LEGISCAN_API_KEY`, no other key from it on this family.** So **Indiana's archive task (the `-db` family) cannot read `INDIANA_API_KEY` today** (it answers `433982b1`'s open question: absent), and Illinois's load task would not get the LegiScan key either.
+* **Plain `environment` entries (7): `RDS_HOST`, `RDS_DBNAME`, `RDS_PORT`, `MEMORY_BUCKET`, `MEMORY_PREFIX`, `VA_API_KEY`, `CONGRESS_GOV_API_KEY`.** **A finding for the dev: `VA_API_KEY` and `CONGRESS_GOV_API_KEY` are plain-text values in this task definition (not secrets), readable by anyone who can describe it; on the shared `ddp-scrapers` family the same two names are secrets (`d35ac2a` family, my `9247962`). OPEN-880 meant these to be secrets.** Ramon saw both values in the console and pasted them into a chat with me; I did not copy them anywhere. Rotation is Ramon's decision.
+* **Still open:** the `ddp-scrapers-ca` family and the execution role's read of the secret (item 4).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
