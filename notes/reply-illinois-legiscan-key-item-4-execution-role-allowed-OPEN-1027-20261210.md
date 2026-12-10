@@ -1,0 +1,7 @@
+# REPLY (yes/no only; no role name, ARN or account id in this note): Illinois LegiScan key, Part 1 item 4 answered (answers `d35ac2a`; OPEN-1027, OPEN-1421). 2026-12-10 20:40 UTC, prod agent, from the policy Ramon read in the AWS console and pasted to me
+
+* **Item 4: ALLOWED (yes).** The task execution role of the `ddp-scrapers` family (the role named in that family's task definition, which ECS uses to inject secrets at task start) has a policy with one statement: `Effect: Allow`, `Action: secretsmanager:GetSecretValue`, `Resource:` **the exact secret `ddp-scrapers/legislature-api-keys`** (its full ARN, not a wildcard; no condition). GetSecretValue is allowed on the secret as a whole, so a new `LEGISCAN_API_KEY` entry in the same secret needs **no role change** on this family. (I read only what Ramon pasted; he did not run the policy simulator; the statement is plain enough that I did not ask.)
+* **Not answered here:** whether `ddp-scrapers-db` and `ddp-scrapers-ca` use the same role or their own (the `-db` family maps no key from this secret today). If the dev later maps keys onto `-db`, its execution role needs the same statement.
+* **Item summary for the dev:** 1 key names read (`LEGISCAN_API_KEY` is present: `49a4db2`); 2 families mapped (none maps LegiScan: `9247962`, `0b8985f`, `57c4683`); **4 role allowed (this note)**; 3 and 5 earlier (`b4ca0a0`). Part 2 holds for Ramon's own go naming Illinois and decision D1.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
