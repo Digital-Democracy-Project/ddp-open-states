@@ -2619,7 +2619,7 @@ tn:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW (OPEN-1301): from the 10-31 probe gate B ("WAF resilience profile: none"); gate D failed on a scraper IndexError (not a block), but no Tennessee probe has completed, so not measured: re-check from the v113 probe read
