@@ -2240,7 +2240,7 @@ ks:
 # written by new-jurisdiction from the 2026-10-31 Fargate probe result.json (notes/probe-all-20261031/ak) on 2026-12-01 (OPEN-461)
 ak:
   name: Alaska
-  status: scraping
+  status: live   # OPEN-978: Alaska go-live ticket
   scraper_module: ak      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ak/government"
   scrape:
@@ -2269,7 +2269,7 @@ ak:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
