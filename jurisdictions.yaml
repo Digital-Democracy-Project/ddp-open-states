@@ -2019,7 +2019,7 @@ ia:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
-    legbot_replica: true    # OPEN-1323: HELD until Ramon's go naming Iowa (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
+    legbot_replica: true    # OPEN-1323: set by PR #637, merged 2026-12-06 (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
