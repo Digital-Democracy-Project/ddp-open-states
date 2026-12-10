@@ -403,6 +403,73 @@ def test_ca_and_db_registrations_are_byte_identical_whether_or_not_the_variable_
     assert (tmp_path / "taskdef-ca-register.json").read_bytes() != ca1 and (tmp_path / "taskdef-db-register.json").read_bytes() == db1
 
 
+# ---- OPEN-1526: TASK_<NAME>_SECRET_FROM_ENTRY derives the new value from a live entry's secret (no ARN lookup in AWS) -----
+
+SRC = LS_VALUE.replace(":LEGISCAN_API_KEY::", ":VA_API_KEY::")  # the live VA_API_KEY entry: <ARN>:VA_API_KEY::
+FROM = {"ADD_SECRET_ENTRIES": LS, "TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY": "VA_API_KEY"}
+
+
+def _derive(tmp_path, current=None, **env):
+    cur = current or _current(secrets=[{"name": "VA_API_KEY", "valueFrom": SRC}, {"name": "INDIANA_API_KEY", "valueFrom": SRC.replace("VA_API_KEY", "INDIANA_API_KEY")}])
+    return _register(tmp_path, cur, _current("ddp-scrapers-db"), **{**FROM, **env})
+
+
+def test_the_value_is_derived_from_the_live_entry_as_the_same_arn_with_the_new_name_as_json_key(tmp_path):
+    proc, main, db = _derive(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert _secrets(main) == {"VA_API_KEY": SRC, "INDIANA_API_KEY": SRC.replace("VA_API_KEY", "INDIANA_API_KEY"), LS: LS_VALUE}
+    assert LS not in _secrets(db) and LS in _secrets(_ca(tmp_path))
+    assert "secrets entry added: " + LS + " (<arn>, derived from VA_API_KEY)" in proc.stdout
+    assert "111122223333" not in proc.stdout + proc.stderr and "legislature-api-keys" not in proc.stdout + proc.stderr
+
+
+def test_any_of_the_five_keys_gives_the_same_derived_value(tmp_path):
+    _, a, _ = _derive(tmp_path)
+    _, b, _ = _derive(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY="INDIANA_API_KEY")
+    assert _secrets(a)[LS] == _secrets(b)[LS] == LS_VALUE
+
+
+def test_deriving_again_when_the_entry_exists_says_already_present_and_another_value_stops(tmp_path):
+    _, first, _ = _derive(tmp_path)
+    proc, main, _ = _derive(tmp_path, dict(first, revision=73))
+    assert proc.returncode == 0 and "already present" in proc.stdout and "derived from VA_API_KEY" in proc.stdout
+    other = dict(first, containerDefinitions=[dict(first["containerDefinitions"][0], secrets=[
+        {"name": "VA_API_KEY", "valueFrom": SRC.replace("example", "other")}, {"name": LS, "valueFrom": LS_VALUE}])])
+    proc, main, _ = _derive(tmp_path, other)
+    assert proc.returncode != 0 and main is None and "different value" in proc.stderr and "other" not in proc.stderr + proc.stdout
+
+
+def test_a_source_entry_that_is_absent_plain_or_malformed_stops_with_names_only(tmp_path):
+    proc, main, _ = _derive(tmp_path, _current(secrets=[{"name": "DC_API_KEY", "valueFrom": SRC}]))
+    assert proc.returncode != 0 and main is None and "no secrets entry of that name" in proc.stderr and "VA_API_KEY" in proc.stderr
+    proc, main, _ = _derive(tmp_path, _current(environment=[{"name": "VA_API_KEY", "value": "fake-value-1"}]))
+    assert proc.returncode != 0 and main is None and "plain environment entry" in proc.stderr and "fake-value-1" not in proc.stderr + proc.stdout
+    for bad in (SRC.split(":VA_API_KEY")[0], SRC.rsplit(":", 2)[0], "arn:aws:ssm:us-east-1:111122223333:parameter/x:k::", SRC + ":x", SRC.replace("111122223333", "1")):
+        proc, main, _ = _derive(tmp_path, _current(secrets=[{"name": "VA_API_KEY", "valueFrom": bad}]))
+        assert proc.returncode != 0 and main is None and "<secret ARN>:<json-key>::" in proc.stderr
+        assert "111122223333" not in proc.stderr + proc.stdout
+
+
+def test_both_variables_stop_and_a_non_name_source_stops(tmp_path):
+    proc, main, _ = _derive(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=LS_VALUE)
+    assert proc.returncode != 0 and main is None and "exactly one" in proc.stderr
+    proc, main, _ = _derive(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY="fake-value-1")
+    assert proc.returncode != 0 and main is None and "fake-value-1" not in proc.stderr + proc.stdout
+
+
+def test_neither_variable_is_the_existing_without_its_secret_stop(tmp_path):
+    proc, main, _ = _register(tmp_path, _current(), _current("ddp-scrapers-db"), ADD_SECRET_ENTRIES=LS)
+    assert proc.returncode != 0 and main is None and "without its secret" in proc.stderr
+
+
+def test_the_from_entry_variable_without_add_secret_entries_changes_nothing(tmp_path):
+    cur = _current(secrets=[{"name": "VA_API_KEY", "valueFrom": SRC}])
+    _register(tmp_path, cur, _current("ddp-scrapers-db"))
+    before = [(tmp_path / f).read_bytes() for f in ("taskdef-register.json", "taskdef-db-register.json", "taskdef-ca-register.json")]
+    _register(tmp_path, cur, _current("ddp-scrapers-db"), TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY="VA_API_KEY")
+    assert before == [(tmp_path / f).read_bytes() for f in ("taskdef-register.json", "taskdef-db-register.json", "taskdef-ca-register.json")]
+
+
 # ---- OPEN-860: the build runs on the test Docker VM, and only there ----------------------------------------------------
 
 TEST_HOST = "unix:///Volumes/DDP-HOT/colima/test/docker.sock"
