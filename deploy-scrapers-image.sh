@@ -17,6 +17,13 @@
 #                                              # OPEN-880: on ddp-scrapers, those names become secrets (one secret ARN, or ARN:json-key::, each)
 #                                              # and the plain entries are dropped; later revisions copy them forward
 #
+#   ADD_SECRET_ENTRIES=LEGISCAN_API_KEY TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY=VA_API_KEY \
+#     bash deploy-scrapers-image.sh            # OPEN-1528 (PREFERRED: no ARN to look up): the new entry's value is the live VA_API_KEY entry's
+#                                              # secret ARN with the new name as JSON key (all five keys share one secret; any works). Or give
+#                                              # TASK_LEGISCAN_API_KEY_SECRET_ARN='<secret ARN>:LEGISCAN_API_KEY::' instead (not both).
+#                                              # OPEN-1526: ADDS a new secrets entry to ddp-scrapers (shared; ca copies it from the new
+#                                              # revision, db is untouched); same value again: "already present"; another value: stops
+#
 # OPEN-1131: the same run also builds the California image (Dockerfile.california, MariaDB inside the task) ON the image it just
 # built, checks it (check-california-image.sh), pushes it as <repo>:ca-<tag> and registers its own family `ddp-scrapers-ca`, copied
 # from the new ddp-scrapers revision with California's size. That family never carries the database login. The California image
@@ -287,24 +294,59 @@ if arn:
 # dropped; later revisions copy the secrets entry forward (next_revision copies the whole definition). Names and
 # ARN variable names only are printed, never a value.
 to_secret = name_list('COLLECTION_PLAIN_TO_SECRET')
+# OPEN-1526: ADD_SECRET_ENTRIES adds a NEW secrets entry (no plain entry to convert) on ddp-scrapers, from the same TASK_<NAME>_SECRET_ARN
+# input; the ARN checks below cover both lists.
+add = name_list('ADD_SECRET_ENTRIES')
+if set(add) & set(to_secret):
+    raise SystemExit('ADD_SECRET_ENTRIES and COLLECTION_PLAIN_TO_SECRET name the same entry (' + ', '.join(sorted(set(add) & set(to_secret))) + ')')
+if [n for n in add if n.startswith('RDS_') or n == 'DATABASE_URL']:
+    raise SystemExit('ADD_SECRET_ENTRIES names an RDS_* or DATABASE_URL entry; the database login belongs on ' + DB_FAMILY + ' only (OPEN-639)')
+# The value of each name: TASK_<NAME>_SECRET_ARN, or (ADD_SECRET_ENTRIES only) TASK_<NAME>_SECRET_FROM_ENTRY=<EXISTING_NAME>: the live
+# ddp-scrapers entry EXISTING_NAME is `<ARN>:<KEY>::`; the new entry is `<same ARN>:<NAME>::` (one secret, a different JSON key), so no one
+# has to look an ARN up in AWS. The five keys (INDIANA, NEW_YORK, DC, VA, CONGRESS) all reference the same secret, so any of them works.
+value, derived = {n: os.environ.get('TASK_' + n + '_SECRET_ARN', '') for n in to_secret + add}, {}
+for n in add:
+    src = os.environ.get('TASK_' + n + '_SECRET_FROM_ENTRY', '')
+    if src and value[n]:
+        raise SystemExit('give exactly one of TASK_' + n + '_SECRET_ARN and TASK_' + n + '_SECRET_FROM_ENTRY, not both')
+    if src:
+        if not re.fullmatch(r'[A-Z][A-Z0-9_]*', src):
+            raise SystemExit('TASK_' + n + '_SECRET_FROM_ENTRY is not a variable name like VA_API_KEY (the entry is not printed)')
+        live = {x['name']: x['valueFrom'] for x in main_c.get('secrets', [])}
+        if src not in live:
+            raise SystemExit('TASK_' + n + '_SECRET_FROM_ENTRY=' + src + ': ddp-scrapers has no secrets entry of that name' +
+                             (' (it is a plain environment entry)' if src in names_in(main_c, 'environment') else ''))
+        m = re.fullmatch(r'(arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\d{12}:secret:[A-Za-z0-9/_+=.@!-]+):[^:\s]+::', live[src])
+        if not m:
+            raise SystemExit('TASK_' + n + '_SECRET_FROM_ENTRY=' + src + ': its value is not <secret ARN>:<json-key>:: (the value is not printed)')
+        value[n], derived[n] = m.group(1) + ':' + n + '::', src
 report = []  # printed only once every refusal below has passed, so a refused release never reads as a success
-no_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret if not os.environ.get('TASK_' + n + '_SECRET_ARN')]
+no_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret + add if not value[n]]
 if no_arn:
-    raise SystemExit('COLLECTION_PLAIN_TO_SECRET names an entry without its secret: set ' + ', '.join(no_arn))
+    raise SystemExit('COLLECTION_PLAIN_TO_SECRET or ADD_SECRET_ENTRIES names an entry without its secret: set ' + ', '.join(no_arn))
 # The value is ECS's valueFrom: a Secrets Manager ARN (the whole secret), or <arn>:<json-key>:: (one key of a
 # multi-key secret, non-empty key). Only the variable name is reported.
-bad_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret if os.environ.get('TASK_' + n + '_SECRET_ARN') and not
+bad_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret + add if value[n] and not
            re.fullmatch(r'arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\d{12}:secret:[A-Za-z0-9/_+=.@!-]+'
-                        r'(:[^:\s]+::)?', os.environ['TASK_' + n + '_SECRET_ARN'])]
+                        r'(:[^:\s]+::)?', value[n])]
 if bad_arn:
     raise SystemExit(', '.join(bad_arn) + ' is not a Secrets Manager ARN, or ARN:json-key:: (the value is not printed)')
 if to_secret:
     moved = [n for n in to_secret if n in names_in(main_c, 'environment')]
     main_c['secrets'] = [x for x in main_c.get('secrets', []) if x['name'] not in to_secret] + \
-                        [{'name': n, 'valueFrom': os.environ['TASK_' + n + '_SECRET_ARN']} for n in to_secret]
+                        [{'name': n, 'valueFrom': value[n]} for n in to_secret]
     main_c['environment'] = [x for x in main_c.get('environment', []) if x['name'] not in to_secret]
     report = ['ddp-scrapers: secrets entries set for ' + ', '.join(to_secret) + '; plain entry removed for: ' +
               (', '.join(moved) or '(none were present)')]
+for n in add:
+    want, held = value[n], {x['name']: x['valueFrom'] for x in main_c.get('secrets', [])}
+    if n not in held:
+        main_c['secrets'] = main_c.get('secrets', []) + [{'name': n, 'valueFrom': want}]
+        report.append('ddp-scrapers: secrets entry added: ' + n + ' (<arn>' + (', derived from ' + derived[n] if n in derived else '') + ')')
+    elif held[n] == want:
+        report.append('ddp-scrapers: secrets entry already present, nothing changed: ' + n + ' (<arn>' + (', derived from ' + derived[n] if n in derived else '') + ')')
+    else:
+        raise SystemExit('ddp-scrapers already has a secrets entry ' + n + ' with a different value; it is not replaced here (the value is not printed)')
 both = sorted(names_in(main_c, 'environment') & names_in(main_c, 'secrets'))
 if both:
     raise SystemExit('ddp-scrapers would end with a plain value and a secret for the same name (' + ', '.join(both) +

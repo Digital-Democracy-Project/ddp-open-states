@@ -603,7 +603,7 @@ def test_the_real_manifest_keeps_the_values_ddp_sync_had():
     assert on(("waf", "scrapebot_fallback")) == ["mi"]
     assert on(("enrollment", "broker_bill_event_signal")) == []
     assert all(e["scrape"]["cadence_escalation"] for e in data.values())
-    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200, "de": 129600}  # mn: OPEN-1182, the one-run first load (72 h alert age); de: OPEN-1231 (36 h alert age for the first walk)
+    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200, "de": 129600, "ny": 86400}  # ny: OPEN-1482 (24 h alert age, first full scrape ~14.2 h); mn: OPEN-1182, the one-run first load (72 h alert age); de: OPEN-1231 (36 h alert age for the first walk)
 
 
 # --- OPEN-556: chamber names and the one-house flag ----------------------------------------------------------------
@@ -878,7 +878,9 @@ def test_open555_the_real_manifest_carries_todays_constants():
         # OPEN-790: Speaker Hilbert for the whole 60th Legislature (House Journals, Jan 7 2025 and Feb 2 2026)
         "ok": {"2025": "Kyle Hilbert", "2026": "Kyle Hilbert"},
         # OPEN-815: Speaker Peña-Melnyk since 2025 (mgaleg.maryland.gov member pages pena and jones)
-        "md": {"2026": "Joseline Peña-Melnyk", "2026s1": "Joseline Peña-Melnyk"}}
+        "md": {"2026": "Joseline Peña-Melnyk", "2026s1": "Joseline Peña-Melnyk"},
+        # OPEN-1530: Speaker Heastie (nyassembly.gov home page, read 2026-12-10); 2027-2028 not added until the site names one
+        "ny": {"2025": "Carl Heastie"}}
     presidents = {c: e["votes"]["senate_president_by_session"] for c, e in data.items()}
     assert {c: v for c, v in presidents.items() if v is not None} == {
         "la": {s: "Cameron Henry" for s in LA_2024_TERM},  # OPEN-764
