@@ -1,0 +1,13 @@
+# UPDATE (NOT A GO), written by the PM session: scrapers image v172 built and registered 2026-12-10 (PM image-build standing permission, HOUSE-RULES)
+
+## What went in
+* Tags `v172` (digest `sha256:05bf108b16e1982aae8395228a091146357b696e3c836036a07ff80b5bfb9ca0`) and `ca-v172` (digest `sha256:7ae96314a9000b249e77a48ea483a08f530305500dd9a1a3dbe8ebf44c767b67`).
+* Task-definition revisions registered: `ddp-scrapers:169`, `ddp-scrapers-db:96`, `ddp-scrapers-ca:59` (previous: 168 / db 95 / ca 58 = v171).
+* Core pinned: `DDP_CORE_REF=966f991b9b7dfe1bff4f1113ec68379cd2a318ee` (core main: carries Ohio #273/#274/#275, Indiana version stages #276 `8e583e9c`, Connecticut version stages #277). Scrapers main at build time: `9003eeb4` (carries Minnesota order key #538 OPEN-1518, Texas FTP listing retry #537, Louisiana #534/#536, Colorado dates #535). Deploy repo clone `f54d4cb` (carries the generic per-state family script #716). All image checks passed.
+* **Ramon's "Drop them from the load/archive step" (12-10, PM session pop-up, OPEN-880):** the build ran with `DB_DROP_PLAIN_ENV=VA_API_KEY,CONGRESS_GOV_API_KEY`: the log reads `ddp-scrapers-db: plain entries removed: VA_API_KEY, CONGRESS_GOV_API_KEY`; the RDS secret entry stays on `-db`. The Illinois-only family was NOT registered (no secret input was given; Illinois skipped by design until Ramon's gos). Rotation: Ramon chose NOT to rotate.
+## DISCLOSURE: tasks already running
+The script printed several tasks running on the cluster when it registered (Ramon's runs started on v171 or v169). A running task keeps its image, but the NEXT task of any family launched from now (including the LOAD and ARCHIVE steps of runs already in flight, e.g. the Texas 892 rerun `tx-c07c054418d9`, started 20:27Z on v171) resolves the LATEST ACTIVE revision = v172 (core 966f991b, newer than the v171 core 62698277). The prod agent's core-pin and image-line gates (ddp-sync loader core vs image core) may report a difference; Ramon waived one such difference for Tennessee only. Please state in the next report which image each step of an in-flight run used.
+## Rollback
+`aws ecs deregister-task-definition` of those three revisions (ddp-scrapers:169, ddp-scrapers-db:96, ddp-scrapers-ca:59); needs Ramon's own go in the prod session (deregistering restores v171 as the latest active revision).
+## What this unlocks (separate requests/gos, none approved here)
+Minnesota's re-scrape request (Onboard New States), Connecticut's and Indiana's stage recompute requests (Broker Upgrades / Website Upgrades), the broker release rehearsal on the test VM (Broker Upgrades), Ohio's trials (v171 or later). NOT A GO.
