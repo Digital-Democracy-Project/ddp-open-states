@@ -2386,7 +2386,7 @@ wv:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: true    # OPEN-1427 (as Maryland OPEN-674: Ramon 2026-12-07, the Mac api-v3 serves every state to LegBot; OPEN-1360 drops the setting). legbot_replica stays false: WV LegBot waits for the 2027 session (Ramon 2026-12-08)
-    legbot_replica: false
+    legbot_replica: true    # OPEN-990: HELD, on only after the LegBot sample verdict and the owner's go; 2027+ sessions only (SYNC-243)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
