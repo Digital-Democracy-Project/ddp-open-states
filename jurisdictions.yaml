@@ -2179,10 +2179,10 @@ md:
     epic: OPEN-674
     evidence: notes/probe-all-20261031/md/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-674
 
-# written by new-jurisdiction ks --from-probe notes/probe-all-20261031/ks/ on 2026-11-29 (OPEN-461, OPEN-980; held draft, status probing)
+# written by new-jurisdiction ks --from-probe notes/probe-all-20261031/ks/ on 2026-11-29 (OPEN-461, OPEN-980; held draft). Advanced to scraping by OPEN-1540 (HELD draft)
 ks:
   name: Kansas
-  status: probing
+  status: scraping   # OPEN-1540 (HELD draft): advanced from probing for ONE first normal scrape; ddp-sync request cf11aa7. Prod's read of the Fargate probe (ddp-sync 47fef98): Cloudflare looks relaxed (YELLOW, gates A/D pass). The cookie route (core #230, ddp-open-states #606) stays held
   scraper_module: ks      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ks/government"
   scrape:
@@ -2197,17 +2197,17 @@ ks:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1540 (HELD draft): true
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true                  # OPEN-1540 (HELD draft)
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ks-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true           # OPEN-1540 (HELD draft)
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
