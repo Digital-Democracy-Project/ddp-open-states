@@ -350,10 +350,10 @@ should reuse rather than reimplement:
   git push origin --delete <branch>                   # remote
   git branch -d <branch>                               # local, each checkout that has it
   ```
-  `<fork-main>` is `origin/main` for `openstates-scrapers`, `ddp/main` for `openstates-core`'s
-  dev checkout specifically (its `origin`/`ddp` remotes are still the pre-2026-08-01 reversed
-  naming — see the remote-convention bullet above; the production checkout uses `origin/main`
-  for both repos). If the branch isn't yours, or you're not sure it's genuinely abandoned
+  `<fork-main>` is `origin/main` for `openstates-scrapers` and `openstates-core` (the dev core
+  checkout's remotes were swapped to the convention on 2026-12-10, AGENTS-335; before that its
+  fork remote was `ddp`, so older notes may say `ddp/main`; the production checkout always
+  used `origin/main` for both repos). If the branch isn't yours, or you're not sure it's genuinely abandoned
   (not just merged), ask before deleting rather than sweeping it in. GitHub's own
   "automatically delete head branches" repo setting would make this automatic instead of
   manual, but as of 2026-08-21 it's off on every DDP fork checked (`openstates-core`,
@@ -924,6 +924,16 @@ step matters — a newer pip breaks one of the pinned deps' build.
   forward by `next_revision`) sit in the same embedded Python as the RDS code, and refuse a plain-and-secret overlap on
   `ddp-scrapers` or a leftover name on the DB family. Names only are ever printed; **don't print or log a definition's
   `environment` or `secrets` values, and don't add a second script for this**. Tests: `test_deploy_scrapers_image.py`.
+  **A NEW secrets entry (OPEN-1526; the LegiScan key, Ramon 2026-12-10 "shared main family"):** `ADD_SECRET_ENTRIES=NAME,NAME` + `TASK_<NAME>_SECRET_ARN` (`<arn>:<json key NAME>::`) adds it to `ddp-scrapers` when no entry of that name exists (idempotent: the same value prints "already present"; a different value stops; RDS_*/DATABASE_URL refused). `ddp-scrapers-ca` is copied from the new `ddp-scrapers` revision, so it carries it like the other keys; `ddp-scrapers-db` is untouched. `TASK_<NAME>_SECRET_FROM_ENTRY=<EXISTING_NAME>` (OPEN-1528, PREFERRED: nobody looks an ARN up in AWS) instead takes the live `ddp-scrapers` entry EXISTING_NAME (`<ARN>:<KEY>::`) and builds `<same ARN>:<NAME>::`; all five keys share one secret so any works; exactly one of the two variables; a source that is absent, plain or not `ARN:key::` stops. ECS accepts a Secrets Manager secret only by full ARN in `valueFrom` (a name form is documented for SSM parameters only): do not add one. There is NO per-state family (OPEN-1522's `ddp-scrapers-il` was removed): do not add one.
+- **California bill text comes from the bulk data dump, not from leginfo's web pages (OPEN-1496; core #269 merged as d8719e90, scrapers #533 open; neither in an image yet):** leginfo's
+  pages (billPdf.xhtml, billNavClient.xhtml) answer the archive HTTP 403 even with a browser client name (OPEN-1487), but every version's
+  text is already in the dump (`bill_xml`). `scrapers/ca/bill_text_store.py` (openstates-scrapers) puts it in the memory bucket at
+  `<MEMORY_PREFIX>/ca/_bill_text/<bill_version_id>.xml` and lists a `text/xml` version link (address
+  `https://downloads.leginfo.legislature.ca.gov/pubinfo_load.zip?bill_version_id=<id>`, never fetched). openstates-core's `ddp_states/ca.py` makes `_fetch_bytes` read that object
+  (bucket and prefix from `MEMORY_BUCKET`/`MEMORY_PREFIX`), `fulltext/ca.py` turns the XML into lines with the shared `xml_tree_to_lines`
+  (as Utah and Congress), and the archive records media type `text/xml`; California's `application/pdf` and `text/html` links are `DoNotDownload`.
+  The scraper and core must ship in the same image (an old core would try to download the dump zip for the new link). **Do not** add a second
+  California text path or fetch `faces/*.xhtml` from the archive.
 
 ## `legiscan_dataset.py` — the weekly LegiScan dataset fetch before a scrape (repo root, OPEN-1421)
 
@@ -1564,6 +1574,12 @@ functions, layered on top of the ordering work above rather than changing it.
   * **Effect (replay of all 8,519):** comparisons that are 95%+ noise 508 -> 1; 489 comparisons become empty (all 100% noise before); changed lines 1,553,311 -> 1,465,012; the only words removed are those two bare lines.
   * **Release:** a scrapers image with core including this change, then `os-text-extract recompute-diff-order fl` on RDS by the prod agent (dry run first, Ramon's go; `--commit` only on his go). Nothing changes until then. Merge order: core #255 first.
   * **Do not** add a second Florida comparison cleaner or a downstream whitespace filter; extend `_clean_fl_text`. Not covered (own ticket if wanted): the running header "Legislature CS for SB 612, 1st Engrossed" on Enrolled PDFs.
+- **OPEN-1507: Ohio's version-name line ("As Introduced", "As Adopted by the House") is not a change (pre-diff cleaner).**
+  * **Why:** every Ohio text opens with the print's own name, which differs between every two versions, so each stored comparison listed it as a changed line; 1,118 of Ohio's 2,331 stored comparisons (48%) changed nothing else. LegBot has no per-state rule and shows an empty comparison as "This version makes no change to the law text." (Ramon, 2026-12-10, OPEN-992).
+  * **Where:** openstates-core `ddp_states/oh.py`, `clean_text` (-> `_clean_oh_text`), through the one `apply_prediff_cleaning` chain: line 1 of both texts is dropped when it has the exact label shape (capitalised status, "by/to/in the", House, Senate, a committee name or the Committee of Conference, nothing after it); no other line is touched and the stored text is not changed. Manifest `quality.diff_cleaner: clean_oh_text`.
+  * **Effect (replay of all 2,331 stored comparisons, Mac replica 2026-12-10):** 1,118 become empty, 1,213 stay non-empty (they lose only the label lines; changed lines 111,213 -> 106,710, 4,503 label lines removed, no other line removed or added).
+  * **Release:** merge core first, then a scrapers image with that core, then `os-text-extract recompute-diff-order oh` (dry run first, Ramon's go). The manifest value follows the core merge (its drift check reads core main).
+  * **Do not** add a second Ohio comparison cleaner or a LegBot/downstream filter for the name line; extend `_clean_oh_text`. Version order (As Adopted before As Reported) is OPEN-1452, not this.
 - **OPEN-511 — Louisiana: Conference Committee Reports are not bill versions either.** Louisiana's entry in
   `_PROCEDURAL_DOCUMENT_NOTE_PATTERNS` (openstates-core `utils/version_ordering.py`, the table OPEN-491 used for its amendment
   papers) also matches `Conference Committee Report, #<N>, House <Adopted|Proposed|Rejected|Withdrawn>, Senate <same>`. The
@@ -2035,6 +2051,7 @@ the scraper does).
 | Where | What | Driven by |
 |-------|------|-----------|
 | `openstates-core/openstates/utils/resilience_profiles.py` | `RESILIENCE_PROFILES` -- which jurisdictions get WAF/cookie resilience machinery at all | `waf.profile != "none"`, compared by the drift check (OPEN-464) |
+| `openstates-core/openstates/utils/resilience_profiles.py` | `BROWSER_CLIENT_PROFILES` (OPEN-1487) -- hosts the archive fetches with a normal browser client name at a polite pace and stops on 3 HTTP 403s in a row, with **no** cookie warm-up. Today: `leginfo.legislature.ca.gov`. Reuses the archive's per-profile rate limit and the OPEN-52 breaker (`waf_circuit_breaker.py`); deliberately NOT a `RESILIENCE_PROFILES` key, so the drift check above is unaffected. Do not add a second per-host client-name table: add an entry here | not manifest-driven (CA's `waf.profile` stays `none`); the 10/min and 3-block values are MI/FL's precaution, not measured for California |
 | `openstates-core/openstates/utils/mi_cookies.py`, `fl_cookies.py` | the actual cookie-acquisition mechanism per jurisdiction (the leaf implementations `RESILIENCE_PROFILES` points at) | not separately manifest-driven -- genuinely code, one per WAF vendor |
 | `ddp-open-states/cloud_collector.py` (~line 626, `if source == "mi"`), `cloud_archiver.py` (~line 274, `if state == "mi"`) | the published-cookie gate: refuses a bare run with no fresh Mac-minted cookie (OPEN-188) | genuinely code, by design -- see below |
 | `ddp-open-states/verify-jurisdiction` (`fargate_refusal()`), `ddp-open-states/probe-on-fargate` (`refused_states()`) | refuses to run the onboarding probe on Fargate for a state whose cookie needs the Mac's mint | `waf.fargate_safe` (OPEN-464; previously two independent hard-coded `{"mi"}` sets, one per script) |
@@ -2300,6 +2317,18 @@ scope line was deliberate, not an oversight.
   `test_validate_jurisdictions.py`). Catches duplicate YAML keys explicitly — plain PyYAML
   silently lets a later duplicate key win, which would otherwise make a manifest entry disagree
   with itself with no error.
+  **OPEN-1505 (PLAN-municipal-pilot-dc.md section 8 Phase 1(a); the owner's decision 2026-12-08, Q1/Q2): the manifest shape for a CITY.** A city is its
+  own entry, keyed `<two-letter state>-<place>` (lowercase; the place is the open-data place slug: letters, digits, underscores, a
+  letter first; e.g. `xx-sampletown`) and carrying `ocd_id: ocd-jurisdiction/country:us/state:<xx>/place:<place>/government`. A key with a
+  hyphen is a city key and is checked by `CITY_KEY_RE` / `CITY_OCD_ID_RE`: the id must be the `place:` form and must name the same
+  state and place as the key, and a `place:` id on a state key is still refused. Every other key (`fl`, `us`, `dc`) is read exactly as
+  before (`dc` keeps its key and its `district:dc` id), so the 52 real entries validate byte-for-byte as before. New check: two city
+  entries may not share one `ocd_id` (state entries are not cross-checked, as before). Nothing in the real `jurisdictions.yaml` is a city (a test pins that); the
+  placeholder `xx-sampletown` lives only in `test_validate_jurisdictions.py`. **Not built (do not add here):** a parent-state, layer
+  list or seat-name field (no reader exists yet; they come with the BROKER layers-as-data ticket), and the other two-letter readers:
+  `cloud_people_refresh.STATE_RE`, `cloud_session_list_check.STATE_RE`, `qa_primitives.ocd_jurisdiction_id()` (a state code in, a
+  state/territory/district id out), and the sibling repos' two-letter patterns (SYNC, BROKER, NEXT tickets). A city is therefore not yet
+  runnable through those readers; this change only lets the manifest hold it.
 - **`jurisdiction-field.sh`** — the bash-3.2-safe read helper (this Mac's bash is frozen at
   3.2.57, see the discipline checklist below) other scripts and the probe read a field through,
   rather than each hand-rolling its own YAML parsing. Rejects a request for a block-shaped path

@@ -660,7 +660,7 @@ The script does, in order, and stops at the first failure (nothing is live until
    multi-key secret) turns those entries on `ddp-scrapers` into `secrets` entries and drops the
    plain ones (later revisions copy them forward); it refuses a name without its ARN, and refuses any `ddp-scrapers`
    definition that would end with both a plain value and a secret for one name. The release prints names only, never a
-   value. **Before the first release that uses it** (Ramon's steps): create the secrets, give
+   value. **A new key with no plain entry to convert (OPEN-1526, the LegiScan key):** `ADD_SECRET_ENTRIES=LEGISCAN_API_KEY TASK_LEGISCAN_API_KEY_SECRET_ARN='<secret ARN>:LEGISCAN_API_KEY::'` adds the secrets entry to `ddp-scrapers` (and so to `ddp-scrapers-ca`, copied from it; never `-db`); run again with the same value it says "already present", with another value it stops. PREFERRED (no ARN lookup, OPEN-1528): `ADD_SECRET_ENTRIES=LEGISCAN_API_KEY TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY=VA_API_KEY` derives it from the live `VA_API_KEY` entry (same secret, JSON key `LEGISCAN_API_KEY`); never both variables. Later releases need no variable. **Before the first release that uses it** (Ramon's steps): create the secrets, give
    `ddp-scraper-ecs-execution-role` read on just those, and rotate the keys afterwards: ECS fetches a secret before the
    task starts, so without the permission every collection task fails to start;
 7. prints the new tag and both revisions, the openstates-core commit the image carries (OPEN-579; step 5 stops if the
@@ -813,7 +813,7 @@ scraping WITHOUT voter names (counts only)`.
 2. **ONE task definition carries it (OPEN-639's rule: ECS gives every task from a definition all its secrets).** The fetch runs inside the collection task,
    so the definition is **Illinois's collection family** (the code does not enforce that; the family must be one no other state's task is set to run on) (a new family used by Illinois's collection only, not the shared family, not any load, archive or
    other state's task), set for the state with the existing `scrape.task_family` manifest value (OPEN-1136). Its `secrets` list gets
-   `{"name": "LEGISCAN_API_KEY", "valueFrom": "<the secret's ARN>"}`; the task role needs `secretsmanager:GetSecretValue` on that one secret. Nothing else about
+   `{"name": "LEGISCAN_API_KEY", "valueFrom": "<the secret's ARN>"}`; the execution role needs `secretsmanager:GetSecretValue` on that one secret. Nothing else about
    the definition changes. Note: the scrape process shares that container (the collector removes the key from the scraper's own environment, but it is in the
    task's); if Ramon wants the key out of the scrape's container entirely, a separate fetch-only task that writes the zip to the bucket first is the other
    shape (it needs ddp-sync to run two tasks, not built here).
