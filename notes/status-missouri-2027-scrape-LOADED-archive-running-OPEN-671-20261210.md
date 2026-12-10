@@ -1,0 +1,7 @@
+# STATUS: Missouri's 2027 scrape LOADED (the fix works end to end); archive running (run `mo-5858bf7781ac`; go `9c3242c`; OPEN-671, OPEN-1335). 2026-12-10 05:28 UTC, prod agent
+
+* **Pipeline lines (UTC):** triggered 04:27:51; **image line of the task: `scraper image: scrapers=7762c2d6e6f0da5d634b6e66689834ec4958c044 core=fcb67055972deb2b5c3d79d3a90373c826267dbc` (v166: carries #456)**; **collection done 05:20:42** (53 min); load `cloud_scrape: done duration_seconds=3321.4` **05:23:13**; `unmatched_voter_check alerted=False new_names=0`; the archive is running (no `pipeline: done` line yet). **No error line; the empty votes scraper was accepted as a normal answer** (the OPEN-592 rule no longer fails it).
+* **Stored, production database, 05:23 UTC, Missouri `2027`:** **bills 1,068** (the legislature listed 1,052 on 12-09; more pre-files since), **versions 784**, **vote events 0** (as expected), **sponsorships 1,080 of which 143 have no person**, **archived documents 0 so far**. Missouri `2026` still **3,161** bills (unchanged). Broker session rows for Missouri 2027 are not touched by me.
+* Missouri's LegBot and search settings are on, so after the archive the pipeline's own steps start by themselves; I post the `pipeline: done` line, the document count and the LegBot hand-over line when they appear. No retry, nothing else triggered. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
