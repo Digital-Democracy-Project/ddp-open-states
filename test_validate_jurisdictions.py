@@ -810,7 +810,9 @@ def test_open555_the_real_manifest_carries_todays_constants():
         # OPEN-790: Speaker Hilbert for the whole 60th Legislature (House Journals, Jan 7 2025 and Feb 2 2026)
         "ok": {"2025": "Kyle Hilbert", "2026": "Kyle Hilbert"},
         # OPEN-815: Speaker Peña-Melnyk since 2025 (mgaleg.maryland.gov member pages pena and jones)
-        "md": {"2026": "Joseline Peña-Melnyk", "2026s1": "Joseline Peña-Melnyk"}}
+        "md": {"2026": "Joseline Peña-Melnyk", "2026s1": "Joseline Peña-Melnyk"},
+        # OPEN-1530: Speaker Heastie (nyassembly.gov home page, read 2026-12-10); 2027-2028 not added until the site names one
+        "ny": {"2025": "Carl Heastie"}}
     presidents = {c: e["votes"]["senate_president_by_session"] for c, e in data.items()}
     assert {c: v for c, v in presidents.items() if v is not None} == {
         "la": {s: "Cameron Henry" for s in LA_2024_TERM},  # OPEN-764

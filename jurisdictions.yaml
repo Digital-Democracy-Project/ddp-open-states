@@ -3160,7 +3160,9 @@ ny:
     upper: Senate
     lower: Assembly
   votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
-    house_speaker_by_session: null
+    # official source: nyassembly.gov (Speaker's header on the home page, read 2026-12-10); OPEN-1530; 2027-2028 not added until the Assembly's site names a Speaker
+    house_speaker_by_session:
+      '2025': Carl Heastie
     senate_president_by_session: null
     bare_key_session: null
   api_keys: ["NEW_YORK_API_KEY"]   # name only. The probe also listed HTTP_PROXY (platform setting, not a state credential) -- dropped by hand
