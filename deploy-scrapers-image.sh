@@ -17,6 +17,10 @@
 #                                              # OPEN-880: on ddp-scrapers, those names become secrets (one secret ARN, or ARN:json-key::, each)
 #                                              # and the plain entries are dropped; later revisions copy them forward
 #
+#   ADD_SECRET_ENTRIES=LEGISCAN_API_KEY TASK_LEGISCAN_API_KEY_SECRET_ARN='<secret ARN>:LEGISCAN_API_KEY::' \
+#     bash deploy-scrapers-image.sh            # OPEN-1526: ADDS a new secrets entry to ddp-scrapers (shared; ca copies it from the new
+#                                              # revision, db is untouched); same value again: "already present"; another value: stops
+#
 # OPEN-1131: the same run also builds the California image (Dockerfile.california, MariaDB inside the task) ON the image it just
 # built, checks it (check-california-image.sh), pushes it as <repo>:ca-<tag> and registers its own family `ddp-scrapers-ca`, copied
 # from the new ddp-scrapers revision with California's size. That family never carries the database login. The California image
@@ -77,7 +81,7 @@ echo "this run: pid $$, working directory $WORK (removed on exit)"
 # Every file the later steps read from the clone; checked right after the clone and again before the California build.
 need_files() {
     local f
-    for f in Dockerfile Dockerfile.california check-california-image.sh check-california-in-container.sh california_trial_taskdef.py scraper_families.py; do
+    for f in Dockerfile Dockerfile.california check-california-image.sh check-california-in-container.sh california_trial_taskdef.py; do
         [ -f "$WORK/$f" ] || die "$f is missing from the working directory $WORK ($1). Nothing was pushed or registered."
     done
 }
@@ -201,15 +205,6 @@ aws ecs describe-task-definition --task-definition ddp-scrapers-db --region "$RE
     --query taskDefinition > "$TMPBASE/taskdef-db-current.json" 2> "$TMPBASE/taskdef-db-describe.err"
 echo $? > "$TMPBASE/taskdef-db-describe.rc"
 set -e
-# OPEN-1522: the families that share this image tag and hold only their own secrets (scraper_families.py); each one's current
-# definition is read the same way as ddp-scrapers-db's (only a "does not exist" answer lets it be created; any other failure stops)
-for FAM in $(python3 "$WORK/scraper_families.py" names); do
-    set +e
-    aws ecs describe-task-definition --task-definition "$FAM" --region "$REGION" \
-        --query taskDefinition > "$TMPBASE/taskdef-$FAM-current.json" 2> "$TMPBASE/taskdef-$FAM-current.err"
-    echo $? > "$TMPBASE/taskdef-$FAM-current.rc"
-    set -e
-done
 TAG="$TAG" TMPBASE="$TMPBASE" python3 - <<'EOF'
 import copy, json, os, re, sys
 
@@ -296,13 +291,20 @@ if arn:
 # dropped; later revisions copy the secrets entry forward (next_revision copies the whole definition). Names and
 # ARN variable names only are printed, never a value.
 to_secret = name_list('COLLECTION_PLAIN_TO_SECRET')
+# OPEN-1526: ADD_SECRET_ENTRIES adds a NEW secrets entry (no plain entry to convert) on ddp-scrapers, from the same TASK_<NAME>_SECRET_ARN
+# input; the ARN checks below cover both lists.
+add = name_list('ADD_SECRET_ENTRIES')
+if set(add) & set(to_secret):
+    raise SystemExit('ADD_SECRET_ENTRIES and COLLECTION_PLAIN_TO_SECRET name the same entry (' + ', '.join(sorted(set(add) & set(to_secret))) + ')')
+if [n for n in add if n.startswith('RDS_') or n == 'DATABASE_URL']:
+    raise SystemExit('ADD_SECRET_ENTRIES names an RDS_* or DATABASE_URL entry; the database login belongs on ' + DB_FAMILY + ' only (OPEN-639)')
 report = []  # printed only once every refusal below has passed, so a refused release never reads as a success
-no_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret if not os.environ.get('TASK_' + n + '_SECRET_ARN')]
+no_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret + add if not os.environ.get('TASK_' + n + '_SECRET_ARN')]
 if no_arn:
-    raise SystemExit('COLLECTION_PLAIN_TO_SECRET names an entry without its secret: set ' + ', '.join(no_arn))
+    raise SystemExit('COLLECTION_PLAIN_TO_SECRET or ADD_SECRET_ENTRIES names an entry without its secret: set ' + ', '.join(no_arn))
 # The value is ECS's valueFrom: a Secrets Manager ARN (the whole secret), or <arn>:<json-key>:: (one key of a
 # multi-key secret, non-empty key). Only the variable name is reported.
-bad_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret if os.environ.get('TASK_' + n + '_SECRET_ARN') and not
+bad_arn = ['TASK_' + n + '_SECRET_ARN' for n in to_secret + add if os.environ.get('TASK_' + n + '_SECRET_ARN') and not
            re.fullmatch(r'arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\d{12}:secret:[A-Za-z0-9/_+=.@!-]+'
                         r'(:[^:\s]+::)?', os.environ['TASK_' + n + '_SECRET_ARN'])]
 if bad_arn:
@@ -314,6 +316,15 @@ if to_secret:
     main_c['environment'] = [x for x in main_c.get('environment', []) if x['name'] not in to_secret]
     report = ['ddp-scrapers: secrets entries set for ' + ', '.join(to_secret) + '; plain entry removed for: ' +
               (', '.join(moved) or '(none were present)')]
+for n in add:
+    want, held = os.environ['TASK_' + n + '_SECRET_ARN'], {x['name']: x['valueFrom'] for x in main_c.get('secrets', [])}
+    if n not in held:
+        main_c['secrets'] = main_c.get('secrets', []) + [{'name': n, 'valueFrom': want}]
+        report.append('ddp-scrapers: secrets entry added: ' + n + ' (<arn>)')
+    elif held[n] == want:
+        report.append('ddp-scrapers: secrets entry already present, nothing changed: ' + n + ' (<arn>)')
+    else:
+        raise SystemExit('ddp-scrapers already has a secrets entry ' + n + ' with a different value; it is not replaced here (the value is not printed)')
 both = sorted(names_in(main_c, 'environment') & names_in(main_c, 'secrets'))
 if both:
     raise SystemExit('ddp-scrapers would end with a plain value and a secret for the same name (' + ', '.join(both) +
@@ -345,14 +356,6 @@ ca = california_task_definition(main, 'ca-' + os.environ['TAG'], RELEASE_FAMILY)
 if any(carries_login(c) for c in ca['containerDefinitions']):
     raise SystemExit(RELEASE_FAMILY + ' would carry RDS_* or DATABASE_URL entries; it must never hold the database login (OPEN-1131)')
 json.dump(ca, open(T + 'ca-register.json', 'w'), indent=2)
-# OPEN-1522: per-state families on the SHARED image tag whose secrets are exactly their allowlist (Illinois: the LegiScan key only),
-# copied from the new ddp-scrapers revision. A family with no secret value yet (first time, no TASK_<NAME>_SECRET_ARN) is skipped.
-from scraper_families import SHARED_IMAGE_FAMILIES, family_task_definition, read_existing
-for code, spec in SHARED_IMAGE_FAMILIES.items():
-    fam_td, line = family_task_definition(main, spec, read_existing(T + spec['family'] + '-current'))
-    if fam_td:
-        json.dump(fam_td, open(T + spec['family'] + '-register.json', 'w'), indent=2)
-    print(line)
 print(RELEASE_FAMILY + ': image', ca['containerDefinitions'][0]['image'] + ', cpu', ca['cpu'] + ', memory', ca['memory'], 'MiB, temporary disk',
       ca['ephemeralStorage']['sizeInGiB'], 'GiB; RDS login: no')
 EOF
@@ -367,16 +370,6 @@ DB_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "f
 echo "registered ddp-scrapers-db:$DB_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition ddp-scrapers-db:$DB_REV)"
 REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$TMPBASE/taskdef-register.json" \
         --query 'taskDefinition.revision' --output text)
-
-for FAM in $(python3 "$WORK/scraper_families.py" names); do   # OPEN-1522: LAST, so a failure here leaves every earlier registration as before
-    if [ -f "$TMPBASE/taskdef-$FAM-register.json" ]; then
-        FAM_REV=$(aws ecs register-task-definition --region "$REGION" --cli-input-json "file://$TMPBASE/taskdef-$FAM-register.json" \
-                --query 'taskDefinition.revision' --output text)
-        echo "registered $FAM:$FAM_REV (rollback: aws ecs deregister-task-definition --region $REGION --task-definition $FAM:$FAM_REV)"
-    else
-        echo "$FAM: not registered this run (no secret value given); it stays on its previous image"
-    fi
-done
 
 say "DONE: $TAG and $CA_TAG pushed, task-definition revisions ddp-scrapers:$REV, ddp-scrapers-db:$DB_REV and ddp-scrapers-ca:$CA_REV registered"
 echo "Tell Claude:   tag $TAG, revision $REV (db $DB_REV, ca $CA_REV), California image $CA_TAG, core $CORE"
