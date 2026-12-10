@@ -1801,7 +1801,7 @@ mt:
 # South Carolina (OPEN-1302, go-live OPEN-976): entry only, nothing enrolled, NO timing, no cloud-list entry. Moved out of held draft #532 (ks and sc; the sc block there is superseded if this merges); written by new-jurisdiction sc --from-probe notes/probe-all-20261031/sc/ (notes/ops-handoff), fields it flags checked against the scraper (scrapers/sc/__init__.py, bills.py) and the probe reads named below. The v119 100-bill SC probe (dev-probe-sc-20261202-v119-100, request dc83209) has NOT been answered by prod, so no v119 fact is used here
 sc:
   name: South Carolina
-  status: scraping
+  status: live
   scraper_module: sc      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:sc/government"
   scrape:
@@ -1829,7 +1829,7 @@ sc:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true    # OPEN-1477 (as WV OPEN-1427, MD OPEN-674: the Mac api-v3 serves every state to LegBot; OPEN-1360 drops the setting). legbot_replica stays false: SC LegBot is a question for Ramon (WV rule: only 2027 LegBot summaries)
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
