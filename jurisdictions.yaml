@@ -2822,7 +2822,7 @@ ct:
 # hand-written from the Fargate probes (10-31 RED: key missing; v110 and v112 YELLOW: gates A, C, D, I pass; prod notes 5417ca9 and 27afd83) on 2026-12-01 (OPEN-1176). new-jurisdiction could not be used: the only saved result.json is the 10-31 RED one (gate A failed at import, so gate B recorded nothing); values below are checked against the scraper code at scrapers main.
 dc:
   name: District of Columbia
-  status: probing
+  status: scraping
   scraper_module: dc      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/district:dc/government"
   scrape:
@@ -2837,17 +2837,17 @@ dc:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true       # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no dc-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
