@@ -626,8 +626,8 @@ ma:
     timeout_s: 14400                    # ARCHIVE_TIMEOUT_S default, 4h (no MA-specific entry)
   enrollment:
     people_refresh: true
-    search_refresh: true    # OPEN-1473 (Ramon 2026-11-22, OPEN-68: search on at go-live): the manifest now records MA as enrolled like the 24 other live states (the broker's served list already includes MA by status since BROKER-715, so this keeps the manifest honest). HELD until Ramon's go naming Massachusetts
-    embedding: true    # OPEN-1473 (Ramon 2026-11-22): ddp-sync reads its embedding list from this flag (SYNC-157). The MA knowledge-base backfill has NOT been run (SYNC-95): a separate production step; run it BEFORE the rollout (as NC's embedding waited for its backfill) unless Ramon says otherwise
+    search_refresh: true    # OPEN-1473 (Ramon 2026-11-22, OPEN-68: search on at go-live): the manifest now records MA as enrolled like the 24 other live states (the broker's served list already includes MA by status since BROKER-715, so this keeps the manifest honest).
+    embedding: true    # OPEN-1473 (Ramon 2026-11-22): ddp-sync reads its embedding list from this flag (SYNC-157). The MA knowledge-base backfill has NOT been run (SYNC-95): a separate production step under its own go. Order: this flag rollout first (the backfill and dry-run routes answer 404 for a state not in enrollment.embedding), then the knowledge-base dry run, then the staged backfill, before the next MA archive slot
     cloud_path: true
     api_smoke_test: true    # OPEN-331: GET /jurisdictions/ma?include=legislative_sessions answers 200 on the local api-v3 (checked 2026-10-21)
     qa_sweep: true
