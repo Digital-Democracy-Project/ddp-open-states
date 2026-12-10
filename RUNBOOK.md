@@ -2155,16 +2155,19 @@ toolchain, don't assume the comment already covers it.
 ### A stale `ddp-open-states-dev` checkout makes `quality_check.py` print a false Stage 3 failure (OPEN-1485)
 
 **Symptom:** `quality_check.py --structural <st>` run from `~/Developer/repos/ddp-open-states-dev`
-fails the version-stage gate with a large number (South Carolina read 61.5%), while the same check
-on current code reads a fraction of a percent (45/10,513 = 0.4% with core `fcb67055`).
+fails the version-stage gate with a large number, while the same check on current code reads a
+fraction of a percent. Observed 2026-12-10 for South Carolina: 61.5% from the stale checkout vs
+45/10,513 = 0.4% on current `origin/main` with core `fcb67055` (an example, not expected values).
 **Cause:** the dev checkout is long-lived and can sit on an old commit (it sat on `1fbaf118` from
 2026-12-02), so it lacks the Stage 3 gate patch from PR #656 (merge `e9feeb45`) that passes the
 stored page text to the state's stage rule. **Check before trusting any Stage 3 result:**
-`git -C <checkout> log -1` and `git -C <checkout> merge-base --is-ancestor e9feeb45 HEAD` (exit 0 =
-has the patch). **Fix:** run the script from `origin/main`'s copy, not the dev checkout: `git -C
-~/Developer/repos/ddp-open-states fetch -q origin && git -C ~/Developer/repos/ddp-open-states show
-origin/main:quality_check.py > <scratch>/quality_check.py` (or a scratch worktree of `origin/main`),
-with the Mac replica `DATABASE_URL` and the core checkout on `PYTHONPATH`.
+`git -C <checkout> log -1`, and `git -C <checkout> merge-base --is-ancestor e9feeb45 HEAD`; exit 0
+means the patch is there, any other result (including "not a valid commit") means it is not
+established, so fetch or use the fix below. **Fix:** run the script from a current `origin/main`,
+not the dev checkout: `git -C ~/Developer/repos/ddp-open-states fetch -q origin`, then a scratch
+worktree of `origin/main` (`git -C ~/Developer/repos/ddp-open-states worktree add <scratch>/qc
+origin/main`), and run `python3 quality_check.py --structural <st>` from inside it with the Mac
+replica `DATABASE_URL` set and the core checkout on `PYTHONPATH` (see "Data quality check" above).
 
 ### A missing system binary on the *investigating* host can look exactly like a data-quality regression
 
