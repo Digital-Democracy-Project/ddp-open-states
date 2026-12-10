@@ -795,6 +795,17 @@ step matters — a newer pip breaks one of the pinned deps' build.
   (BROKER-558), which decides which bills have content. **Do not** build a sitemap from `/bills` (20 bills with votes a call) or add a
   second per-jurisdiction bill list.
 
+- **The all-state bill count lives in api-v3's `GET /ddp/bill-counts`, once (OPEN-1483, 2026-12-09; for BROKER-759; api-v3 PR, not merged, not deployed).**
+  One read-only request answers `{total, jurisdictions: [{jurisdiction, count}], sessions: [{jurisdiction, session, count}]}` for every
+  jurisdiction and session (a session with no bills is listed with 0). It takes `bill_types_only` and `exclude_introduced_drafts` with the
+  same meaning as on `GET /bills` and counts the same joins and filters, so each number is the `pagination.total_items` that
+  `GET /bills?jurisdiction=..&session=..&per_page=1` gives (the broker's `session_scope._bill_count`, about 90 reads after a release,
+  production finding ddp-broker-py `3cdfbcf5`). Measured on the Mac api-v3 (2026-12-09, 42 jurisdictions, 998 sessions): one call
+  0.12 to 0.18 s with `bill_types_only` (0.05 s without), the same total as the sum of the 998 per-session reads (154,973; 162,105
+  without the flag), which took 57 to 73 s one after another. No schema change, no index, no cache. Auth and routing as `/ddp/sitemap/*`
+  (ddp-api's `/openstates/*` proxy forwards it). **Do not** add a second count route or have a caller loop over `GET /bills` for counts;
+  the broker's switch to it is a separate ticket.
+
 - **The bill list's page size lives in api-v3's pagination, once (OPEN-493, 2026-11-04; api-v3 PR #51, merged 2026-11-05 as `b7adb9a3`; **live on production since 2026-11-05 00:58 UTC and measured** (prod agent, `notes/ops-handoff` `1f0e965`): one call of 50 is about 110 ms against about 263 ms for three of 20, the same 50 ids, total 87,489).**
   `GET /bills` (`api/bills.py`, `BillPagination`) allows up to **50 bills a page when the request has no `include=`** and keeps **20 with an
   `include=`** (the heavier answers stay bounded); the default `per_page` stays 10, and committees (20), events (20), people (50), person votes (50)
