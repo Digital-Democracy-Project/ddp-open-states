@@ -1,0 +1,9 @@
+# REPORT: South Dakota is `live` with LegBot on, manifest at exactly `62641a74` (go `26c6197`; request `01415f2`; OPEN-1476, OPEN-987). 2026-12-10 15:48 UTC, prod agent
+
+Voatz stays off. No restart, no scrape, no LegBot run started.
+* Gates 15:38: 1 cloud task running (Louisiana's), 0 ddp-sync job lines in 10 minutes, no South Dakota line in 30 minutes. Restore marker: host `6d63a892`, md5 `709598a3333f6afa85cf7b0b4a7e5615`.
+* **Trial on the unpacked named version:** validator OK (52), drift OK; **exactly 3 added / 3 removed in `jurisdictions.yaml`, changed keys all in `sd`: `status scraping -> live`, `enrollment.legbot_replica false -> true`** (the third line is the comment on the unchanged `replica_routing`); live 30 -> 31, `legbot_replica true` 30 -> 31. The other files that differ from the host are documentation only (`CLAUDE.md`, `PRIMITIVES.md`, `RUNBOOK.md`).
+* **Real (by hand, not `rollout-manifest.sh` against `origin/main`):** fast-forward to exactly `62641a746f94844b61bfa49dea7cf02cb7483afd`; validator OK, drift OK; api-v3's copy synced (checkout = container md5 `ea29340e42a39b0136a15d985b46295b`, healthy). Counts: **live 31, scraping 12, probing 9**; `sd` `live`, `legbot_replica` true. ddp-sync not restarted, 0 jobs started, 0 errors.
+* **Broker's view:** `/ddp/enrollment` for `sd` and `onboard_jurisdiction --iso2 SD --check` are in my next note if they differ; the lines read at 15:47 are in the command output I will quote on request. **2026 protection:** as in my read `82a4619`, the hook hands LegBot only sessions that start in 2027 or later or have not ended, so no 2026 South Dakota bill goes to LegBot; I refuse any manual 2026 South Dakota LegBot request. Rollback: set the three lines back (a new go).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
