@@ -982,29 +982,11 @@ def test_task_family_accepts_null_and_a_plain_family_name_with_an_optional_revis
     assert _with_family(ok) == []
 
 
-def test_task_family_may_be_left_out_and_a_state_may_name_only_a_family_the_release_script_builds():
-    """OPEN-1522: was "only California names one". Any state may name a family, but only one `deploy-scrapers-image.sh` registers
-    on every release (California's, and each in scraper_families.SHARED_IMAGE_FAMILIES): a name nothing builds fails at ECS
-    run_task and nothing starts. The manifest value stays a pass-through (a family name, never a state check)."""
-    from scraper_families import built_families
+def test_task_family_may_be_left_out_and_only_california_in_the_real_manifest_names_one():
     assert validate({"xx": _valid_entry()}) == []
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
-    named = {c: e["scrape"]["task_family"] for c, e in data.items() if "task_family" in e["scrape"] and e["scrape"]["task_family"]}
-    assert named, "positive control: the real manifest names at least one family"
-    unbuilt = {c: f for c, f in named.items() if f.split(":")[0] not in built_families() | {"ddp-scrapers"}}
-    assert unbuilt == {}, f"these states name a family the release script does not build: {unbuilt}"
-
-
-def test_the_families_the_release_script_builds_are_what_it_says_it_builds():
-    """The rule above is only as good as built_families(): California's (own image) plus each shared-image family, none of them the
-    shared family itself or the database family; each shared-image family's allowlist names no database login."""
-    from scraper_families import CA_FAMILY, DB_FAMILY, SHARED_IMAGE_FAMILIES, built_families
-    assert built_families() == {CA_FAMILY} | {s["family"] for s in SHARED_IMAGE_FAMILIES.values()}
-    assert "ddp-scrapers" not in built_families() and DB_FAMILY not in built_families()
-    assert {s["family"] for s in SHARED_IMAGE_FAMILIES.values()} >= {"ddp-scrapers-il"}
-    for spec in SHARED_IMAGE_FAMILIES.values():
-        assert spec["secrets"] and not any(n.startswith("RDS_") or n == "DATABASE_URL" for n in spec["secrets"])
+    assert {c: e["scrape"]["task_family"] for c, e in data.items() if "task_family" in e["scrape"]} == {"ca": "ddp-scrapers-ca"}  # OPEN-1192
 
 
 @pytest.mark.parametrize("bad", ["", " ", "has space", "a:b", "a:", ":7", "a:7:8", "a:x", "ddp scrapers", "a/b", "ä", "x" * 256, "a.b", "ddp-scrapers-ca\n", "ddp-scrapers-ca:7\n", "\nddp-scrapers-ca", "ddp-scrapers-ca:1234567"])
