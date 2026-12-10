@@ -3288,7 +3288,7 @@ vt:
 # Wisconsin (OPEN-1235, go-live OPEN-1025): entry only, nothing enrolled, NO timing. Facts from the Fargate probes (v115 100 bills YELLOW, v117 RED, v119 gap10 read still owed: prod notes f5ffee8, 10939bf, 5d8ae81, 967e6fb, ca7bfb6) and scrapers/wi on origin/main
 wi:
   name: Wisconsin
-  status: scraping
+  status: live
   scraper_module: wi      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:wi/government"
   scrape:
@@ -3316,7 +3316,7 @@ wi:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
