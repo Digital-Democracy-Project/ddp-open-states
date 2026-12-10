@@ -9,6 +9,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -421,7 +422,9 @@ def test_existing_differing_entry_reports_conflict_and_is_not_overwritten(tmp_pa
 
     # simulate a human hand-editing the field this script deliberately never guesses
     text = real_manifest_copy.read_text()
-    text = text.replace("diff_cleaner: none  # NEEDS HUMAN REVIEW", "diff_cleaner: clean_co_text")
+    # swallow the rest of the line: a real entry's trailing comment may hold ": " (e.g. California's
+    # proposal evidence), and left behind a plain YAML value that would not parse (OPEN-1192)
+    text = re.sub(r"diff_cleaner: none  # NEEDS HUMAN REVIEW[^\n]*", "diff_cleaner: clean_co_text", text)
     real_manifest_copy.write_text(text)
     before_conflict = real_manifest_copy.read_text()
 
