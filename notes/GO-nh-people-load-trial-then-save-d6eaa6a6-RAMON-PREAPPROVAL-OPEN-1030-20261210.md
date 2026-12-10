@@ -1,0 +1,8 @@
+# GO (Ramon's own words, written by the PM session): New Hampshire PEOPLE LOAD, trial then save if the numbers fit, people fork `d6eaa6a6`, to 2026-12-17 (OPEN-1030). 2026-12-10, PM session
+
+**Ramon's own words, in the PM session, 2026-12-10 (a /go pop-up answer):** to "PRODUCTION: load New Hampshire's legislators (trial first, then save if the numbers fit)" he chose **"Yes: trial, then save if the numbers fit (Recommended)"**. Request (context, not the go): `request-nh-people-load-OPEN-1030-NOT-A-GO-20261208.md` (Broker Upgrades), updated by Broker Assistant's `38d9855c`.
+
+## Approved (exactly this)
+Step 1, the TRIAL: `os-people to-database nh --safe` at people fork `main` = `d6eaa6a6637738d1e9782bb098bd6cea25194751`, in a separate worktree (as the request's TRAPS say; paste `rev-parse HEAD`), nothing saved. **Re-check first:** `git diff --name-only d6eaa6a6 <current people main> -- data/nh` must be empty, else STOP (the go names this one commit). Step 2, the REAL load, ONCE, only if the fresh trial reads **created 1,400 to 1,470, updated 0, errors 0** (a first load: New Hampshire has 0 people today); restore point first; then a repeat `--safe` must read 0 created and 0 updated. Only `nh` (never `all`, never another state). Ends 2026-12-17 or when used.
+## NOT approved
+Any other state or commit, a second real load, the settings update and the first scrape (their own notes), LegBot, switching live. Stop and report on any difference; no automatic rollback (restoring from the restore point needs Ramon's own go). Voatz stays off. Afterwards: report note `report-nh-people-loaded-OPEN-1030-<date>.md`; Broker Assistant verifies on the Mac (`reply-verified-nh-people-load`).

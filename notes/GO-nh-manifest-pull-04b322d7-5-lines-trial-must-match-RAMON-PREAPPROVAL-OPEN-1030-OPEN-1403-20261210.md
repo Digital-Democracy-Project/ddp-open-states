@@ -1,0 +1,8 @@
+# GO (Ramon's own words, written by the PM session): PRE-APPROVAL, New Hampshire settings update at exactly `04b322d7` (5 lines), trial must match exactly, to 2026-12-17 (OPEN-1030, OPEN-1403). 2026-12-10, PM session
+
+**Ramon's own words, in the PM session, 2026-12-10 (a /go pop-up answer):** to "PRODUCTION: pre-approve New Hampshire's settings update (after its people are loaded)" he chose **"Pre-approve at 04b322d7, trial must match exactly (Recommended)"**. Context (not the go): Broker Assistant's update `38d9855c` (NH merged as `04b322d7` = `8f8ae18d` + New Hampshire's five lines). **The earlier one-pull pre-approval (`d065b45a`) covered only Indiana, New Jersey and Connecticut at `8f8ae18d` and is already used.**
+
+## Approved (exactly this)
+Pull `origin/main` at exactly `04b322d7` onto the host (expected host `8f8ae18d`, md5 `46dcbeea80d4cb014b988b8799a134d9`), AFTER the New Hampshire people load is read back. Trial first (`--dry-run --check-ecs`: validator OK, drift OK): it must show **exactly 5 added / 5 removed, all in the `nh` block** (`status` probing -> scraping; `archive.enabled`, `enrollment.people_refresh`, `enrollment.cloud_path`, `scrape.load_on_fargate` false -> true) and nothing else; counts scraping 13 -> 14, probing 6 -> 5, live 33. Real run once only on an exact match. No restart. Ends 2026-12-17.
+## NOT approved
+A different commit, any other changed line or rider (STOP and report), the ddp-sync timing entry (#370 stays held), LegBot, `replica_routing`, switching live, any other state. No automatic rollback (the way back = New Hampshire to `probing` and four values false, on Ramon's own go). Voatz stays off. Afterwards the Mac check and a `reply-verified` (NOT A GO).
