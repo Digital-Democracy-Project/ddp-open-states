@@ -3118,7 +3118,7 @@ ny:
   ocd_id: "ocd-jurisdiction/country:us/state:ny/government"
   scrape:
     allow_duplicates: false
-    timeout_s: 50400               # OPEN-1482: 14 h. The measured first full scrape is about 14.2 h (25,555 bills at 0.499 bills/s, v168 probe), so this is NOT headroom (the earlier 8-11 h estimate was wrong). ddp-sync reads it only for a local (Mac) run; with cloud_path true the Fargate wait is fargate_max_wait_s (null = shared 12h, an alert not a stop)
+    timeout_s: 64800               # OPEN-1482: 18 h, read only by a LOCAL (Mac) run of ddp-sync. The measured first full scrape is about 14.2 h (25,555 bills at 0.499 bills/s, v168 probe), so 18 h clears it (the earlier 8-11 h estimate was wrong; PM decision 2026-12-10). With cloud_path true the Fargate wait is fargate_max_wait_s below
     probe_urls: [https://legislation.nysenate.gov, https://nyassembly.gov]   # OPEN-887: the hosts the scraper reads (scrapers/ny/__init__.py, apiclient.py; nyassembly.gov: bills.py per-bill page, events.py). OPEN-1482 added nyassembly.gov
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
@@ -3127,7 +3127,7 @@ ny:
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
-    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
+    fargate_max_wait_s: 86400      # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds (OPEN-476: 24 h, same as ma). OPEN-1482: 24 h is an alert age, not a stop (OPEN-477). NY's first full scrape is about 14.2 h (25,555 bills at 0.499 bills/s, v168 probe), which with the shared 12 h value would have fired the wait alert at about 84% of a healthy run; PM decision 2026-12-10
     load_on_fargate: true       # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
