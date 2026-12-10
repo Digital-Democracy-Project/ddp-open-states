@@ -2996,7 +2996,7 @@ ar:
 # hand-written from the 2026-11-30 v106 Fargate probe (dev-probe-co-v106: 30 bills, 368 vote events, gates A B C D E F I pass) and scrapers/co on 2026-12-01 (OPEN-1018, OPEN-1178); the Alaska OPEN-1167 pattern: entry only, nothing enrolled
 co:
   name: Colorado
-  status: probing
+  status: scraping
   scraper_module: co      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:co/government"
   scrape:
@@ -3011,17 +3011,17 @@ co:
     retry: false                   # SYNC-157: bounded retry; a 12 h or longer walk is not retried whole
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it (test_validate_jurisdictions requires true everywhere). Colorado's timing (a walk near 12 h) is decided at the first scrape; add an openstates_scrape.timing entry then if needed
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling. The 12 h wait is no longer a stop (OPEN-477: a run still logging gets one "still running" notice), and test_validate_jurisdictions pins this field to MA only. If the first walk nears 12 h, a 24 h entry like MA's is a follow-up for Ramon (not set here)
-    load_on_fargate: false         # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true         # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no co-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
