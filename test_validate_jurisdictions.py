@@ -603,7 +603,7 @@ def test_the_real_manifest_keeps_the_values_ddp_sync_had():
     assert on(("waf", "scrapebot_fallback")) == ["mi"]
     assert on(("enrollment", "broker_bill_event_signal")) == []
     assert all(e["scrape"]["cadence_escalation"] for e in data.values())
-    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200, "de": 129600}  # mn: OPEN-1182, the one-run first load (72 h alert age); de: OPEN-1231 (36 h alert age for the first walk)
+    assert {c: e["scrape"]["fargate_max_wait_s"] for c, e in data.items() if e["scrape"]["fargate_max_wait_s"]} == {"ma": 86400, "mn": 259200, "de": 129600, "ny": 86400}  # ny: OPEN-1482 (24 h alert age, first full scrape ~14.2 h); mn: OPEN-1182, the one-run first load (72 h alert age); de: OPEN-1231 (36 h alert age for the first walk)
 
 
 # --- OPEN-556: chamber names and the one-house flag ----------------------------------------------------------------
@@ -878,7 +878,9 @@ def test_open555_the_real_manifest_carries_todays_constants():
         # OPEN-790: Speaker Hilbert for the whole 60th Legislature (House Journals, Jan 7 2025 and Feb 2 2026)
         "ok": {"2025": "Kyle Hilbert", "2026": "Kyle Hilbert"},
         # OPEN-815: Speaker Peña-Melnyk since 2025 (mgaleg.maryland.gov member pages pena and jones)
-        "md": {"2026": "Joseline Peña-Melnyk", "2026s1": "Joseline Peña-Melnyk"}}
+        "md": {"2026": "Joseline Peña-Melnyk", "2026s1": "Joseline Peña-Melnyk"},
+        # OPEN-1530: Speaker Heastie (nyassembly.gov home page, read 2026-12-10); 2027-2028 not added until the site names one
+        "ny": {"2025": "Carl Heastie"}}
     presidents = {c: e["votes"]["senate_president_by_session"] for c, e in data.items()}
     assert {c: v for c, v in presidents.items() if v is not None} == {
         "la": {s: "Cameron Henry" for s in LA_2024_TERM},  # OPEN-764
@@ -982,29 +984,11 @@ def test_task_family_accepts_null_and_a_plain_family_name_with_an_optional_revis
     assert _with_family(ok) == []
 
 
-def test_task_family_may_be_left_out_and_a_state_may_name_only_a_family_the_release_script_builds():
-    """OPEN-1522: was "only California names one". Any state may name a family, but only one `deploy-scrapers-image.sh` registers
-    on every release (California's, and each in scraper_families.SHARED_IMAGE_FAMILIES): a name nothing builds fails at ECS
-    run_task and nothing starts. The manifest value stays a pass-through (a family name, never a state check)."""
-    from scraper_families import built_families
+def test_task_family_may_be_left_out_and_only_california_in_the_real_manifest_names_one():
     assert validate({"xx": _valid_entry()}) == []
     with open(DEFAULT_MANIFEST_PATH) as fh:
         data = yaml.safe_load(fh)
-    named = {c: e["scrape"]["task_family"] for c, e in data.items() if "task_family" in e["scrape"] and e["scrape"]["task_family"]}
-    assert named, "positive control: the real manifest names at least one family"
-    unbuilt = {c: f for c, f in named.items() if f.split(":")[0] not in built_families() | {"ddp-scrapers"}}
-    assert unbuilt == {}, f"these states name a family the release script does not build: {unbuilt}"
-
-
-def test_the_families_the_release_script_builds_are_what_it_says_it_builds():
-    """The rule above is only as good as built_families(): California's (own image) plus each shared-image family, none of them the
-    shared family itself or the database family; each shared-image family's allowlist names no database login."""
-    from scraper_families import CA_FAMILY, DB_FAMILY, SHARED_IMAGE_FAMILIES, built_families
-    assert built_families() == {CA_FAMILY} | {s["family"] for s in SHARED_IMAGE_FAMILIES.values()}
-    assert "ddp-scrapers" not in built_families() and DB_FAMILY not in built_families()
-    assert {s["family"] for s in SHARED_IMAGE_FAMILIES.values()} >= {"ddp-scrapers-il"}
-    for spec in SHARED_IMAGE_FAMILIES.values():
-        assert spec["secrets"] and not any(n.startswith("RDS_") or n == "DATABASE_URL" for n in spec["secrets"])
+    assert {c: e["scrape"]["task_family"] for c, e in data.items() if "task_family" in e["scrape"]} == {"ca": "ddp-scrapers-ca"}  # OPEN-1192
 
 
 @pytest.mark.parametrize("bad", ["", " ", "has space", "a:b", "a:", ":7", "a:7:8", "a:x", "ddp scrapers", "a/b", "ä", "x" * 256, "a.b", "ddp-scrapers-ca\n", "ddp-scrapers-ca:7\n", "\nddp-scrapers-ca", "ddp-scrapers-ca:1234567"])

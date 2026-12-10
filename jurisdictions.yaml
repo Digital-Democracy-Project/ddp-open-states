@@ -1990,7 +1990,7 @@ me:
 # written by new-jurisdiction from notes/probe-all-20261031/ia/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 ia:
   name: Iowa
-  status: scraping
+  status: live
   scraper_module: ia      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ia/government"
   scrape:
@@ -2018,7 +2018,7 @@ ia:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true
     legbot_replica: true    # OPEN-1323: set by PR #637, merged 2026-12-06 (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
     broker_bill_event_signal: false
   waf:
@@ -3110,16 +3110,16 @@ tx:
     epic: null
     evidence: notes/probe-tx-20261130-v107-ftp   # prod read 0a58f96 - gates A, B, D, I pass; C fails on application/pdf (OPEN-1128); 0 vote events because the probe runs only the bills scraper (OPEN-1129)
 
-# New York (OPEN-1084, go-live OPEN-1083): entry only, nothing enrolled, NO timing, no cloud list. Made with new-jurisdiction ny --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/ny on notes/ops-handoff), then the fields it flags filled from the scraper. A probing entry: nothing runs from it until a rollout under Ramon's go naming New York
+# New York (OPEN-1084, go-live OPEN-1083): entry only, nothing enrolled, NO timing, no cloud list. Made with new-jurisdiction ny --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/ny on notes/ops-handoff), then the fields it flags filled from the scraper. Advanced to scraping by OPEN-1482 (HELD draft): nothing runs from it until a rollout under Ramon's go naming New York
 ny:
   name: New York
-  status: probing
+  status: scraping
   scraper_module: ny      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ny/government"
   scrape:
     allow_duplicates: false
-    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ny-specific entry in ddp-sync yet
-    probe_urls: [https://legislation.nysenate.gov]   # OPEN-887: the host the scraper reads (scrapers/ny/__init__.py, apiclient.py)
+    timeout_s: 64800               # OPEN-1482: 18 h, read only by a LOCAL (Mac) run of ddp-sync. The measured first full scrape is about 14.2 h (25,555 bills at 0.499 bills/s, v168 probe), so 18 h clears it (the earlier 8-11 h estimate was wrong; PM decision 2026-12-10). With cloud_path true the Fargate wait is fargate_max_wait_s below
+    probe_urls: [https://legislation.nysenate.gov, https://nyassembly.gov]   # OPEN-887: the hosts the scraper reads (scrapers/ny/__init__.py, apiclient.py; nyassembly.gov: bills.py per-bill page, events.py). OPEN-1482 added nyassembly.gov
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
     start_filter: false            # probe gate B (10-31): "bills scraper accepts start=" False. Scrapers #411 (OPEN-1185, in image v120) adds start= for NY; stays false until it is verified live (separate manifest PR, Ramon's go)
@@ -3127,18 +3127,18 @@ ny:
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
-    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    fargate_max_wait_s: 86400      # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds (OPEN-476: 24 h, same as ma). OPEN-1482: 24 h is an alert age, not a stop (OPEN-477). NY's first full scrape is about 14.2 h (25,555 bills at 0.499 bills/s, v168 probe), which with the shared 12 h value would have fired the wait alert at about 84% of a healthy run; PM decision 2026-12-10
+    load_on_fargate: true       # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ny-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -3160,7 +3160,9 @@ ny:
     upper: Senate
     lower: Assembly
   votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
-    house_speaker_by_session: null
+    # official source: nyassembly.gov (Speaker's header on the home page, read 2026-12-10); OPEN-1530; 2027-2028 not added until the Assembly's site names a Speaker
+    house_speaker_by_session:
+      '2025': Carl Heastie
     senate_president_by_session: null
     bare_key_session: null
   api_keys: ["NEW_YORK_API_KEY"]   # name only. The probe also listed HTTP_PROXY (platform setting, not a state credential) -- dropped by hand

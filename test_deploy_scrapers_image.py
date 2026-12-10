@@ -35,7 +35,7 @@ def _snippet():
     return m.group(1)
 
 
-def _register(tmp_path, current, db_current=None, il_current=None, **env):
+def _register(tmp_path, current, db_current=None, **env):
     """Run the step; returns (process, the ddp-scrapers definition to register, the ddp-scrapers-db one)."""
     # the step reads and writes its files under $TMPBASE (OPEN-1418): the test's own folder
     names = {"cur.json": "taskdef-current.json", "db.json": "taskdef-db-current.json", "reg.json": "taskdef-register.json",
@@ -52,18 +52,11 @@ def _register(tmp_path, current, db_current=None, il_current=None, **env):
         (tmp_path / names["db.json"]).write_text("")
         (tmp_path / names["rc"]).write_text("254\n")
         (tmp_path / names["err"]).write_text(db_current or NOT_FOUND)
-    # OPEN-1522: the Illinois family's current definition (None: it does not exist yet), read like the db family's
-    il = "taskdef-ddp-scrapers-il-current"
-    (tmp_path / (il + ".json")).write_text(json.dumps(il_current) if il_current else "")
-    (tmp_path / (il + ".rc")).write_text("0\n" if il_current else "254\n")
-    (tmp_path / (il + ".err")).write_text("" if il_current else NOT_FOUND)
     for name in ("reg.json", "dbreg.json", "careg.json"):
         if os.path.exists(paths[name]):
             os.remove(paths[name])
-    if os.path.exists(tmp_path / "taskdef-ddp-scrapers-il-register.json"):
-        os.remove(tmp_path / "taskdef-ddp-scrapers-il-register.json")
     run_env = {k: v for k, v in os.environ.items()
-               if not k.startswith("TASK_") and k not in ("DB_DROP_PLAIN_ENV", "COLLECTION_PLAIN_TO_SECRET")}
+               if not k.startswith("TASK_") and k not in ("DB_DROP_PLAIN_ENV", "COLLECTION_PLAIN_TO_SECRET", "ADD_SECRET_ENTRIES")}
     run_env.update(TAG="v99", TMPBASE=str(tmp_path), **env)
     # cwd = this folder: the step imports california_trial_taskdef from the clone it runs in (OPEN-1131)
     proc = subprocess.run([sys.executable, "-c", src], env=run_env, capture_output=True, text=True, cwd=HERE)
@@ -334,6 +327,149 @@ def test_a_refused_release_prints_no_success_line(tmp_path):
     _no_values(proc)
 
 
+# ---- OPEN-1526: ADD_SECRET_ENTRIES adds a NEW secrets entry on the shared ddp-scrapers family (the LegiScan key) ---------
+
+LS = "LEGISCAN_API_KEY"
+LS_VALUE = "arn:aws:secretsmanager:us-east-1:111122223333:secret:legislature-api-keys-example:LEGISCAN_API_KEY::"
+ADD = {"ADD_SECRET_ENTRIES": LS, "TASK_LEGISCAN_API_KEY_SECRET_ARN": LS_VALUE}
+
+
+def _add(tmp_path, current=None, **env):
+    return _register(tmp_path, current or _current(), _current("ddp-scrapers-db"), **{**ADD, **env})
+
+
+def test_a_new_secret_entry_is_added_to_ddp_scrapers_with_the_exact_value_from(tmp_path):
+    proc, main, db = _add(tmp_path, _current(secrets=[{"name": "VA_API_KEY", "valueFrom": ARN_VA}]))
+    assert proc.returncode == 0, proc.stderr
+    assert _secrets(main) == {"VA_API_KEY": ARN_VA, LS: LS_VALUE} and _env(main) == {"KEEP": "1"}
+    assert LS not in _secrets(db) and _secrets(db) == {}  # never on the db family
+    assert LS in _secrets(_ca(tmp_path))                  # ca is copied from the new revision, like the other keys
+    assert "secrets entry added: " + LS + " (<arn>)" in proc.stdout
+    assert "111122223333" not in proc.stdout + proc.stderr and "legislature-api-keys" not in proc.stdout + proc.stderr
+
+
+def test_adding_the_same_value_again_changes_nothing_and_says_so(tmp_path):
+    _, first, _ = _add(tmp_path)
+    proc, main, _ = _add(tmp_path, dict(first, revision=73))
+    assert proc.returncode == 0, proc.stderr
+    assert main["containerDefinitions"][0]["secrets"] == first["containerDefinitions"][0]["secrets"]  # one entry, not two
+    assert "already present" in proc.stdout and "secrets entry added" not in proc.stdout
+
+
+def test_a_different_value_for_an_existing_entry_stops_and_prints_no_value(tmp_path):
+    _, first, _ = _add(tmp_path)
+    proc, main, db = _add(tmp_path, first, TASK_LEGISCAN_API_KEY_SECRET_ARN=LS_VALUE.replace("example", "other"))
+    assert proc.returncode != 0 and main is None and db is None
+    assert LS in proc.stderr and "different value" in proc.stderr and "other" not in proc.stderr + proc.stdout
+
+
+def test_a_later_release_copies_the_added_entry_forward_without_the_variable(tmp_path):
+    _, first, _ = _add(tmp_path)
+    proc, main, _ = _register(tmp_path, dict(first, revision=73), _current("ddp-scrapers-db"))
+    assert proc.returncode == 0, proc.stderr
+    assert _secrets(main) == {LS: LS_VALUE}
+
+
+@pytest.mark.parametrize("name", ["RDS_PASSWORD", "RDS_HOST", "DATABASE_URL"])
+def test_refuses_to_add_a_database_login_name(tmp_path, name):
+    proc, main, _ = _add(tmp_path, ADD_SECRET_ENTRIES=name, **{"TASK_" + name + "_SECRET_ARN": ARN})
+    assert proc.returncode != 0 and main is None and "ADD_SECRET_ENTRIES names an RDS_" in proc.stderr
+
+
+def test_refuses_a_name_without_its_arn_or_with_a_bad_one_and_the_same_name_in_both_lists(tmp_path):
+    proc, main, _ = _add(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN="")
+    assert proc.returncode != 0 and main is None and "TASK_LEGISCAN_API_KEY_SECRET_ARN" in proc.stderr
+    proc, main, _ = _add(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN="fake-value-1")
+    assert proc.returncode != 0 and main is None and "fake-value-1" not in proc.stderr + proc.stdout
+    proc, main, _ = _add(tmp_path, _current(environment=[{"name": LS, "value": "x"}]), COLLECTION_PLAIN_TO_SECRET=LS)
+    assert proc.returncode != 0 and main is None and "the same entry" in proc.stderr
+
+
+def test_a_plain_entry_of_the_same_name_is_not_silently_kept(tmp_path):
+    proc, main, _ = _add(tmp_path, _current(environment=[{"name": LS, "value": "fake-value-1"}]))
+    assert proc.returncode != 0 and main is None and "fake-value-1" not in proc.stderr + proc.stdout
+
+
+def test_ca_and_db_registrations_are_byte_identical_whether_or_not_the_variable_exists_when_it_is_unset(tmp_path):
+    """The ca and db definitions written with no ADD_SECRET_ENTRIES are the ones the script wrote before OPEN-1526: compare with a
+    run whose environment holds a stray empty ADD_SECRET_ENTRIES (unset and empty are the same) and with the added entry absent from both."""
+    cur = _current(secrets=[{"name": "VA_API_KEY", "valueFrom": ARN_VA}])
+    _register(tmp_path, cur, _current("ddp-scrapers-db"))
+    ca1, db1 = (tmp_path / "taskdef-ca-register.json").read_bytes(), (tmp_path / "taskdef-db-register.json").read_bytes()
+    _register(tmp_path, cur, _current("ddp-scrapers-db"), ADD_SECRET_ENTRIES="")
+    assert (tmp_path / "taskdef-ca-register.json").read_bytes() == ca1 and (tmp_path / "taskdef-db-register.json").read_bytes() == db1
+    assert LS.encode() not in ca1 and LS.encode() not in db1
+    _add(tmp_path, cur)  # positive control: with it set, ca differs and db does not
+    assert (tmp_path / "taskdef-ca-register.json").read_bytes() != ca1 and (tmp_path / "taskdef-db-register.json").read_bytes() == db1
+
+
+# ---- OPEN-1526: TASK_<NAME>_SECRET_FROM_ENTRY derives the new value from a live entry's secret (no ARN lookup in AWS) -----
+
+SRC = LS_VALUE.replace(":LEGISCAN_API_KEY::", ":VA_API_KEY::")  # the live VA_API_KEY entry: <ARN>:VA_API_KEY::
+FROM = {"ADD_SECRET_ENTRIES": LS, "TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY": "VA_API_KEY"}
+
+
+def _derive(tmp_path, current=None, **env):
+    cur = current or _current(secrets=[{"name": "VA_API_KEY", "valueFrom": SRC}, {"name": "INDIANA_API_KEY", "valueFrom": SRC.replace("VA_API_KEY", "INDIANA_API_KEY")}])
+    return _register(tmp_path, cur, _current("ddp-scrapers-db"), **{**FROM, **env})
+
+
+def test_the_value_is_derived_from_the_live_entry_as_the_same_arn_with_the_new_name_as_json_key(tmp_path):
+    proc, main, db = _derive(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert _secrets(main) == {"VA_API_KEY": SRC, "INDIANA_API_KEY": SRC.replace("VA_API_KEY", "INDIANA_API_KEY"), LS: LS_VALUE}
+    assert LS not in _secrets(db) and LS in _secrets(_ca(tmp_path))
+    assert "secrets entry added: " + LS + " (<arn>, derived from VA_API_KEY)" in proc.stdout
+    assert "111122223333" not in proc.stdout + proc.stderr and "legislature-api-keys" not in proc.stdout + proc.stderr
+
+
+def test_any_of_the_five_keys_gives_the_same_derived_value(tmp_path):
+    _, a, _ = _derive(tmp_path)
+    _, b, _ = _derive(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY="INDIANA_API_KEY")
+    assert _secrets(a)[LS] == _secrets(b)[LS] == LS_VALUE
+
+
+def test_deriving_again_when_the_entry_exists_says_already_present_and_another_value_stops(tmp_path):
+    _, first, _ = _derive(tmp_path)
+    proc, main, _ = _derive(tmp_path, dict(first, revision=73))
+    assert proc.returncode == 0 and "already present" in proc.stdout and "derived from VA_API_KEY" in proc.stdout
+    other = dict(first, containerDefinitions=[dict(first["containerDefinitions"][0], secrets=[
+        {"name": "VA_API_KEY", "valueFrom": SRC.replace("example", "other")}, {"name": LS, "valueFrom": LS_VALUE}])])
+    proc, main, _ = _derive(tmp_path, other)
+    assert proc.returncode != 0 and main is None and "different value" in proc.stderr and "other" not in proc.stderr + proc.stdout
+
+
+def test_a_source_entry_that_is_absent_plain_or_malformed_stops_with_names_only(tmp_path):
+    proc, main, _ = _derive(tmp_path, _current(secrets=[{"name": "DC_API_KEY", "valueFrom": SRC}]))
+    assert proc.returncode != 0 and main is None and "no secrets entry of that name" in proc.stderr and "VA_API_KEY" in proc.stderr
+    proc, main, _ = _derive(tmp_path, _current(environment=[{"name": "VA_API_KEY", "value": "fake-value-1"}]))
+    assert proc.returncode != 0 and main is None and "plain environment entry" in proc.stderr and "fake-value-1" not in proc.stderr + proc.stdout
+    for bad in (SRC.split(":VA_API_KEY")[0], SRC.rsplit(":", 2)[0], "arn:aws:ssm:us-east-1:111122223333:parameter/x:k::", SRC + ":x", SRC.replace("111122223333", "1")):
+        proc, main, _ = _derive(tmp_path, _current(secrets=[{"name": "VA_API_KEY", "valueFrom": bad}]))
+        assert proc.returncode != 0 and main is None and "<secret ARN>:<json-key>::" in proc.stderr
+        assert "111122223333" not in proc.stderr + proc.stdout
+
+
+def test_both_variables_stop_and_a_non_name_source_stops(tmp_path):
+    proc, main, _ = _derive(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=LS_VALUE)
+    assert proc.returncode != 0 and main is None and "exactly one" in proc.stderr
+    proc, main, _ = _derive(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY="fake-value-1")
+    assert proc.returncode != 0 and main is None and "fake-value-1" not in proc.stderr + proc.stdout
+
+
+def test_neither_variable_is_the_existing_without_its_secret_stop(tmp_path):
+    proc, main, _ = _register(tmp_path, _current(), _current("ddp-scrapers-db"), ADD_SECRET_ENTRIES=LS)
+    assert proc.returncode != 0 and main is None and "without its secret" in proc.stderr
+
+
+def test_the_from_entry_variable_without_add_secret_entries_changes_nothing(tmp_path):
+    cur = _current(secrets=[{"name": "VA_API_KEY", "valueFrom": SRC}])
+    _register(tmp_path, cur, _current("ddp-scrapers-db"))
+    before = [(tmp_path / f).read_bytes() for f in ("taskdef-register.json", "taskdef-db-register.json", "taskdef-ca-register.json")]
+    _register(tmp_path, cur, _current("ddp-scrapers-db"), TASK_LEGISCAN_API_KEY_SECRET_FROM_ENTRY="VA_API_KEY")
+    assert before == [(tmp_path / f).read_bytes() for f in ("taskdef-register.json", "taskdef-db-register.json", "taskdef-ca-register.json")]
+
+
 # ---- OPEN-860: the build runs on the test Docker VM, and only there ----------------------------------------------------
 
 TEST_HOST = "unix:///Volumes/DDP-HOT/colima/test/docker.sock"
@@ -554,7 +690,7 @@ def test_the_california_family_follows_every_release_by_deriving_from_the_new_ta
     assert proc.returncode == 0
 
 
-def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None, missing=(), hold=False, rm_ca_at_build=False, hold_prune=False, env_extra=None):
+def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None, missing=(), hold=False, rm_ca_at_build=False, hold_prune=False):
     """The stand-ins for a release run: returns (env, calls.log path). missing: files the stand-in clone lacks. hold: `docker info`
     blocks until tmp_path/go exists (and touches tmp_path/started first). rm_ca_at_build: the shared build deletes
     Dockerfile.california from the working directory, as the 12-08 failure looked."""
@@ -565,7 +701,7 @@ def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None
     (tmp_path / "colima-test.sh").write_text('case "$1" in docker-host) echo unix:///stub.sock;; esac\n')
     taskdef = json.dumps({"family": "ddp-scrapers", "revision": 1, "executionRoleArn": "arn:role/e",
                           "containerDefinitions": [{"name": "scraper", "image": "stub/ddp-scrapers:v69", "environment": []}]})
-    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py", "scraper_families.py") if f not in missing)
+    files = " ".join(f"{HERE}/{f}" for f in ("Dockerfile", "Dockerfile.california", "check-california-image.sh", "check-california-in-container.sh", "california_trial_taskdef.py") if f not in missing)
     stubs = {
         "docker": ((f'case "$1" in info) touch "{tmp_path}/started"; while [ ! -f "{tmp_path}/go" ]; do sleep 0.1; done;; esac; ' if hold else "")
                   + ('case "$*" in *"-f Dockerfile ."*) rm -f Dockerfile.california;; esac; ' if rm_ca_at_build else "")
@@ -583,7 +719,6 @@ def _release_setup(tmp_path, fail_check=False, fail_ca_push=False, core_ref=None
     e = {"PATH": f"{bindir}:{os.environ['PATH']}", "HOME": str(home), "DDP_COLIMA_TEST_SH": str(tmp_path / "colima-test.sh"), **_own_tmp(tmp_path)}
     if core_ref is not None:
         e["DDP_CORE_REF"] = core_ref
-    e.update(env_extra or {})
     return e, log
 
 
@@ -647,133 +782,6 @@ def test_the_cli_refuses_a_family_other_than_the_two_california_ones(tmp_path):
                             str(tmp_path / f"{family}.json"), "ca-v99", family], capture_output=True, text=True)
         assert (p.returncode == 0) == ok, family
         assert (tmp_path / f"{family}.json").exists() == ok       # a refused family writes nothing
-
-
-# ---- OPEN-1522: per-state families on the shared image tag that hold only their own secret ---------------------------------
-
-LEGI = "arn:aws:secretsmanager:us-east-1:111122223333:secret:ddp-scrapers/legislature-api-keys-AbCdEf:LEGISCAN_EXAMPLE::"
-FIVE = ("INDIANA", "NEW_YORK", "DC", "VA", "CONGRESS")
-
-
-def _five():
-    return [{"name": n, "valueFrom": LEGI.rsplit(":", 3)[0] + f":{n}::"} for n in FIVE]
-
-
-def _il(tmp_path, cur=None, il_current=None, **env):
-    proc, main, _ = _register(tmp_path, cur or _current(secrets=_five()), None, il_current=il_current, **env)
-    path = tmp_path / "taskdef-ddp-scrapers-il-register.json"
-    return proc, main, (json.loads(path.read_text()) if path.exists() else None)
-
-
-def test_the_illinois_family_is_the_new_collection_revision_with_only_the_legiscan_secret(tmp_path):
-    proc, main, il = _il(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=LEGI)
-    assert proc.returncode == 0, proc.stderr
-    assert il["family"] == "ddp-scrapers-il" and main["family"] == "ddp-scrapers"
-    assert _secrets(il) == {"LEGISCAN_API_KEY": LEGI}                                   # exactly one secret, from the input
-    assert il["containerDefinitions"][0]["image"] == main["containerDefinitions"][0]["image"] == "repo/ddp-scrapers:v99"   # same tag
-    assert _env(il) == _env(main) == {"KEEP": "1"}                                       # the plain entries are the shared family's
-    for key in ("executionRoleArn", "taskRoleArn"):
-        assert il[key] == main[key]
-    assert _no_login(il)
-    # nothing else moved: the shared family keeps its five keys and the LegiScan key is on no other family
-    assert set(_secrets(main)) == set(FIVE) and "LEGISCAN_API_KEY" not in _secrets(main) | _secrets(_ca(tmp_path))
-    # names only in the output: no ARN, no key name
-    assert "ddp-scrapers-il: image repo/ddp-scrapers:v99, secrets LEGISCAN_API_KEY (<arn>)" in proc.stdout
-    assert "arn:aws" not in proc.stdout and "LEGISCAN_EXAMPLE" not in proc.stdout + proc.stderr
-
-
-def test_the_illinois_secret_name_is_never_a_written_name_or_arn(tmp_path):
-    # the JSON key is the caller's: another key name gives another valueFrom, and the code holds no ARN
-    other = LEGI.replace("LEGISCAN_EXAMPLE", "SOMETHING_ELSE")
-    _, _, il = _il(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=other)
-    assert _secrets(il) == {"LEGISCAN_API_KEY": other}
-    assert "arn:aws:" not in open(os.path.join(HERE, "scraper_families.py")).read()
-
-
-def test_without_the_secret_value_and_without_a_family_illinois_is_skipped_and_the_release_goes_on(tmp_path):
-    proc, main, il = _il(tmp_path)
-    assert proc.returncode == 0 and il is None and main is not None
-    assert "ddp-scrapers-il: NOT registered: set TASK_LEGISCAN_API_KEY_SECRET_ARN" in proc.stdout
-
-
-def test_a_later_release_moves_the_existing_illinois_family_to_the_new_tag_keeping_its_entry(tmp_path):
-    old = _current(family="ddp-scrapers-il", secrets=[{"name": "LEGISCAN_API_KEY", "valueFrom": LEGI}])
-    old["containerDefinitions"][0]["image"] = "repo/ddp-scrapers:v50"
-    proc, _, il = _il(tmp_path, il_current=old)          # no TASK_LEGISCAN_API_KEY_SECRET_ARN this time
-    assert proc.returncode == 0, proc.stderr
-    assert il["containerDefinitions"][0]["image"] == "repo/ddp-scrapers:v99" and _secrets(il) == {"LEGISCAN_API_KEY": LEGI}
-    assert set(_secrets(il)) == {"LEGISCAN_API_KEY"}     # still none of the five, although ddp-scrapers has them
-
-
-def test_an_unreadable_illinois_family_stops_the_release_and_is_not_rebuilt(tmp_path):
-    _register(tmp_path, _current(), None)                # writes the files; now break the il describe
-    src = _snippet()
-    (tmp_path / "taskdef-ddp-scrapers-il-current.rc").write_text("254\n")
-    (tmp_path / "taskdef-ddp-scrapers-il-current.err").write_text("An error occurred (AccessDeniedException) when calling the DescribeTaskDefinition operation")
-    env = {**os.environ, "TAG": "v99", "TMPBASE": str(tmp_path), "TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI}
-    p = subprocess.run([sys.executable, "-c", src], env=env, capture_output=True, text=True, cwd=HERE)
-    assert p.returncode != 0 and "not rebuilt" in p.stderr
-
-
-@pytest.mark.parametrize("name", ["VA_API_KEY", "SOME_SECRET", "DB_PASSWORD", "GITHUB_TOKEN"])
-def test_a_plain_entry_that_looks_like_a_key_stops_the_illinois_family(tmp_path, name):
-    cur = _current(secrets=_five(), environment=[{"name": "KEEP", "value": "1"}, {"name": name, "value": "x"}])
-    proc, _, il = _il(tmp_path, cur=cur, TASK_LEGISCAN_API_KEY_SECRET_ARN=LEGI)
-    assert proc.returncode != 0 and il is None and name in proc.stderr and "OPEN-880" in proc.stderr
-
-
-def test_a_login_on_the_collection_definition_never_reaches_the_illinois_family(tmp_path):
-    cur = _current(secrets=_five())
-    cur["containerDefinitions"][0]["environment"].append({"name": "DATABASE_URL", "value": "x"})
-    proc, main, il = _il(tmp_path, cur=cur, TASK_LEGISCAN_API_KEY_SECRET_ARN=LEGI)
-    assert proc.returncode != 0 and il is None
-
-
-@pytest.mark.parametrize("where", ["secrets", "environment"])
-def test_the_illinois_family_itself_refuses_a_login_on_any_container(where):
-    # (in a release the guards above it stop first; this pins the family's own, so it holds if it is ever called alone)
-    sys.path.insert(0, HERE)
-    from scraper_families import SHARED_IMAGE_FAMILIES, family_task_definition
-    cur = _current(secrets=_five())
-    entry = {"name": "RDS_PASSWORD", "valueFrom": ARN} if where == "secrets" else {"name": "DATABASE_URL", "value": "x"}
-    cur["containerDefinitions"].append({"name": "log-router", "image": "x/log:1", where: [entry]})
-    with pytest.raises(SystemExit, match="database login"):
-        family_task_definition(cur, SHARED_IMAGE_FAMILIES["il"], None, {"TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI})
-
-
-@pytest.mark.parametrize("bad", ["not-an-arn", "arn:aws:secretsmanager:us-east-1:111122223333:secret:x:key", ARN + ":a:b::"])
-def test_a_bad_legiscan_value_is_refused_without_printing_it(tmp_path, bad):
-    proc, _, il = _il(tmp_path, TASK_LEGISCAN_API_KEY_SECRET_ARN=bad)
-    assert proc.returncode != 0 and il is None and bad not in proc.stdout + proc.stderr
-
-
-def test_the_dry_run_prints_the_illinois_definition_by_names_only_and_writes_nothing(tmp_path):
-    (tmp_path / "cur.json").write_text(json.dumps(_current(secrets=_five())))
-    env = {**os.environ, "TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI}
-    p = subprocess.run([sys.executable, os.path.join(HERE, "scraper_families.py"), "dry", str(tmp_path / "cur.json"), "v99"],
-                       env=env, capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    assert p.stdout.strip() == ("ddp-scrapers-il: image repo/ddp-scrapers:v99, secrets LEGISCAN_API_KEY (<arn>), plain entries KEEP; RDS login: no")
-    assert sorted(os.listdir(tmp_path)) == ["cur.json"]
-
-
-def test_one_release_registers_illinois_last_on_the_same_tag_so_a_failure_there_leaves_the_others_as_before(tmp_path):
-    p, calls = _release_run(tmp_path, env_extra={"TASK_LEGISCAN_API_KEY_SECRET_ARN": LEGI})
-    scratch = tmp_path / "scratch"
-    assert p.returncode == 0, p.stdout[-800:] + p.stderr
-    registers = [c for c in calls if "register-task-definition" in c]
-    assert [c.split("--cli-input-json file://")[1].split()[0].rsplit("/", 1)[1] for c in registers] == [
-        "taskdef-ca-register.json", "taskdef-db-register.json", "taskdef-register.json", "taskdef-ddp-scrapers-il-register.json"]
-    il = json.loads(open(f"{scratch}/taskdef-ddp-scrapers-il-register.json").read())
-    assert il["family"] == "ddp-scrapers-il" and il["containerDefinitions"][0]["image"].endswith("/ddp-scrapers:v70")
-    assert "registered ddp-scrapers-il:7 (rollback: aws ecs deregister-task-definition" in p.stdout and "arn:aws" not in p.stdout
-    assert "run-task" not in "\n".join(calls)
-
-
-def test_the_script_reads_each_shared_image_family_before_building_it():
-    text = _script_text()
-    assert 'scraper_families.py" names' in text and 'taskdef-$FAM-current.json' in text
-    assert "scraper_families.py" in text.split("need_files() {")[1].split("}")[0]   # a clone without it stops before any push
 
 
 # ── OPEN-1148: DDP_CORE_REF pins the core the image carries ───────────────────────────────────────────────────────────

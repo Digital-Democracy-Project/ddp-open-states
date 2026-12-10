@@ -874,18 +874,6 @@ step matters — a newer pip breaks one of the pinned deps' build.
   outside the discipline checklist's resumability/logging/Slack-alert items: it is an operator-run,
   foreground, run-once script whose output *is* the log, and a failure is seen by the person running it.
 
-- **Per-state task families on the shared image (OPEN-1522): `scraper_families.py`** (repo root; tests in `test_deploy_scrapers_image.py`).
-  `SHARED_IMAGE_FAMILIES` (code -> family name + a secret-NAME allowlist; today `il` -> `ddp-scrapers-il`, `LEGISCAN_API_KEY`) is what
-  `deploy-scrapers-image.sh` registers on EVERY release, LAST (after ca, db and `ddp-scrapers`, so a failure there changes nothing earlier): a copy of the NEW `ddp-scrapers` revision
-  (same image tag, roles, logs, size, plain entries) whose `secrets` are replaced by exactly its allowlist, because ECS gives every task of a
-  definition all its secrets (OPEN-639), so a key only one state reads must sit on no other family. The secret's value is an input:
-  `TASK_<NAME>_SECRET_ARN` (a Secrets Manager ARN, or `<arn>:<json-key>::`), or, when not given, the entry the family already has (a later release
-  moves it to the new tag without being told again); with neither, the family is skipped and the script says so (it then stays on its old image).
-  It refuses RDS_*/DATABASE_URL and any plain entry named like a key (`_KEY`, SECRET, PASSWORD, TOKEN: move it to Secrets Manager first, OPEN-880);
-  output carries names only (ARN as `<arn>`). `python3 scraper_families.py dry <ddp-scrapers.json> <tag> [<family.json>]` prints what each
-  would be (no AWS call, nothing written). `built_families()` is what a manifest `scrape.task_family` may name: `test_validate_jurisdictions.py`
-  fails if a state names any other. California's family (own image) is NOT built here and its definition is unchanged. **Do not** hand-copy a
-  family in the console (it would stay on an old image) or add a state's key to `ddp-scrapers`.
 - **The California trial image (OPEN-1017)** — `Dockerfile.california`, `docker-entrypoint-california.sh`,
   `california_trial_taskdef.py` and `deploy-california-trial.sh`, with `test_california_trial.py`. California's scraper does not fetch
   pages: it loads the Legislature's PUBINFO dump (about 1.1 GB zipped; the Legislature's own table and load scripts are
@@ -936,6 +924,7 @@ step matters — a newer pip breaks one of the pinned deps' build.
   forward by `next_revision`) sit in the same embedded Python as the RDS code, and refuse a plain-and-secret overlap on
   `ddp-scrapers` or a leftover name on the DB family. Names only are ever printed; **don't print or log a definition's
   `environment` or `secrets` values, and don't add a second script for this**. Tests: `test_deploy_scrapers_image.py`.
+  **A NEW secrets entry (OPEN-1526; the LegiScan key, Ramon 2026-12-10 "shared main family"):** `ADD_SECRET_ENTRIES=NAME,NAME` + `TASK_<NAME>_SECRET_ARN` (`<arn>:<json key NAME>::`) adds it to `ddp-scrapers` when no entry of that name exists (idempotent: the same value prints "already present"; a different value stops; RDS_*/DATABASE_URL refused). `ddp-scrapers-ca` is copied from the new `ddp-scrapers` revision, so it carries it like the other keys; `ddp-scrapers-db` is untouched. `TASK_<NAME>_SECRET_FROM_ENTRY=<EXISTING_NAME>` (OPEN-1528, PREFERRED: nobody looks an ARN up in AWS) instead takes the live `ddp-scrapers` entry EXISTING_NAME (`<ARN>:<KEY>::`) and builds `<same ARN>:<NAME>::`; all five keys share one secret so any works; exactly one of the two variables; a source that is absent, plain or not `ARN:key::` stops. ECS accepts a Secrets Manager secret only by full ARN in `valueFrom` (a name form is documented for SSM parameters only): do not add one. There is NO per-state family (OPEN-1522's `ddp-scrapers-il` was removed): do not add one.
 - **California bill text comes from the bulk data dump, not from leginfo's web pages (OPEN-1496; core #269 merged as d8719e90, scrapers #533 open; neither in an image yet):** leginfo's
   pages (billPdf.xhtml, billNavClient.xhtml) answer the archive HTTP 403 even with a browser client name (OPEN-1487), but every version's
   text is already in the dump (`bill_xml`). `scrapers/ca/bill_text_store.py` (openstates-scrapers) puts it in the memory bucket at
