@@ -2050,7 +2050,7 @@ ia:
 # Illinois (OPEN-1303, go-live OPEN-1027): entry only, nothing enrolled, NO timing, NO cloud-list entry. PARKED on named votes (Ramon 2026-12-02: "Wait for named votes", OPEN-1135): this entry does NOT make Illinois scrapable or approved. A first scrape or any rollout stays held until named roll-call data exists and Ramon gives a go naming Illinois. Made from `new-jurisdiction il --from-probe` on the 2026-10-31 probe (notes/probe-all-20261031/il on notes/ops-handoff; RED), placed here by hand, then the fields it flags checked against the scraper on openstates-scrapers origin/main be2b2d74 (scrapers/il, repository reader OPEN-1138). The v112 (dev-probe-il-20261201-v112-small) and v119 (dev-probe-il-20261202-v119-100) probe reads are NOT answered by prod on ops-handoff, so nothing here comes from them
 il:
   name: Illinois
-  status: probing
+  status: scraping
   scraper_module: il      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:il/government"
   scrape:
@@ -2065,17 +2065,17 @@ il:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true       # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no il-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2282,7 +2282,7 @@ ak:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1167: none. core ddp/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
+    diff_cleaner: none  # OPEN-1167: none. core origin/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
   chambers:  # OPEN-1167: confirmed by Ramon 2026-12-01 ("Yes, use those names"): Alaska House of Representatives / Alaska Senate; stored as the plain chamber names, like every other bicameral state
     unicameral: false
     upper: Senate
@@ -2863,7 +2863,7 @@ dc:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # core ddp/main has no clean_text for dc. Text noise is not yet measured on DC data
+    diff_cleaner: none  # core origin/main has no clean_text for dc. Text noise is not yet measured on DC data
   chambers:  # OPEN-556: read from the Council's own page https://dccouncil.gov/about-the-council/ (2026-12-02): "Council of the District of Columbia", 13 members (8 ward, 4 at-large, 1 Chairman at-large); one house (unicameral)
     unicameral: true            # one house: its one name is in upper (BROKER-456 reads OpenStates' `legislature` as upper)
     upper: Council of the District of Columbia
@@ -3037,7 +3037,7 @@ co:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1178: none. core ddp/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
+    diff_cleaner: none  # OPEN-1178: none. core origin/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
   chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1178): Senate and House of Representatives are the names OPEN-1018 records, NOT confirmed from a legislature page by this entry (no live read from the Mac, Ramon 2026-11-30). Colorado is bicameral: one General Assembly
     unicameral: false
     upper: Senate

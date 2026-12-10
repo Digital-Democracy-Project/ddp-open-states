@@ -712,6 +712,25 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
+def test_illinois_is_a_scraping_entry_and_nothing_further():
+    """OPEN-1027: the Illinois entry as the manifest-advance PR sets it. NOT live: Ramon 2026-12-08, Illinois does not go
+    live before the LegiScan vote loader is built and deployed; that is a process hold, not a manifest property, so this
+    asserts the configuration only: the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
+    cloud_path, scrape.load_on_fargate), every other enrollment switch off (LegBot and replica_routing included)."""
+    il = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["il"]
+    assert il["status"] == "scraping"
+    assert il["archive"]["enabled"] is True
+    assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
+    assert len(il["enrollment"]) == 9
+    on = {k for k, v in il["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path"}
+    assert il["enrollment"]["legbot_replica"] is False
+    assert il["enrollment"]["replica_routing"] is False
+    assert il["waf"]["fargate_safe"] is True
+    assert il["votes"]["named_votes_source"] == "legiscan"
+    assert (il["chambers"]["upper"], il["chambers"]["lower"]) == ("Senate", "House of Representatives")
+
+
 def test_the_real_manifest_names_each_legislatures_chambers():
     """OPEN-556: the values checked against each legislature's own site (see the PR). Pinned so a wrong edit is seen."""
     with open(DEFAULT_MANIFEST_PATH) as fh:
@@ -1076,3 +1095,84 @@ def test_start_margin_days_rejects_what_is_not_a_whole_number_of_days_from_1_to_
 def test_the_collector_and_the_validator_agree_on_the_largest_margin():
     import cloud_collector
     assert cloud_collector.MAX_START_MARGIN_DAYS == MAX_START_MARGIN_DAYS
+
+
+# --- OPEN-1505: a city is its own entry, keyed <state>-<place>, with a place: open-data id ---------------------------
+# The placeholder lives only here: "xx" is not a state and "sampletown" is not a city. The real manifest holds no city.
+
+def _city_entry(key="xx-sampletown", place=None):
+    entry = _valid_entry()
+    entry["scraper_module"] = key.replace("-", "_")
+    entry["ocd_id"] = f"ocd-jurisdiction/country:us/state:{key[:2]}/place:{place or key[3:]}/government"
+    return entry
+
+
+def test_open1505_a_placeholder_city_entry_validates_next_to_a_state_and_dc():
+    dc = _valid_entry()
+    dc["scraper_module"], dc["ocd_id"] = "dc", "ocd-jurisdiction/country:us/district:dc/government"
+    xx = _valid_entry()
+    xx["scraper_module"], xx["ocd_id"] = "xx", "ocd-jurisdiction/country:us/state:xx/government"
+    assert validate({"xx": xx, "dc": dc, "xx-sampletown": _city_entry(), "xx-sample_town": _city_entry("xx-sample_town")}) == []
+
+
+@pytest.mark.parametrize("key", ["xx-Sampletown", "xx-", "-sampletown", "xxx-sampletown", "x-sampletown", "xx-sample-town",
+                                 "xx-1town", "xx-sample town", "xx-sampletown-"])
+def test_open1505_a_malformed_city_key_is_rejected(key):
+    errors = validate({key: _city_entry()})
+    assert any(e.startswith(f"{key}: ") and ("a city key must be" in e or "jurisdiction key should be" in e) for e in errors), errors
+
+
+@pytest.mark.parametrize("ocd", [
+    "ocd-jurisdiction/country:us/state:xx/place:/government",
+    "ocd-jurisdiction/country:us/state:xx/place:Sampletown/government",
+    "ocd-jurisdiction/country:us/state:xx/place:sample-town/government",
+    "ocd-jurisdiction/country:us/place:sampletown/government",
+    "ocd-jurisdiction/country:us/state:xx/government",          # the state's id on a city key
+    "ocd-jurisdiction/country:us/state:xx/place:sampletown",    # no /government
+    "ocd-jurisdiction/country:us/state:xx/place:sampletown/government/extra",
+])
+def test_open1505_a_malformed_city_ocd_id_is_rejected(ocd):
+    entry = _city_entry()
+    entry["ocd_id"] = ocd
+    assert validate({"xx-sampletown": entry}) == [
+        f"xx-sampletown.ocd_id: a city entry must look like ocd-jurisdiction/country:us/state:<xx>/place:<place>/government, got {ocd!r}"]
+
+
+def test_open1505_the_city_key_and_its_id_must_name_the_same_state_and_place():
+    entry = _city_entry()
+    entry["ocd_id"] = "ocd-jurisdiction/country:us/state:yy/place:sampletown/government"
+    assert validate({"xx-sampletown": entry}) == [
+        "xx-sampletown.ocd_id: names state 'yy' and place 'sampletown' but the key 'xx-sampletown' names state 'xx' and place "
+        "'sampletown'; they must match"]
+    entry["ocd_id"] = "ocd-jurisdiction/country:us/state:xx/place:othertown/government"
+    assert any("names state 'xx' and place 'othertown'" in e for e in validate({"xx-sampletown": entry}))
+
+
+def test_open1505_a_place_id_is_refused_on_a_state_key():
+    entry = _valid_entry()
+    entry["ocd_id"] = "ocd-jurisdiction/country:us/state:xx/place:sampletown/government"
+    errors = validate({"xx": entry})
+    assert len(errors) == 1 and errors[0].startswith("xx.ocd_id: must look like ocd-jurisdiction/country:us/state:<xx>/government")
+
+
+def test_open1505_two_city_entries_may_not_share_an_open_data_id():
+    # a city entry copied under a second key is refused for both reasons: the id does not match the new key, and it is shared
+    c, d = _city_entry(), _city_entry("xx-othertown")
+    d["ocd_id"] = c["ocd_id"]
+    errors = validate({"xx-sampletown": c, "xx-othertown": d})
+    assert ("xx-sampletown, xx-othertown: ocd_id 'ocd-jurisdiction/country:us/state:xx/place:sampletown/government' is used by "
+            "more than one entry; each jurisdiction has its own open-data id") in errors
+    assert any("they must match" in e for e in errors)
+
+
+def test_open1505_state_entries_sharing_an_id_are_left_as_they_were():
+    """Existing behaviour pinned: the state entries' ids are not cross-checked (test fixtures of other suites share one)."""
+    a, b = _valid_entry(), _valid_entry()
+    b["scraper_module"] = "tt"
+    assert validate({"ts": a, "tt": b}) == []
+
+
+def test_open1505_the_real_manifest_holds_no_city_entry():
+    """Phase 1(a) adds the shape only; a real city waits for its own ticket and the owner's go. The ticket that adds the first real
+    city entry removes this guard in the same PR."""
+    assert not [k for k in load_and_validate(DEFAULT_MANIFEST_PATH)[0] if "-" in k]
