@@ -1,0 +1,11 @@
+# Ramon's own words, 12-10 ~23:35 UTC (/go pop-ups in the prod session; the PM's list `802db3a` and relayed words are context)
+
+1. **Kansas people load (OPEN-974): "Yes, trial then ONE load if it reads 489-495 (Recommended)".** People version `60d6121dab7a17f302824a307201a7510e95146e`, separate worktree, `os-people to-database ks --safe` then the real load ONCE only if it reads 489-495 created, no "went missing", no merge line; repeat `--safe` 0/0.
+2. **Settings pull to main `9a7a45ab5010f586d81f048f044049d158aef847` (OPEN-1540, OPEN-974, OPEN-978): "Yes, the pull to 9a7a45ab on an exact seven-value trial (Recommended)".** Host `7b9ac5cf`: exactly seven values (Kansas 5: status probing -> scraping, `load_on_fargate`, `archive.enabled`, `people_refresh`, `cloud_path` on; Alaska 2: status live, `replica_routing` true; Alaska `legbot_replica` stays false); counts live 36 / scraping 15 / probing 1; any other value: STOP. After the Kansas people are loaded. No restart.
+3. **Kansas first scrape (OPEN-974): "Yes, one scrape once people and settings are in (Recommended)".** ONE `POST .../openstates-scrape/ks?sessions=2025-2026` (no `full`, no `skip_people_check`, no retry) after 1 and 2 are read back; image line scrapers `f08d50ed`+/core `9138282`+; stop at the first 403/429/challenge, traceback, zero bills or wrong image.
+4. **Hawaii scrape (OPEN-668, OPEN-1320): "Yes, one Hawaii scrape now (Recommended)".** ONE normal `POST .../openstates-scrape/hi` (no options, no retry), v174 or newer.
+5. **Tennessee LegBot (OPEN-1026): "Yes, trial then ONE real run after Montana ends (Recommended)".** Mac route as Montana's: trial for session 115 must read 62; then ONE real trigger only after Montana's run `legbot-session-3e92a081d281` has ended; no retry.
+6. **Broker release `72a8a3d42c0a937ca781f0e521f8a86e964b8225` (BROKER-765): "Yes, release 72a8a3d4 now, Voatz waived for this release only (Recommended)".** No migration; Stage 0 gates, rollback tags, stop on any failed check; Voatz gate exit 1 waived for this release only; not after 04:30 UTC with the chain still to come.
+Not approved: Illinois, the Hawaii/Arizona/Michigan clean-ups, any Alaska LegBot, anything else. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
