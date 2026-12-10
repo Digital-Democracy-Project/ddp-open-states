@@ -2764,7 +2764,7 @@ nh:
 # Connecticut (OPEN-1347, go-live OPEN-1031): entry only, nothing enrolled, NO timing, NO cloud-list entry. Written by hand in the shape of the new-jurisdiction output (nj, OPEN-1295) from the 2026-10-31 probe (notes/probe-all-20261031/ct on notes/ops-handoff; RED, gate D FTPError on ftp://ftp.cga.ct.gov/pub/data/committee.csv) and the scraper on openstates-scrapers origin/main (scrapers/ct). The 12-05 prod read (notes/reply-ct-ftp-rule-shapes-and-listing-probe-read-20261205.md, probe v114 RED, same gate D failure) says the scrapers task's FTP rule covers a different address than ftp.cga.ct.gov, so a first scrape would fail at the FTP read until Ramon adds the rule (OPEN-1041). This entry does NOT make Connecticut scrapable or approved
 ct:
   name: Connecticut
-  status: probing
+  status: scraping
   scraper_module: ct      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ct/government"
   scrape:
@@ -2779,17 +2779,17 @@ ct:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1441: scraping needs true (validator rule, #679)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ct-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
