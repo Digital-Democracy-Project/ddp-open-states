@@ -712,6 +712,25 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
+def test_illinois_is_a_scraping_entry_and_nothing_further():
+    """OPEN-1027: the Illinois entry as the manifest-advance PR sets it. NOT live: Ramon 2026-12-08, Illinois does not go
+    live before the LegiScan vote loader is built and deployed; that is a process hold, not a manifest property, so this
+    asserts the configuration only: the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
+    cloud_path, scrape.load_on_fargate), every other enrollment switch off (LegBot and replica_routing included)."""
+    il = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["il"]
+    assert il["status"] == "scraping"
+    assert il["archive"]["enabled"] is True
+    assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
+    assert len(il["enrollment"]) == 9
+    on = {k for k, v in il["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path"}
+    assert il["enrollment"]["legbot_replica"] is False
+    assert il["enrollment"]["replica_routing"] is False
+    assert il["waf"]["fargate_safe"] is True
+    assert il["votes"]["named_votes_source"] == "legiscan"
+    assert (il["chambers"]["upper"], il["chambers"]["lower"]) == ("Senate", "House of Representatives")
+
+
 def test_the_real_manifest_names_each_legislatures_chambers():
     """OPEN-556: the values checked against each legislature's own site (see the PR). Pinned so a wrong edit is seen."""
     with open(DEFAULT_MANIFEST_PATH) as fh:
