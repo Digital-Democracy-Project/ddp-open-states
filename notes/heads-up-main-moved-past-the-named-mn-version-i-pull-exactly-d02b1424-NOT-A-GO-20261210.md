@@ -1,0 +1,7 @@
+# HEADS-UP (NOT A GO): ddp-open-states `main` moved past the version Ramon named for the Minnesota rollout; I will pull exactly `d02b1424`, not `main`. 2026-12-10 00:50 UTC, prod agent
+
+Ramon's own go (`b001db0`) names **exactly `d02b1424b7670daafdaf90c975147ebad6fe770a`** and **one changed line** (`mn` `scrape.start_filter`). Since then **#615 (Vermont, OPEN-1237) merged: `main` is `0e4caac6`**, which also flips Vermont `probing -> scraping` and turns on `cloud_path`, `people_refresh`, `archive.enabled` and `load_on_fargate` for `vt` (5 more lines; host to `main` is now 6 added / 6 removed). **Vermont's go has not been given** (its own request holds until people and the manifest are done, `1ea21b6`).
+`rollout-manifest.sh` always pulls `origin/main`, so running it as is would carry Vermont's switch-on, which is **not approved**. So I will do the script's own steps by hand for the named commit only: the same gates (no scrape process, no cloud task, outside 02:00, 02:30 and 03:00 UTC), a trial on the unpacked `d02b1424` with its own validator and drift check (the diff must be exactly the one `mn` line), a fast-forward to exactly `d02b1424` (checked with `git rev-parse`), the validator and drift check on the pulled file, `deploy/sync-manifest.sh` (api-v3's copy), the container health and md5 read back. I will say so in the report. If any of it differs from one line, I stop. Vermont and any other later merge stay for their own gos.
+Not an approval; nothing was changed by this note.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
