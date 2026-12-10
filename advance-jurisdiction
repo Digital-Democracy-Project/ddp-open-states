@@ -13,7 +13,8 @@ Usage:
     advance-jurisdiction <st> scraping [--dry-run] [--manifest PATH]
     advance-jurisdiction <st> live     [--dry-run] [--manifest PATH]
 
-  scraping  (from probing)              status; people_refresh true; archive.enabled true; cloud_path true
+  scraping  (from probing)              status; people_refresh true; archive.enabled true; cloud_path true;
+                                        scrape.load_on_fargate true (OPEN-1441)
                                         (left alone, with a warning, when waf.fargate_safe is false)
   live      (from scraping/validating/  status, and everything `scraping` sets (the same flags; nothing
              archived/paused)           archive-related is added at `live` since OPEN-521: the archive
@@ -51,6 +52,7 @@ _FOR_SCRAPING = [
     ("enrollment", "people_refresh", True),
     ("archive", "enabled", True),
     ("enrollment", "cloud_path", True),
+    ("scrape", "load_on_fargate", True),  # OPEN-1441: no load runs inside ddp-sync (OPEN-1250); new-jurisdiction writes false
 ]
 SETS = {
     "scraping": _FOR_SCRAPING,

@@ -170,6 +170,7 @@ def test_scraping_sets_status_and_the_three_flags_and_nothing_else():
     assert after["enrollment"]["people_refresh"] is True
     assert after["archive"]["enabled"] is True
     assert after["enrollment"]["cloud_path"] is True
+    assert after["scrape"]["load_on_fargate"] is True  # OPEN-1441
     # Everything else is exactly as it was: the decisions that stay human, and the neighbour.
     for human in ("legbot_replica", "embedding", "replica_routing", "search_refresh", "qa_sweep", "api_smoke_test"):
         assert after["enrollment"][human] is False
@@ -252,8 +253,29 @@ def test_a_state_past_probing_must_refresh_people_and_allow_archive(status):
     errors = validate(_entry(status))
     assert any("pa.enrollment.people_refresh" in e and repr(status) in e for e in errors)
     assert any("pa.archive.enabled" in e for e in errors)
-    ok = validate(_entry(status, enrollment__people_refresh=True, archive__enabled=True))
+    ok = validate(_entry(status, enrollment__people_refresh=True, archive__enabled=True, scrape__load_on_fargate=True))
     assert ok == []
+
+
+@pytest.mark.parametrize("status", ["scraping", "live"])
+def test_a_scraping_or_live_state_must_load_on_fargate(status):
+    """OPEN-1441: the validator refuses false (the base fixture is false, as new-jurisdiction writes it)."""
+    ok = dict(enrollment__people_refresh=True, archive__enabled=True)
+    errors = validate(_entry(status, **ok))
+    assert any("pa.scrape.load_on_fargate: must be true" in e and repr(status) in e for e in errors)
+    assert validate(_entry(status, scrape__load_on_fargate=True, **ok)) == []
+
+
+@pytest.mark.parametrize("status", ["probing", "paused"])
+def test_a_probing_or_paused_state_may_load_locally(status):
+    assert validate(_entry(status)) == []
+
+
+def test_live_keeps_the_flag_scraping_set_and_a_rerun_changes_nothing():
+    new, *_ = aj.advance(MANIFEST, "pa", "scraping")
+    live, changes, _, error = aj.advance(new, "pa", "live")
+    assert error is None and _load(live)["pa"]["scrape"]["load_on_fargate"] is True
+    assert aj.advance(live, "pa", "live")[1] == []
 
 
 def test_a_probing_or_paused_state_may_leave_them_off():
@@ -262,7 +284,7 @@ def test_a_probing_or_paused_state_may_leave_them_off():
 
 
 def test_legbot_embedding_and_routing_are_never_required():
-    only_the_required = _entry("live", enrollment__people_refresh=True, archive__enabled=True)
+    only_the_required = _entry("live", enrollment__people_refresh=True, archive__enabled=True, scrape__load_on_fargate=True)
     for human in ("legbot_replica", "embedding", "replica_routing"):
         assert only_the_required["pa"]["enrollment"][human] is False
     assert validate(only_the_required) == []
