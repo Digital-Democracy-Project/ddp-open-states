@@ -2909,7 +2909,7 @@ de:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: true
-    legbot_replica: false
+    legbot_replica: true    # OPEN-1023: HELD, on only after the LegBot sample verdict and the owner's go; LegBot keeps only sessions starting 2027+ or not yet ended (SYNC-243)
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1231: none. No 403, 429 or challenge in the v115 Fargate probe (0 refusals, no error files)
