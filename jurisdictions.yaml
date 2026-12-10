@@ -118,6 +118,9 @@
 # Wed 12-02 12:00 UTC, unless he waives it): staged, not all at once. az was the canary (2026-11-24); stage 1 adds ut, nm, wy, ri, id,
 # ne, nc, la, mo, ms (each with a measured load of 10 minutes or less); the long and large states (fl, va, mi, ma, me, hi, ga, pa and
 # the rest) stay false until stage 1's first run per state has been read and its row counts checked.
+# OPEN-1250 (HELD, prepared 2026-12-07; live only when rolled out on Ramon's go, after the plan's gate: Arizona's two clean
+# scheduled runs plus one full load, Ramon 2026-11-24): the rest of the scraping/live states go true in one batch, so no load runs
+# inside ddp-sync. Only the `probing` states stay false (never scheduled). Per-state waits are unchanged: see the PR body.
 #
 # Every value below was pulled from the real running config on 2026-08-30, not guessed:
 #   - scrape.timeout_s / archive.timeout_s: ddp-sync's SCRAPE_TIMEOUT_S / ARCHIVE_TIMEOUT_S dicts
@@ -179,7 +182,7 @@ us:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -240,7 +243,7 @@ fl:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -303,7 +306,7 @@ wa:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -362,7 +365,7 @@ va:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -424,7 +427,7 @@ mi:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -615,7 +618,7 @@ ma:
     retry: true                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: 86400           # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds (OPEN-476: 24 h, Ramon 2026-11-01)
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -753,7 +756,7 @@ al:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -814,7 +817,7 @@ pa:
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1015,7 +1018,7 @@ ga:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1074,7 +1077,7 @@ nv:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1133,7 +1136,7 @@ or:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false              # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before)
+    load_on_fargate: true               # OPEN-633: ddp-sync runs this state's load as a Fargate task (false = the local load, as before) | flipped OPEN-1250
     session_list_attempts: null      # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1308,7 +1311,7 @@ nd:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1502,7 +1505,7 @@ ok:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1571,7 +1574,7 @@ ky:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1629,7 +1632,7 @@ hi:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1755,7 +1758,7 @@ mt:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1813,7 +1816,7 @@ sc:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -1944,7 +1947,7 @@ me:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2002,7 +2005,7 @@ ia:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2121,7 +2124,7 @@ md:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2253,7 +2256,7 @@ ak:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2311,7 +2314,7 @@ sd:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2354,7 +2357,7 @@ sd:
 # written by new-jurisdiction wv --from-probe notes/probe-all-20261031/wv/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
 wv:
   name: West Virginia
-  status: scraping
+  status: live
   scraper_module: wv      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:wv/government"
   scrape:
@@ -2369,7 +2372,7 @@ wv:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2382,7 +2385,7 @@ wv:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true    # OPEN-1427 (as Maryland OPEN-674: Ramon 2026-12-07, the Mac api-v3 serves every state to LegBot; OPEN-1360 drops the setting). legbot_replica stays false: WV LegBot waits for the 2027 session (Ramon 2026-12-08)
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2427,7 +2430,7 @@ oh:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2538,13 +2541,13 @@ mn:
     load_timeout_s: 604800         # SYNC-228 (HELD DRAFT, Ramon's go): Ramon 12-03: "increase (or eliminate) the limit on the load time as long as the load isn't stalled". 7 days = the largest value the validator accepts. A load prints nothing between start and its summary, so a stall cannot be seen; this is the practical "no limit". The shared limit is 2 h (7200). Evidence: 142 past loads, median 65 s, longest 1,477 s (HI). Needs ddp-sync with SYNC-228 and the validator key (ddp-open-states #612).
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: true           # probe gate B: "votes scraper registered"
-    start_filter: false            # the scraper accepts start= since OPEN-1181 (the 10-31 probe said False, before it); false stays the conservative setting until Ramon turns incremental on
+    start_filter: true             # OPEN-1181 (HELD DRAFT, Ramon's go): the scraper accepts start= since OPEN-1181 (scrapers #410, in image v129; maps it to bill_has_action_since, start minus one day). The collector passes start= only when a watermark from a good run exists, so the first (3-day) load is still a full walk; every run after it walks only bills with a newer last action. Misses edits with no new action line: a periodic full walk (scrape.full_walk) needs a measured full walk first and ddp-sync's global full_walk.enabled, a later step.
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: 259200     # SYNC-157: 72 h alert age for the one-run first load (OPEN-1182/OPEN-1028; Ramon 2026-12-01: one run with a raised limit). 10,470 bills x 22.9 s per bill (v113 probe) = 66.6 h worst case. It is an alert age, not a stop (OPEN-477); the 45 min stall stop still applies. Lower it after the first load
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2602,7 +2605,7 @@ tn:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2877,7 +2880,7 @@ dc:
 # Delaware (OPEN-1231, go-live OPEN-1023): the first full read. Facts from the v115 Fargate probe (prod note 43217ed: YELLOW, 5 bills in 105.9 s, 21.19 s a bill, 101 requests, 4 of 4 vote events with named voters equal to counts, 0 refusals) and scrapers/de on origin/main
 de:
   name: Delaware
-  status: scraping
+  status: live
   scraper_module: de      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:de/government"
   scrape:
@@ -2892,7 +2895,7 @@ de:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: 129600     # SYNC-157: 36 h alert age for the first full walk (OPEN-1231; Ramon said raise it). 21.19 s a bill from the v115 probe (5 bills, about 20 requests a bill) gives about 8.7 h; the 101-bill v108 run points at 18 to 26 h, so 36 h covers the worst case with margin. It is an alert age, not a stop (OPEN-477); the 45 min stall stop still applies. Lower it after the first walk; use the v117/v119 100-bill seconds per bill when they are read
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -2905,7 +2908,7 @@ de:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2950,7 +2953,7 @@ ar:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -3067,7 +3070,7 @@ tx:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
@@ -3168,13 +3171,13 @@ ny:
 # written by new-jurisdiction from /private/tmp/claude-502/-Users-agentsmith-Developer-repos-ddp-open-states/0eba40dc-d59f-431b-8712-c7104d68b45b/scratchpad/ca/probe/result.json on 2026-12-02 (OPEN-461)
 ca:
   name: California
-  status: probing
+  status: scraping
   scraper_module: ca      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ca/government"
   scrape:
     allow_duplicates: false
-    task_family: ddp-scrapers-ca   # OPEN-1136/OPEN-1131: own task family (MariaDB inside the task). HOLD: ddp-sync with SYNC-217 (ac90bcf) must be live first
-    probe_urls: [https://downloads.leginfo.legislature.ca.gov]   # OPEN-887: the host the scraper reads (scrapers/ca/download.py BASE_URL: the PUBINFO dump); leginfo.legislature.ca.gov is only linked, never fetched
+    task_family: ddp-scrapers-ca   # OPEN-1136/OPEN-1131: own task family (MariaDB inside the task). SYNC-217 (ddp-sync ac90bcf) has been live since ddp-sync 098e8dd (prod 2026-12-04), so the family is read by the launcher
+    probe_urls: [https://downloads.leginfo.legislature.ca.gov]   # OPEN-887: the host the scraper reads (scrapers/ca/download.py BASE_URL: the PUBINFO dump); the scraper's session check also reads leginfo.legislature.ca.gov/bilinfo.html (2026-12-08 read, OPEN-1066 comment 28894)
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ca-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
@@ -3184,25 +3187,25 @@ ca:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1192: true with status scraping (OPEN-1441 validator); same as #652 flips every scraping state
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ca-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW
-    fargate_safe: true  # NEEDS HUMAN REVIEW
+    profile: none  # NEEDS HUMAN REVIEW (proposed none: the 12-08 v153 probe made 0 HTTP requests to a legislature site, no 403/429; the dump download by wget got 200 in the 11-30 trial. Caveat: leginfo answers a default Python client name with a Cloudflare challenge, error 1010)
+    fargate_safe: true  # NEEDS HUMAN REVIEW (proposed true: trial 2 and the v153 probe both finished on Fargate; family ddp-scrapers-ca)
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
     requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
     max_consecutive_blocks: null
@@ -3210,8 +3213,8 @@ ca:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
-  chambers:  # OPEN-556: Senate / Assembly. NOT read from the legislature's site (no live reads from the Mac, 2026-12-02): rests on the scraper's own chamber wording ("Assembly" in the California legislative database / scrapers/ca). Recheck against leginfo.legislature.ca.gov on Fargate or via the prod agent.
+    diff_cleaner: none  # NEEDS HUMAN REVIEW (proposed none, not measured: no California text is stored yet; revisit after the first scrape, checklist text checks)
+  chambers:  # OPEN-556: Senate / Assembly. Read on the legislature's own pages 2026-12-08 (OPEN-1066 comment 28894): "California State Senate" (40 senators), "California State Assembly" (80 members); matches the scraper's wording.
     unicameral: false
     upper: Senate
     lower: Assembly
@@ -3227,7 +3230,7 @@ ca:
 # Vermont (OPEN-1236, go-live OPEN-1068): entry only, nothing enrolled. Facts from the v110 and v117 Fargate probes (prod reads d3f5211 and the 12-02 60-bill reply: 60 bills in 370 s, gates A-D F I pass, no 403/429) and scrapers/vt on origin/main 33d16e74f
 vt:
   name: Vermont
-  status: probing
+  status: scraping
   scraper_module: vt      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:vt/government"
   scrape:
@@ -3242,17 +3245,17 @@ vt:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: true = the load runs as a Fargate task (OPEN-1250); required for scraping/live (OPEN-1441)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no vt-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -3300,7 +3303,7 @@ wi:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250 (wi became scraping in #661)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:

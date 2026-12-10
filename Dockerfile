@@ -72,6 +72,8 @@ RUN python3 -m venv /opt/venv \
 #      the final image. Removing .git right after the install (still in the builder stage, so
 #      it never occupies a final-image layer) is what actually keeps the token out, not the
 #      secret mount alone.
+# OPEN-1478: the scrapers commit is written the same way, to /opt/openstates-scrapers/DDP_SCRAPERS_COMMIT, so cloud_collector's
+# start-up line can name it.
 # OPEN-579: the core commit is written to /opt/openstates-core/DDP_CORE_COMMIT before .git is deleted, so the
 # image records which core it carries (check-core-pin-drift.py compares it with the core installed in api-v3).
 ARG OPENSTATES_CORE_REF=main
@@ -94,6 +96,7 @@ RUN --mount=type=secret,id=github_token \
         "https://x-access-token:${TOKEN}@github.com/Digital-Democracy-Project/openstates-scrapers.git" \
         /opt/openstates-scrapers && \
     git -C /opt/openstates-core rev-parse HEAD > /opt/openstates-core/DDP_CORE_COMMIT && \
+    git -C /opt/openstates-scrapers rev-parse HEAD > /opt/openstates-scrapers/DDP_SCRAPERS_COMMIT && \
     rm -rf /opt/openstates-core/.git /opt/openstates-scrapers/.git
 
 # Editable install for openstates-core only (so DDP's patches take effect, exactly as this
@@ -178,7 +181,9 @@ WORKDIR /app
 # cloud_people_refresh.py (OPEN-882) is the weekly people refresh as a task: RUNNER_SCRIPT=cloud_people_refresh.py with
 # `<run_id> <state>[,<state>...]` downloads the (public) people repo at start and runs `os-people to-database` per state, writing
 # a per-state JSON result to S3 for ddp-sync to read.
-COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh docker-entrypoint.sh ./
+# cloud_session_list_check.py (OPEN-1475) is the read-only session-list pre-flight as a task (RUNNER_SCRIPT=cloud_session_list_check.py,
+# `<run_id> <state>[,<state>...]`): core's check_session_list() per state, a per-state JSON result to S3; no database login.
+COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_session_list_check.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 
 # Found live 2026-09-09: cloud_archiver.py's archive_bill_versions() (openstates-core) creates
