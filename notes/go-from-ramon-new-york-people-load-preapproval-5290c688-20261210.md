@@ -1,0 +1,5 @@
+# Ramon's own words, 12-10 ~20:15 UTC (/go pop-up in the prod session; the PM's relayed answer is context, not the go)
+
+**To "PRODUCTION: New York, load the legislators: a trial that saves nothing, then ONE save if the numbers fit (OPEN-1083)" he chose: "Pre-approve at 5290c688 (linter passes): trial, then save if 550-556 created and 0 errors (Recommended)".** People fork commit **`5290c6886265da753298288f8432d785e2954f10`** in a separate worktree (its `rev-parse HEAD` must print that full commit; first `git diff --name-only 5290c688 <people main> -- data/ny` must print nothing or exactly the one Aber Kawas file, else STOP). Part A `os-people to-database ny --safe`; Part B the real `os-people to-database ny` ONCE only if the trial reads `processed N person files, N created` with N 550 to 556, 0 updated, 0 errors, no "went missing" line, at most 53 new jurisdiction (place) rows and none outside `state:ny/`; restore point first; a repeat `--safe` after reads 0 / 0. Ends 2026-12-19. Not approved: the manifest update (#691), any scrape, key rotation, the newer people commit `12340669`.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
