@@ -350,10 +350,10 @@ should reuse rather than reimplement:
   git push origin --delete <branch>                   # remote
   git branch -d <branch>                               # local, each checkout that has it
   ```
-  `<fork-main>` is `origin/main` for `openstates-scrapers`, `ddp/main` for `openstates-core`'s
-  dev checkout specifically (its `origin`/`ddp` remotes are still the pre-2026-08-01 reversed
-  naming — see the remote-convention bullet above; the production checkout uses `origin/main`
-  for both repos). If the branch isn't yours, or you're not sure it's genuinely abandoned
+  `<fork-main>` is `origin/main` for `openstates-scrapers` and `openstates-core` (the dev core
+  checkout's remotes were swapped to the convention on 2026-12-10, AGENTS-335; before that its
+  fork remote was `ddp`, so older notes may say `ddp/main`; the production checkout always
+  used `origin/main` for both repos). If the branch isn't yours, or you're not sure it's genuinely abandoned
   (not just merged), ask before deleting rather than sweeping it in. GitHub's own
   "automatically delete head branches" repo setting would make this automatic instead of
   manual, but as of 2026-08-21 it's off on every DDP fork checked (`openstates-core`,
