@@ -924,7 +924,7 @@ step matters — a newer pip breaks one of the pinned deps' build.
   forward by `next_revision`) sit in the same embedded Python as the RDS code, and refuse a plain-and-secret overlap on
   `ddp-scrapers` or a leftover name on the DB family. Names only are ever printed; **don't print or log a definition's
   `environment` or `secrets` values, and don't add a second script for this**. Tests: `test_deploy_scrapers_image.py`.
-- **California bill text comes from the bulk data dump, not leginfo (OPEN-1496; PRs open, not merged, not in an image):** leginfo's
+- **California bill text comes from the bulk data dump, not leginfo (OPEN-1496; core #269 merged as d8719e90, scrapers #533 open; neither in an image yet):** leginfo's
   pages (billPdf.xhtml, billNavClient.xhtml) answer the archive HTTP 403 even with a browser client name (OPEN-1487), but every version's
   text is already in the dump (`bill_xml`). `scrapers/ca/bill_text_store.py` (openstates-scrapers) puts it in the memory bucket at
   `<MEMORY_PREFIX>/ca/_bill_text/<bill_version_id>.xml` and lists a `text/xml` version link (address `https://downloads.leginfo.legislature.ca.gov/
