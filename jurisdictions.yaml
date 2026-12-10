@@ -2282,7 +2282,7 @@ ak:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1167: none. core ddp/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
+    diff_cleaner: none  # OPEN-1167: none. core origin/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
   chambers:  # OPEN-1167: confirmed by Ramon 2026-12-01 ("Yes, use those names"): Alaska House of Representatives / Alaska Senate; stored as the plain chamber names, like every other bicameral state
     unicameral: false
     upper: Senate
@@ -2456,7 +2456,7 @@ oh:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-994: none. core ddp/main has no clean_text in openstates/ddp_states/oh.py (only readers(): the HTML reader); text noise is not measured on Ohio data yet
+    diff_cleaner: none  # OPEN-994: none. core origin/main has no clean_text in openstates/ddp_states/oh.py (only readers(): the HTML reader); text noise is not measured on Ohio data yet
   chambers:                    # OPEN-556/OPEN-994: confirmed by Ramon 2026-12-01 ("Yes: SD and OH House of Representatives, WV House of Delegates"): Senate and House of Representatives
     unicameral: false
     upper: Senate
@@ -2863,7 +2863,7 @@ dc:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # core ddp/main has no clean_text for dc. Text noise is not yet measured on DC data
+    diff_cleaner: none  # core origin/main has no clean_text for dc. Text noise is not yet measured on DC data
   chambers:  # OPEN-556: read from the Council's own page https://dccouncil.gov/about-the-council/ (2026-12-02): "Council of the District of Columbia", 13 members (8 ward, 4 at-large, 1 Chairman at-large); one house (unicameral)
     unicameral: true            # one house: its one name is in upper (BROKER-456 reads OpenStates' `legislature` as upper)
     upper: Council of the District of Columbia
@@ -3037,7 +3037,7 @@ co:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1178: none. core ddp/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
+    diff_cleaner: none  # OPEN-1178: none. core origin/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
   chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1178): Senate and House of Representatives are the names OPEN-1018 records, NOT confirmed from a legislature page by this entry (no live read from the Mac, Ramon 2026-11-30). Colorado is bicameral: one General Assembly
     unicameral: false
     upper: Senate
