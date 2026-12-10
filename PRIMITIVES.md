@@ -924,6 +924,15 @@ step matters — a newer pip breaks one of the pinned deps' build.
   forward by `next_revision`) sit in the same embedded Python as the RDS code, and refuse a plain-and-secret overlap on
   `ddp-scrapers` or a leftover name on the DB family. Names only are ever printed; **don't print or log a definition's
   `environment` or `secrets` values, and don't add a second script for this**. Tests: `test_deploy_scrapers_image.py`.
+- **California bill text comes from the bulk data dump, not leginfo (OPEN-1496; PRs open, not merged, not in an image):** leginfo's
+  pages (billPdf.xhtml, billNavClient.xhtml) answer the archive HTTP 403 even with a browser client name (OPEN-1487), but every version's
+  text is already in the dump (`bill_xml`). `scrapers/ca/bill_text_store.py` (openstates-scrapers) puts it in the memory bucket at
+  `<MEMORY_PREFIX>/ca/_bill_text/<bill_version_id>.xml` and lists a `text/xml` version link (address `https://downloads.leginfo.legislature.ca.gov/
+  pubinfo_load.zip?bill_version_id=<id>`, never fetched). openstates-core's `ddp_states/ca.py` makes `_fetch_bytes` read that object
+  (bucket and prefix from `MEMORY_BUCKET`/`MEMORY_PREFIX`), `fulltext/ca.py` turns the XML into lines with the shared `xml_tree_to_lines`
+  (as Utah and Congress), and the archive records media type `text/xml`; California's `application/pdf` and `text/html` links are `DoNotDownload`.
+  The scraper and core must ship in the same image (an old core would try to download the dump zip for the new link). **Do not** add a second
+  California text path or fetch `faces/*.xhtml` from the archive.
 
 ## `legiscan_dataset.py` — the weekly LegiScan dataset fetch before a scrape (repo root, OPEN-1421)
 
