@@ -217,11 +217,14 @@ def test_the_launcher_passes_each_url_as_one_argument_only_when_asked_for():
 def test_the_launcher_refuses_before_aws_what_cannot_run(tmp_path):
     seven = [f"https://{HOST}/{n}" for n in range(7)]
     with patch.object(pof, "_ecs_client", side_effect=AssertionError("refused before AWS")):
-        for argv in (["ks", "--dry-run", "--browser-pages", *seven], ["--all", "--dry-run", "--browser-pages", HOME],
-                     ["ks", "oh", "--dry-run", "--browser-pages", HOME], ["ks", "--dry-run", "--browser-pages", HOME, "--save-pages", HOME]):
+        # OPEN-1238: ks is fargate_safe: false, so every ks call carries --browser-cookies (the one way past the refusal); without it
+        # each of these would exit on that refusal and never reach the rule the line is there to test
+        for argv in (["ks", "--dry-run", "--browser-cookies", "--browser-pages", *seven], ["--all", "--dry-run", "--browser-pages", HOME],
+                     ["ks", "oh", "--dry-run", "--browser-cookies", "--browser-pages", HOME],
+                     ["ks", "--dry-run", "--browser-cookies", "--browser-pages", HOME, "--save-pages", HOME]):
             with pytest.raises(SystemExit):
                 pof.main(argv)
-        assert pof.main(["ks", "--dry-run", "--browser-pages", *URLS]) == 0
+        assert pof.main(["ks", "--dry-run", "--browser-cookies", "--browser-pages", *URLS]) == 0
 
 
 def test_no_page_gets_more_than_the_page_limit_or_what_is_left_of_the_run_limit(tmp_path):

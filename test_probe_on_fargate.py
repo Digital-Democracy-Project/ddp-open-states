@@ -96,7 +96,7 @@ def test_refused_states_agrees_with_the_real_manifest():
 
     manifest, problems = load_and_validate(pof.HERE + "/jurisdictions.yaml")
     assert not problems, problems
-    assert pof.refused_states(manifest) == {"mi"}
+    assert pof.refused_states(manifest) == {"mi", "ks"}  # OPEN-1238: ks's cookie is minted on the Mac (fargate_safe: false)
 
 
 # ── what each task is told to run ────────────────────────────────────────────
