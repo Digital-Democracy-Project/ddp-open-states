@@ -813,7 +813,7 @@ scraping WITHOUT voter names (counts only)`.
 2. **ONE task definition carries it (OPEN-639's rule: ECS gives every task from a definition all its secrets).** The fetch runs inside the collection task,
    so the definition is **Illinois's collection family** (the code does not enforce that; the family must be one no other state's task is set to run on) (a new family used by Illinois's collection only, not the shared family, not any load, archive or
    other state's task), set for the state with the existing `scrape.task_family` manifest value (OPEN-1136). Its `secrets` list gets
-   `{"name": "LEGISCAN_API_KEY", "valueFrom": "<the secret's ARN>"}`; the task role needs `secretsmanager:GetSecretValue` on that one secret. Nothing else about
+   `{"name": "LEGISCAN_API_KEY", "valueFrom": "<the secret's ARN>"}`; the execution role needs `secretsmanager:GetSecretValue` on that one secret. Nothing else about
    the definition changes. Note: the scrape process shares that container (the collector removes the key from the scraper's own environment, but it is in the
    task's); if Ramon wants the key out of the scrape's container entirely, a separate fetch-only task that writes the zip to the bucket first is the other
    shape (it needs ddp-sync to run two tasks, not built here).
