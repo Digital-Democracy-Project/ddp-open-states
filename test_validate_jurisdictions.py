@@ -663,12 +663,13 @@ def test_connecticut_is_a_probing_entry_that_enrolls_nothing():
 def test_new_jersey_is_a_scraping_entry_and_nothing_further():
     """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held-draft PR #672 sets it. The hold (no rollout before the
     people load and Ramon's go naming New Jersey) is a process hold, NOT a manifest property: this asserts the configuration
-    only. It checks the four lines advance-jurisdiction sets and that every other enrollment switch stays off, LegBot
+    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot
     (legbot_replica) and replica_routing included (Ramon 2026-12-08: New Jersey LegBot stays OFF until 2027 bills), plus
     the inputs Ramon accepted 2026-12-08."""
     nj = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["nj"]
     assert nj["status"] == "scraping"
     assert nj["archive"]["enabled"] is True
+    assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nj["enrollment"]) == 9
     on = {k for k, v in nj["enrollment"].items() if v}
     assert on == {"people_refresh", "cloud_path"}
