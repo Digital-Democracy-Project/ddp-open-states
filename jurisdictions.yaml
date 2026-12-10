@@ -1519,7 +1519,7 @@ ok:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: true
-    legbot_replica: true    # OPEN-1325: HELD until Ramon's go naming Oklahoma (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
+    legbot_replica: true    # OPEN-1325: set by PR #638, merged 2026-12-06 (legbot_replica only; replica_routing was set separately by PR #684)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
