@@ -2309,6 +2309,18 @@ scope line was deliberate, not an oversight.
   `test_validate_jurisdictions.py`). Catches duplicate YAML keys explicitly — plain PyYAML
   silently lets a later duplicate key win, which would otherwise make a manifest entry disagree
   with itself with no error.
+  **OPEN-1505 (PLAN-municipal-pilot-dc.md section 8 Phase 1(a); the owner's decision 2026-12-08, Q1/Q2): the manifest shape for a CITY.** A city is its
+  own entry, keyed `<two-letter state>-<place>` (lowercase; the place is the open-data place slug: letters, digits, underscores, a
+  letter first; e.g. `xx-sampletown`) and carrying `ocd_id: ocd-jurisdiction/country:us/state:<xx>/place:<place>/government`. A key with a
+  hyphen is a city key and is checked by `CITY_KEY_RE` / `CITY_OCD_ID_RE`: the id must be the `place:` form and must name the same
+  state and place as the key, and a `place:` id on a state key is still refused. Every other key (`fl`, `us`, `dc`) is read exactly as
+  before (`dc` keeps its key and its `district:dc` id), so the 52 real entries validate byte-for-byte as before. New check: two city
+  entries may not share one `ocd_id` (state entries are not cross-checked, as before). Nothing in the real `jurisdictions.yaml` is a city (a test pins that); the
+  placeholder `xx-sampletown` lives only in `test_validate_jurisdictions.py`. **Not built (do not add here):** a parent-state, layer
+  list or seat-name field (no reader exists yet; they come with the BROKER layers-as-data ticket), and the other two-letter readers:
+  `cloud_people_refresh.STATE_RE`, `cloud_session_list_check.STATE_RE`, `qa_primitives.ocd_jurisdiction_id()` (a state code in, a
+  state/territory/district id out), and the sibling repos' two-letter patterns (SYNC, BROKER, NEXT tickets). A city is therefore not yet
+  runnable through those readers; this change only lets the manifest hold it.
 - **`jurisdiction-field.sh`** — the bash-3.2-safe read helper (this Mac's bash is frozen at
   3.2.57, see the discipline checklist below) other scripts and the probe read a field through,
   rather than each hand-rolling its own YAML parsing. Rejects a request for a block-shaped path
