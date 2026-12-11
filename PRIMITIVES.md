@@ -1124,6 +1124,18 @@ we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -
 Tier 2 reads each bill from the one of our sessions that holds it. Add a row here for the next
 legislature or state; don't add a second session-name mapping elsewhere.
 
+**Unique vote keys across sessions from govbot (OPEN-1547).** The Stage 3 "unique vote keys" gate used to say SKIPPED (one stored
+session with votes) or NOT RUN (no stored vote has a `dedupe_key`, OPEN-1081) from the database alone. It now falls back to
+`govbot_vote_key_collisions(st)` over every session folder in `~/.govbot-data/<st>-legislation/.../sessions/*/bills/*/vote_event_logs.jsonl`
+(local clone only: no clone/fetch, no network, nothing written). Identity key = the event's `dedupe_key`; with none, a derived key:
+bill folder + chamber + start date + motion text + result + yes/no counts (`_govbot_event_identity_key()`). Rule as the database
+gate: a key may belong to one (session, bill) pair only; govbot rescrape copies of one vote are one pair. A derived key names the
+bill, so it only collides across sessions and cannot tell two same-day same-tally votes on one bill apart (Alaska). Result:
+PASS / FAIL with counts and 2 examples; `NOT RUN: <reason>, and govbot has no vote data` only when there is no clone or no vote
+line (TX, VT on 2026-12-11). Used by database mode and `--api-url` mode alike. A database answer (two or more keyed stored
+sessions) still wins and govbot is not read. Do not add a second govbot vote reader: `_load_govbot_vote_events()` shapes events for
+the coverage check, this one reads only the identity fields.
+
 **`--api-url` (OPEN-958): the same gates and the govbot coverage check through api-v3, no database login.**
 `python3 quality_check.py --structural <st> --api-url [URL] --openstates-core-root DIR --core-commit SHA` (also
 `--coverage <st> <session> --api-url`). It reads only HTTP GETs on api-v3 (default `http://localhost:8002`; key from
