@@ -1,0 +1,78 @@
+# REQUEST (NOT A GO; Parts 0 and 2a are read-only, Parts 1 and 3 HOLD for Ramon's own go): core release `50e7a6a8` for api-v3 and ddp-sync, then Connecticut `refresh-extraction` (dry run first, the save holds). OPEN-1542, OPEN-1031, OPEN-1535. 2026-12-11, /onboard-state CT (Broker Upgrades), written on the PM's ask
+
+Nothing in this note is a go. No hosts, keys or secrets. The broker is not touched; this is not a broker release.
+
+## What I need from you
+1. **Part 0, read-only, now:** the gates in "Part 0" below; report each line.
+2. **Part 1 (core release: api-v3 production copy, then ddp-sync) HOLDS** for a `go-` note quoting Ramon's own words, naming this file and core `50e7a6a86031a0a7ce91d58af7cd8ec351e037fc`. Two separate steps, api-v3 first.
+3. **Part 2a (the Connecticut dry run, read-only) may run as soon as the host's core is `50e7a6a8`** (after Part 1) **or on a throwaway export of it** (Route B below). Report the exact lines.
+4. **Part 3 (the save) HOLDS** for Ramon's own go quoting the dry-run numbers; run it only if your dry run reads the numbers in Part 2.
+5. **Part 4:** after the save, a second dry run must read 0 stale; then I re-run the Connecticut recompute trial of `9f85a434` (your reply `3ea2cea`) on the new text.
+
+## What and why (plain words)
+Core PR #286 (OPEN-1542) makes the Connecticut reader drop the leftover junk the first full archive showed (LCO footers, covers, "Statement of Purpose", "Governor's Action", fiscal-note blocks) and keep table figures. The 3,099 Connecticut documents stored after your archive run (`5c7bd6d`) were read by core `9138282`, so they still hold that junk. `refresh-extraction` re-reads the archived bytes with the new reader, rewrites the stale text, then recomputes that bill's comparisons. Core PR #285 (OPEN-1535) reads New Jersey's reprint names ("Reprint SBA 6/28/26 1R") as the amendment stage.
+
+**Where the tool runs (read from code and from your own notes, not guessed):** `os-text-extract refresh-extraction` is a core command. It runs on the host **inside ddp-sync's container, with the core that container carries** (your SC reports `d6907a7` and `322f5c2`; your Connecticut recompute reply `3ea2cea` printed the proof line under the container's own core path). It does NOT run from api-v3's container and not from the scrapers image. RUNBOOK ("EC2 production host's tool venv"): "the prod agent's one-off passes ... each runs with a throwaway worktree of the target core on `PYTHONPATH`, in front of the checkout; that stays the way to pick the core". So there are two routes to run it on `50e7a6a8`:
+* **Route A (the PM's plan):** do the core release (Part 1) so the ddp-sync container itself carries `50e7a6a8`; then run the command as for any other state, no `PYTHONPATH`.
+* **Route B (South Carolina precedent, `322f5c2`, Ramon approved that route once):** do not move ddp-sync; run the same command with a throwaway `git archive` export of `50e7a6a8` on `PYTHONPATH`, printing `openstates.__file__` from it. **Route B needs no restart at all.** It reads the same on a dry run. The core release is then needed only for api-v3 (New Jersey's stage and Connecticut's stages are computed on read in api-v3) and for ddp-sync's own loads, and it can wait for a quiet window.
+I recommend Route A only if Ramon wants the release anyway; **a refresh does not need it.** Say which route you used.
+
+## The exact code
+* **Core:** `DDP_CORE_SHA=50e7a6a86031a0a7ce91d58af7cd8ec351e037fc` (prod now: `9138282007c13c00449a3a7b4463890a842051ee`, your `bd69266`). `9138282` is an ancestor (MEASURED). The diff is **exactly 6 commits**: `9adf485d` + `f6c800c3` + merge `8c745432` (#285 New Jersey, OPEN-1535) and `2e1abc97` + `73d84044` + merge `50e7a6a8` (#286 Connecticut, OPEN-1542). Files changed: `ddp_states/ct.py`, `ddp_states/nj.py`, three test files, CHANGELOG. **#284 is not in it.** No other state's file changes.
+* **api-v3 code:** unchanged: checkout stays at `e2465afe2bb4982124f003d4c6ce6245414d4cd0` (your `bd69266`). Core-only rebuild. Anywhere else: STOP.
+* **ddp-sync `DDP_SCRAPERS_SHA`:** RUNBOOK (SYNC-188) says the same scrapers commit as the live image. **The live image is now v178 (scrapers `e44a05a4abfd599d33f528b147ebe1fde56f882e`, PM note `a44f349c`); ddp-sync was last built with `f08d50ed8fc508fc980c4ff6b39994b7bc3eab90`.** So Part 1b changes ddp-sync's scrapers pairing too, not only core. I have NOT proved `e44a05a4` equals v178's files (RUNBOOK's three-line check is the PM's, it needs the image on the Mac). **Do Part 1b only after the PM posts that proof, with the commit it names;** if the PM names `f08d50ed` again, use that. `check-scraper-imports.sh` in the build stops a wrong pair.
+* **The scrapers image:** NOT built here. The PM builds an image pinned to `50e7a6a8` (`DDP_CORE_REF`) **only after Part 1 is scheduled**, so the three pins stay equal. Until then the live image (v178) carries `9138282`.
+
+## Part 0: gates (read-only, report each line)
+* **G1 code:** `git rev-parse HEAD` of the api-v3 checkout reads `e2465afe...`, `git status --short` empty; `check-core-pin-drift.py --print-image-core` and the api-v3 and ddp-sync container records as printed (expected `9138282` for both).
+* **G2 nothing in flight:** no scrape, import, archive, load, recompute, people load, rebuild or restart for any state; **list ddp-sync's in-flight jobs by name** (a ddp-sync restart resumes them as "orphaned"; last release resumed 7); no ddp-sync job in the last 10 to 12 minutes; none due in the next 10 (read the schedule).
+* **G3 window (UTC):** not Sunday 12-13 from 02:00; not within 20 minutes of the nightlies (WA 02:30, USA 03:00, PA 04:00); not the weekly 12:00 slots (Mon ma; Tue va ut; Wed az nc; Thu la ne; Fri al ga; Sat nv or); avoid the broker's scorecard chain 05:00 to about 07:00.
+* **G4 restore point:** record "now" (UTC; the host cannot read the RDS latest restorable time). Part 1 writes no data; Part 3 does.
+* **G5 baselines on production, counts only:** Connecticut documents 3,099 (1,283 bills, session `2026`), `is_error` 0, empty `raw_text` 0; for one Connecticut and one New Jersey bill with more than one version, `GET /bills/<st>/<session>/<id>?include=versions`: versions and how many have `version_stage` "unknown"; the same for one UT, one FL, one WA bill (compared identical after).
+
+## Part 1 (write; HOLDS for a go): the core release, copied from your `b6a40f8` and `bd69266`
+**1a. api-v3 production copy (`api` only), first.** Gates: Part 0 as expected. api-v3 is non-200 for about 7 to 9 s during the swap (7.1 s and 9.1 s last two times) and the broker reads it.
+1. Rollback point: tag the running image `ddp-openstates-api:pre-api-v3-core50e7a6a8`, record its id.
+2. Build `api` only: `DDP_CORE_SHA=50e7a6a86031a0a7ce91d58af7cd8ec351e037fc docker-compose -f /opt/ddp-open-states/deploy/docker-compose.rds.yml build api` (the build imports the app last, OPEN-616: a failure leaves the running container untouched). Report the core record read from the built image.
+3. In-flight check right before the swap; recreate **`api` only** (`up -d --no-deps --no-build api`); `healthz` 200.
+4. **Gate:** `python3 check-core-pin-drift.py --image-core 50e7a6a86031a0a7ce91d58af7cd8ec351e037fc --container <api-v3 container>`: paste the lines. **Here `--image-core` states the core the PM's image will be pinned to; the live image still carries `9138282`, so this check does not prove the image side until the PM's pinned image is registered.** Only acceptable mismatch before 1b: ddp-sync. Any other sha: STOP; do not rebuild at another sha.
+5. **Checks (names and counts only):** `healthz` 200 and no new errors in api-v3 and broker web logs for 6 minutes; the three `/bills` totals (UT 1,016, FL 1,897, WA 3,411 at the last read) and `/ddp/bill-counts` unchanged; the UT, FL, WA control bills' versions JSON identical to G5; the New Jersey bill's reprint versions now carry a stage (fewer "unknown"); a South Carolina bill (S 346) unchanged.
+6. **Rollback, only on a failed gate or check:** retag the `pre-` image as `ddp-openstates-api:local`, recreate `api` only, `healthz`, report.
+
+**1b. ddp-sync on EC2, its OWN step (and its own go line naming ddp-sync).** Only if nothing still holds ddp-sync, no cloud load running. **What is interrupted, in plain words:** ddp-sync restarts (about 1 to 2 minutes unhealthy); scheduled jobs are paused while it is down and the schedule reloads on start (44 jobs last time); every pipeline in flight (collection, archive, LegBot) is stopped and RESUMED by ddp-sync at start ("orphaned by a previous restart"); a state's scrape that Fargate is running keeps running. No new pipeline starts by itself. Public API, broker and website are not interrupted by this step. Rollback tag `docker tag ddp-sync:prod ddp-sync:pre-core50e7a6a8`; in `/opt/ddp-sync`: `DDP_CORE_SHA=50e7a6a86031a0a7ce91d58af7cd8ec351e037fc DDP_SCRAPERS_SHA=<the PM-proved commit above> docker-compose -f infrastructure/docker-compose.prod.yml build ddp-sync`; recreate `ddp-sync` only; then the drift check with `--sync-container ddp-sync-ddp-sync-1`. **Expected: ddp-sync's core and scrapers records print; api-v3 and ddp-sync both `50e7a6a8`.** Report the exact lines and **the jobs resumed**, each read to its closing line, and that the core-match check printed no other sha. Rollback: retag `ddp-sync:pre-core50e7a6a8` as `ddp-sync:prod`, recreate `ddp-sync` only.
+
+## Part 2: Connecticut refresh-extraction DRY RUN (read-only; no go needed)
+Run only after Part 0 and (Route A) Part 1b, or Route B with the throwaway export. Print `python -c "import openstates; print(openstates.__file__)"` first: the path must be the export or `/opt/openstates-core` at `50e7a6a8`; and prove the rule is present: `grep -ci "statement of purpose" <that core>/openstates/ddp_states/ct.py` must read 4 (it reads 1 in `9138282`'s file).
+```
+os-text-extract refresh-extraction ct --dry-run      # whole state; session 2026 is the only session; `--session 2026` reads the same
+```
+Flags (read from the code): `--session <id>` limits to one session; `-n <count>` limits the bills (testing only); `--commit/--dry-run`, default dry run. The dry run writes nothing: every write sits after `if not commit: continue`; the S3 fallback is read-only (`GetObject`).
+**Measured on the Mac replica with core `50e7a6a8`, the same 3,099 documents read from the local archive copy, run twice, identical:**
+```
+ct: [DRY RUN] bills_with_stale_docs=699 stale_docs=800 diffs_would_change=667 docs_skipped=0 docs_refused=0
+```
+Same command with core `9138282` on the same data: `bills_with_stale_docs=0 stale_docs=0 diffs_would_change=0 docs_skipped=0 docs_refused=0` (so the 800 are all the effect of #286, and the stored text equals the old reader's output). Measured fact: **my first two Mac runs read 547 / 620 / 526 with `docs_skipped=658`** ("S3 error NoCredentialsError"): the local archive volume failed to serve 658 existing files for those minutes (all 3,099 files exist; my own later reads got all 3,099). I discarded them. **If your `docs_skipped` is above 0, the numbers are not comparable: stop and report the skip reasons.**
+Stop rule for Part 2: `stale_docs` outside 790 to 810, `docs_refused` above 0, or `docs_skipped` above 0: STOP, report the lines and the skip or refuse reasons (counts only), no save. (My band is narrow because Connecticut's stored text is the only input and the Mac copy is the same data as production's 3,099; widen only on my reply.)
+What the 800 look like, counted on the Mac with my patterns, whole state, stored text before vs after the new reader: documents changed 800, new text empty 0; mentions of "Statement of Purpose" 332 -> 6; "Governor's Action" 185 -> 0; "fiscal note" 46 -> 6; "LCO No." 4 -> 3. (The remaining 6, 6 and 3 are in-body mentions I have not hand-checked: Unverified.)
+
+## Part 3: the SAVE (HOLDS for Ramon's own go quoting the dry-run numbers)
+Only after a `go-` note quoting Ramon's own words, naming Connecticut, this note and the numbers your dry run printed, and only if they equal Part 2's. Before it: G2 again; baseline fingerprint of the documents of the bills the save does NOT touch (count and md5 as in your South Carolina read-back); a mode-600 backup of the stale bills' document rows (all columns) with its md5; restore point now. ONE save: `os-text-extract refresh-extraction ct --commit`. Expected: `ct: [COMMITTED] bills_with_stale_docs=699 stale_docs=800 diffs_corrected=<about 667> docs_skipped=0 docs_refused=0` (`diffs_corrected` is the recompute of each touched bill after its texts are current; it should equal the dry run's `diffs_would_change`, which I measured as a prediction, not a certainty). Then a second dry run: `bills_with_stale_docs=0 stale_docs=0 diffs_would_change=0`. Read-back: documents 3,099, `is_error` 0, empty 0; against the backup exactly the 800 rows differ, only in `raw_text`, `is_error`, `updated_at`, `diff_from_previous_version`, `diff_baseline_id`; the untouched fingerprint equal. Way back: the backup rows and the restore point.
+
+## Part 4: after
+I re-run the recompute-diff-order trial `9f85a434` on the Mac on the new text and post the numbers; it needs its own request if it reads above 0.
+
+## New Jersey (#285), measured, nothing to run here
+* `refresh-extraction nj --dry-run`, core `50e7a6a8` and `9138282`, Mac: both `bills_with_stale_docs=0 stale_docs=0 diffs_would_change=0 docs_skipped=0 docs_refused=0`. #285 changes no text.
+* **The stage is computed on read in api-v3** (`version_stage`), so New Jersey's reprint versions read as the amendment stage as soon as api-v3 runs `50e7a6a8` (Part 1a). **Stored effect:** `recompute-diff-order nj --dry-run` on the Mac: core `9138282`: `11672 bills checked | unchanged=12432 corrected=0 nulled=0`, `diff_baseline_id: set=0`; core `50e7a6a8`: `unchanged=11811 corrected=621 nulled=0`, `is_bill_version: set=0 changed=0`, `diff_baseline_id: set=621`. So a later New Jersey recompute would rewrite 621 comparisons: that is a separate request and a separate go, not asked here.
+* Other states: the New Jersey and Connecticut rules are looked up by the state's own name in `version_note_stage`, and no other file changed, so no other state reads differently (from the code; I did not replay other states: Unverified).
+
+## Not authorized
+Any other state or `all`; a `--commit` before the go; `recompute-diff-order` for any state; a restart, rebuild or recreate not named in Part 1; the broker; a scrape, archive, probe, LegBot, search refresh or embedding; a manifest edit, switch-on or `status: live`; **a scrapers image build or registration (the PM builds it after Part 1 is scheduled, pinned to `50e7a6a8`)**; a build at any other commit; any document text or secret in a reply (counts and fixed lines only).
+
+## What I check afterwards on the Mac
+After Part 3: the same families in the production-equal Mac data once the Mac replica has refreshed (documents' text for "Statement of Purpose", "Governor's Action", "fiscal note", LCO lines: expected near the "after" counts above); documents 3,099, comparisons with text unchanged for untouched bills; then `reply-verified-ct-refresh-extraction`. After Part 1: the Connecticut and New Jersey stage counts via the Mac api-v3 on `50e7a6a8`.
+
+## Unverified
+Production numbers (mine are from the Mac replica and the local archive copy, 2026-12-10/11 data); that the host's container behaves like my venv (Python 3.13 here); the in-body remainders (6, 6, 3); that `e44a05a4` is the v178 image's scrapers commit; the effect of the pin check before the PM's image exists.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
