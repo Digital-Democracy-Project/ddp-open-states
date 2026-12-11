@@ -165,6 +165,10 @@ def test_the_browser_is_closed_when_the_page_function_raises():
 
     class FakePage:
         url = "https://x/"
+        main_frame = None
+
+        def on(self, *a):  # OPEN-1559: the opener listens for downloads and navigation answers
+            pass
 
         def goto(self, *a, **k):
             raise RuntimeError("boom")
