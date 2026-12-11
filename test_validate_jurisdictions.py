@@ -707,7 +707,7 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     assert on == {"people_refresh", "cloud_path"}
     assert ind["enrollment"]["legbot_replica"] is False
     assert ind["enrollment"]["replica_routing"] is False
-    assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1569 (HELD): fargate_safe stays true, the API scrape needs no cookie
+    assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is False  # OPEN-1569 (HELD): false so the archive cookie gate applies to in
     assert ind["quality"]["diff_cleaner"] == "none"
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
