@@ -9,6 +9,8 @@ import inspect
 import os
 import sys
 
+import pytest
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -260,3 +262,67 @@ def test_only_a_download_start_error_is_swallowed_and_an_over_cap_download_is_re
         with vj.playwright_page_opener() as open_page:
             with pytest.raises(RuntimeError, match="Timeout"):
                 open_page(URL)
+
+
+def _playwright_like_on(registered):
+    """A fake page.on that behaves like Playwright's: it sets an attribute on the handler, which a bound builtin (list.append) refuses."""
+    def on(name, handler):
+        handler._pw_impl_instance_ = object()
+        registered.append(name)
+    return on
+
+
+def test_every_registered_handler_can_take_the_attribute_playwright_sets():
+    from unittest.mock import patch
+
+    registered = []
+
+    class FakePage:
+        url = URL
+        main_frame = None
+        on = staticmethod(_playwright_like_on(registered))
+
+    class FakeBrowser:
+        def new_context(self, **kw):
+            return type("C", (), {"new_page": staticmethod(lambda: FakePage())})()
+
+        def close(self):
+            pass
+
+    class FakeP:
+        chromium = type("Ch", (), {"launch": staticmethod(lambda **k: FakeBrowser())})()
+
+    class FakeCtx:
+        def __enter__(self):
+            return FakeP()
+
+        def __exit__(self, *a):
+            return False
+
+    mod = type(sys)("playwright.sync_api")
+    mod.sync_playwright = lambda: FakeCtx()
+    with patch.dict(sys.modules, {"playwright": type(sys)("playwright"), "playwright.sync_api": mod}):
+        with vj.playwright_page_opener():
+            pass
+    assert registered == ["download", "response"]
+
+
+def _chromium_available():
+    try:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            p.chromium.launch(args=["--headless=new"]).close()
+        return True
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _chromium_available(), reason="Playwright Chromium is not available here")
+def test_real_chromium_opens_a_local_page_through_the_real_opener(tmp_path):
+    """No network: a file:// page through the real playwright_page_opener and open_page (the handlers are registered on a real page)."""
+    f = tmp_path / "p.html"
+    f.write_text("<html><head><title>Local page</title></head><body>hello there</body></html>")
+    with vj.playwright_page_opener() as open_page:
+        got = open_page(f.as_uri())
+    assert got["title"] == "Local page" and "hello there" in got["text"] and "hello there" in got["html"]

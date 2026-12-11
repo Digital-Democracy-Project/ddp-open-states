@@ -1325,7 +1325,7 @@ def playwright_page_opener(cookies=None, user_agent=None):
 
             # OPEN-1559: record the navigation's own answer (listeners only read; nothing is set on the request)
             downloads, navigations = [], []
-            page.on("download", downloads.append)
+            page.on("download", lambda d: downloads.append(d))  # a lambda: Playwright sets an attribute on the handler, which a bound builtin cannot take
             page.on("response", lambda r: navigations.append(r) if r.request.is_navigation_request() and r.frame == page.main_frame else None)
 
             def open_page(url, timeout_ms=BROWSER_PAGE_TIMEOUT_MS):
