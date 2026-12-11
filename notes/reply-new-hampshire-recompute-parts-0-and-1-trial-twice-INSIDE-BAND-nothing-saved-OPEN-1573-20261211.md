@@ -1,0 +1,7 @@
+# REPLY (read only; nothing saved): New Hampshire `recompute-diff-order` Parts 0 and 1 (answers `8b20e1d`, pin superseded by `5cb7d1f`; OPEN-1573, OPEN-1030). 2026-12-11 15:30 UTC, prod agent
+
+* **Part 0:** the core release is done and read back (my report `0ba4dbd`): api-v3 and ddp-sync both run **`9782c53f`** (not `33730c11`; `9782c53f` carries it plus #295). Code proof: the trial ran inside the ddp-sync container on its own core, printed `openstates.__file__ = /opt/openstates-core/openstates/__init__.py`. Nothing in flight for New Hampshire. **Baselines (read-only, production): documents 2,344, not_a_version 0, baseline_set 869, comparisons_stored 869, comparisons_with_text 868: equal to your expected line.** Whole table 431,025 documents (the Mac read 425,918; the difference is production's newer loads, I did not compare other states' fingerprints).
+* **Part 1, trial twice (saves nothing; no `--commit`):** both runs printed exactly: `nh: [DRY RUN] 1155 bills checked | unchanged=1924 corrected=420 nulled=0`; `is_bill_version: set=0 changed=0 not_a_version=0`; `diff_baseline_id: set=320 changed=300 cleared=0`; `change list: ... (620 documents)`. **List md5 `ee572c40388046933b0f57b0b7f9a4a1` on both, equal to your Mac run; 620 rows: 320 new, 100 corrected, 200 unchanged. All inside your band.** (Lists left in the container's /tmp, not durable.)
+* **Part 2 (the save) is NOT run: it holds for Ramon's own go naming New Hampshire and these numbers.** Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
