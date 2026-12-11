@@ -255,6 +255,13 @@ def _is_day(value):
         return False
     return True
 OCD_ID_RE = re.compile(r"^ocd-jurisdiction/country:us(/(state|district|territory):[a-z]{2})?/government$")
+# OPEN-1505 (PLAN-municipal-pilot-dc.md section 8, Phase 1(a); the owner's decision 2026-12-08, Q1/Q2): a city is its own manifest entry,
+# keyed `<state>-<place>` (lowercase; the place is the open-data place slug, letters, digits and underscores, starting with a
+# letter) and carrying the open-data city id `ocd-jurisdiction/country:us/state:<xx>/place:<place>/government`. Only a key that
+# contains a hyphen is a city key, so every existing key (`fl`, `us`, `dc`) is read exactly as before. The key and the id must
+# name the same state and place.
+CITY_KEY_RE = re.compile(r"^(?P<state>[a-z]{2})-(?P<place>[a-z][a-z0-9_]*)$")
+CITY_OCD_ID_RE = re.compile(r"^ocd-jurisdiction/country:us/state:(?P<state>[a-z]{2})/place:(?P<place>[a-z][a-z0-9_]*)/government$")
 
 ONBOARDING_FIELDS = {
     "epic": (str, type(None)),
@@ -332,7 +339,13 @@ def validate(data):
         if not isinstance(code, str) or not code:
             errors.append(f"jurisdiction key {code!r}: keys must be non-empty strings")
             continue
-        if not code.islower() or not code.replace("_", "").isalpha():
+        city_key = CITY_KEY_RE.match(code)
+        if "-" in code and not city_key:
+            errors.append(
+                f"{code}: a city key must be <two-letter state>-<place>, lowercase, the place starting with a letter and "
+                f"holding only letters, digits and underscores (e.g. 'xx-sampletown'), not {code!r}"
+            )
+        elif not city_key and (not code.islower() or not code.replace("_", "").isalpha()):
             errors.append(
                 f"{code}: jurisdiction key should be lowercase letters, optionally "
                 f"underscore-separated (e.g. 'fl', 'us'), not {code!r}"
@@ -402,9 +415,19 @@ def validate(data):
         if isinstance(entry.get("scraper_module"), str) and not SCRAPER_MODULE_RE.match(entry["scraper_module"]):
             errors.append(f"{code}.scraper_module: must be an openstates-scrapers module name (lowercase letters), "
                           f"got {entry['scraper_module']!r}")
-        if isinstance(entry.get("ocd_id"), str) and not OCD_ID_RE.match(entry["ocd_id"]):
-            errors.append(f"{code}.ocd_id: must look like ocd-jurisdiction/country:us/state:<xx>/government "
-                          f"(or country:us/government for US Congress), got {entry['ocd_id']!r}")
+        if isinstance(entry.get("ocd_id"), str):
+            if city_key:
+                ocd = CITY_OCD_ID_RE.match(entry["ocd_id"])
+                if not ocd:
+                    errors.append(f"{code}.ocd_id: a city entry must look like "
+                                  f"ocd-jurisdiction/country:us/state:<xx>/place:<place>/government, got {entry['ocd_id']!r}")
+                elif (ocd["state"], ocd["place"]) != (city_key["state"], city_key["place"]):
+                    errors.append(f"{code}.ocd_id: names state {ocd['state']!r} and place {ocd['place']!r} but the key "
+                                  f"{code!r} names state {city_key['state']!r} and place {city_key['place']!r}; they must match")
+            elif not OCD_ID_RE.match(entry["ocd_id"]):
+                errors.append(f"{code}.ocd_id: must look like ocd-jurisdiction/country:us/state:<xx>/government "
+                              f"(or country:us/government for US Congress; a city has its own key <state>-<place>), "
+                              f"got {entry['ocd_id']!r}")
 
         if isinstance(entry.get("archive"), dict):
             _check_block(entry["archive"], ARCHIVE_FIELDS, f"{code}.archive", errors)
@@ -506,6 +529,17 @@ def validate(data):
                 if not isinstance(key, str) or not key:
                     errors.append(f"{code}.api_keys[{i}]: must be a non-empty string, got {key!r}")
 
+    # OPEN-1505: one open-data id names one city; two city entries sharing it would load into the same rows. (Only city keys:
+    # the state entries' ids are left exactly as they were, and a city id can never equal a state's.)
+    ocd_ids = {}
+    for code, entry in data.items():
+        ocd = entry.get("ocd_id") if isinstance(entry, dict) and CITY_KEY_RE.match(str(code)) else None
+        if isinstance(ocd, str):
+            ocd_ids.setdefault(ocd, []).append(code)
+    for ocd, codes in ocd_ids.items():
+        if len(codes) > 1:
+            errors.append(f"{', '.join(codes)}: ocd_id {ocd!r} is used by more than one entry; each jurisdiction has "
+                          f"its own open-data id")
     # OPEN-555: code_for_scraper_module() maps a module name back to ONE entry, so two entries may not share one.
     modules = {}
     for code, entry in data.items():

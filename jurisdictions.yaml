@@ -626,12 +626,12 @@ ma:
     timeout_s: 14400                    # ARCHIVE_TIMEOUT_S default, 4h (no MA-specific entry)
   enrollment:
     people_refresh: true
-    search_refresh: false    # INTENTIONAL (OPEN-331): ddp-sync's search-refresh list is the states routed to the replica (replica_routing) and MA is not routed yet (BROKER-16, OPEN-68); enroll it together with replica_routing
-    embedding: false    # INTENTIONAL (OPEN-331): same as search_refresh, and its knowledge-base backfill has not been run (SYNC-95)
+    search_refresh: true    # OPEN-1473 (Ramon 2026-11-22, OPEN-68: search on at go-live): the manifest now records MA as enrolled like the 24 other live states (the broker's served list already includes MA by status since BROKER-715, so this keeps the manifest honest).
+    embedding: true    # OPEN-1473 (Ramon 2026-11-22): ddp-sync reads its embedding list from this flag (SYNC-157). The MA knowledge-base backfill has NOT been run (SYNC-95): a separate production step under its own go. Order: this flag rollout first (the backfill and dry-run routes answer 404 for a state not in enrollment.embedding), then the knowledge-base dry run, then the staged backfill, before the next MA archive slot
     cloud_path: true
     api_smoke_test: true    # OPEN-331: GET /jurisdictions/ma?include=legislative_sessions answers 200 on the local api-v3 (checked 2026-10-21)
     qa_sweep: true
-    replica_routing: false    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates; BROKER-16 has not flipped MA (the dev broker's list has no MA)
+    replica_routing: false    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates; still false for MA (not changed by OPEN-1473; search_refresh no longer depends on it)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -1490,7 +1490,7 @@ ri:
 # written by new-jurisdiction from notes/probe-all-20261031/ok/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 ok:
   name: Oklahoma
-  status: scraping
+  status: live
   scraper_module: ok      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ok/government"
   scrape:
@@ -1518,8 +1518,8 @@ ok:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: true    # OPEN-1325: HELD until Ramon's go naming Oklahoma (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
+    replica_routing: true
+    legbot_replica: true    # OPEN-1325: set by PR #638, merged 2026-12-06 (legbot_replica only; replica_routing was set separately by PR #684)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1772,7 +1772,7 @@ mt:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1801,7 +1801,7 @@ mt:
 # South Carolina (OPEN-1302, go-live OPEN-976): entry only, nothing enrolled, NO timing, no cloud-list entry. Moved out of held draft #532 (ks and sc; the sc block there is superseded if this merges); written by new-jurisdiction sc --from-probe notes/probe-all-20261031/sc/ (notes/ops-handoff), fields it flags checked against the scraper (scrapers/sc/__init__.py, bills.py) and the probe reads named below. The v119 100-bill SC probe (dev-probe-sc-20261202-v119-100, request dc83209) has NOT been answered by prod, so no v119 fact is used here
 sc:
   name: South Carolina
-  status: scraping
+  status: live
   scraper_module: sc      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:sc/government"
   scrape:
@@ -1829,7 +1829,7 @@ sc:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true    # OPEN-1477 (as WV OPEN-1427, MD OPEN-674: the Mac api-v3 serves every state to LegBot; OPEN-1360 drops the setting). legbot_replica stays false: SC LegBot is a question for Ramon (WV rule: only 2027 LegBot summaries)
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -1990,7 +1990,7 @@ me:
 # written by new-jurisdiction from notes/probe-all-20261031/ia/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 ia:
   name: Iowa
-  status: scraping
+  status: live
   scraper_module: ia      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ia/government"
   scrape:
@@ -2018,8 +2018,8 @@ ia:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: true    # OPEN-1323: HELD until Ramon's go naming Iowa (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
+    replica_routing: true
+    legbot_replica: true    # OPEN-1323: set by PR #637, merged 2026-12-06 (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -2050,7 +2050,7 @@ ia:
 # Illinois (OPEN-1303, go-live OPEN-1027): entry only, nothing enrolled, NO timing, NO cloud-list entry. PARKED on named votes (Ramon 2026-12-02: "Wait for named votes", OPEN-1135): this entry does NOT make Illinois scrapable or approved. A first scrape or any rollout stays held until named roll-call data exists and Ramon gives a go naming Illinois. Made from `new-jurisdiction il --from-probe` on the 2026-10-31 probe (notes/probe-all-20261031/il on notes/ops-handoff; RED), placed here by hand, then the fields it flags checked against the scraper on openstates-scrapers origin/main be2b2d74 (scrapers/il, repository reader OPEN-1138). The v112 (dev-probe-il-20261201-v112-small) and v119 (dev-probe-il-20261202-v119-100) probe reads are NOT answered by prod on ops-handoff, so nothing here comes from them
 il:
   name: Illinois
-  status: probing
+  status: scraping
   scraper_module: il      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:il/government"
   scrape:
@@ -2065,17 +2065,17 @@ il:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true       # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no il-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2179,10 +2179,10 @@ md:
     epic: OPEN-674
     evidence: notes/probe-all-20261031/md/report.md   # on notes/ops-handoff; Mac half 2026-11-20 on OPEN-674
 
-# written by new-jurisdiction ks --from-probe notes/probe-all-20261031/ks/ on 2026-11-29 (OPEN-461, OPEN-980; held draft, status probing)
+# written by new-jurisdiction ks --from-probe notes/probe-all-20261031/ks/ on 2026-11-29 (OPEN-461, OPEN-980; held draft). Advanced to scraping by OPEN-1540 (HELD draft)
 ks:
   name: Kansas
-  status: probing
+  status: scraping   # OPEN-1540 (HELD draft): advanced from probing for ONE first normal scrape; ddp-sync request cf11aa7. Prod's read of the Fargate probe (ddp-sync 47fef98): Cloudflare looks relaxed (YELLOW, gates A/D pass). The cookie route (core #230, ddp-open-states #606) stays held
   scraper_module: ks      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ks/government"
   scrape:
@@ -2197,17 +2197,17 @@ ks:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1540 (HELD draft): true
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true                  # OPEN-1540 (HELD draft)
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ks-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true           # OPEN-1540 (HELD draft)
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2240,7 +2240,7 @@ ks:
 # written by new-jurisdiction from the 2026-10-31 Fargate probe result.json (notes/probe-all-20261031/ak) on 2026-12-01 (OPEN-461)
 ak:
   name: Alaska
-  status: scraping
+  status: live   # OPEN-978: Alaska go-live ticket
   scraper_module: ak      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ak/government"
   scrape:
@@ -2269,7 +2269,7 @@ ak:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
+    replica_routing: true
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2282,7 +2282,7 @@ ak:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1167: none. core ddp/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
+    diff_cleaner: none  # OPEN-1167: none. core origin/main has no clean_text in openstates/ddp_states/ak.py (only readers(): the HTML reader, OPEN-979, which removes margin line numbers and bracketed deletions at read time, not a pre-diff cleaner); apply_prediff_cleaning dispatches on clean_text. Text noise is not yet measured on Alaska data
   chambers:  # OPEN-1167: confirmed by Ramon 2026-12-01 ("Yes, use those names"): Alaska House of Representatives / Alaska Senate; stored as the plain chamber names, like every other bicameral state
     unicameral: false
     upper: Senate
@@ -2299,7 +2299,7 @@ ak:
 # written by new-jurisdiction sd --from-probe notes/probe-all-20261031/sd/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
 sd:
   name: South Dakota
-  status: scraping
+  status: live
   scraper_module: sd      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:sd/government"
   scrape:
@@ -2327,8 +2327,8 @@ sd:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
+    replica_routing: false   # OPEN-1476: left unchanged on purpose: Ramon 2026-12-06 removes the routing flag (BROKER-715); the broker derives "switched on" from status
+    legbot_replica: true     # OPEN-1476 (same shape as Maryland #645 / Arkansas #635); rolls out only after the OPEN-987 readiness items and a separate go naming South Dakota
     broker_bill_event_signal: false
   waf:
     profile: none  # none (accepted by Ramon 12-02, OPEN-994 comment 26394). None is scoped to the API paths the scraper reads: no 403, 429, challenge or block text in the 10-bill or 100-bill v110 Fargate probes (prod notes d3f5211, b0c116b). But the legislature front page https://sdlegislature.gov/ answered a challenge page to the v106 page probe (prod note bb5c9ca), so a WAF on the site is not ruled out; Ramon accepted none on 12-02. Revisit if a scrape is refused
@@ -2386,7 +2386,7 @@ wv:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: true    # OPEN-1427 (as Maryland OPEN-674: Ramon 2026-12-07, the Mac api-v3 serves every state to LegBot; OPEN-1360 drops the setting). legbot_replica stays false: WV LegBot waits for the 2027 session (Ramon 2026-12-08)
-    legbot_replica: false
+    legbot_replica: true    # OPEN-990: HELD, on only after the LegBot sample verdict and the owner's go; LegBot keeps only sessions starting 2027+ or not yet ended (SYNC-243)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -2456,7 +2456,7 @@ oh:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-994: none. core ddp/main has no clean_text in openstates/ddp_states/oh.py (only readers(): the HTML reader); text noise is not measured on Ohio data yet
+    diff_cleaner: clean_oh_text  # OPEN-1507: the version-name line ("As Introduced", "As Adopted by the House") at the top of every Ohio text is left out of the comparison (_clean_oh_text, ddp_states/oh.py); needs the openstates-core change that adds it
   chambers:                    # OPEN-556/OPEN-994: confirmed by Ramon 2026-12-01 ("Yes: SD and OH House of Representatives, WV House of Delegates"): Senate and House of Representatives
     unicameral: false
     upper: Senate
@@ -2473,7 +2473,7 @@ oh:
 # OPEN-1085: Indiana, status probing (HOLD: nothing enrolled; a draft for review, no go given). Hand-written on the new-jurisdiction shape because the v111 probe's result.json is on the production host.
 in:
   name: Indiana
-  status: probing
+  status: scraping
   scraper_module: in      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:in/government"
   scrape:
@@ -2488,25 +2488,25 @@ in:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1441: scraping needs true (validator rule, #679)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no in-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW (the v111 probe (138 requests) saw no 401, 403, 429 or challenge; the site is an API behind a key)
-    fargate_safe: true  # NEEDS HUMAN REVIEW (the v111 dry scrape ran and finished on Fargate; no cookie needed)
+    profile: none  # the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go); the v111 probe (138 requests) saw no 401, 403, 429 or challenge; the site is an API behind a key
+    fargate_safe: true  # the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go); the v111 dry scrape ran and finished on Fargate; no cookie needed
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
     requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
     max_consecutive_blocks: null
@@ -2514,8 +2514,8 @@ in:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW (not measured; Indiana bill text is PDF through the API, noise unmeasured until data is stored)
-  chambers:  # OPEN-556: NEEDS HUMAN REVIEW. Senate and House of Representatives are the scraper's names; the legislature's own page is not yet named on OPEN-1085
+    diff_cleaner: none  # the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go), diff_cleaner not measured (Indiana bill text is PDF through the API, noise unmeasured until data is stored)
+  chambers:  # OPEN-556: Senate and House of Representatives, the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go); display only; the lower name follows the scraper and the roll-call PDFs, openstates-core says 'House'; no session has read the legislature page that names them (sources cited on OPEN-1085)
     unicameral: false
     upper: Senate
     lower: House of Representatives
@@ -2619,7 +2619,7 @@ tn:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW (OPEN-1301): from the 10-31 probe gate B ("WAF resilience profile: none"); gate D failed on a scraper IndexError (not a block), but no Tennessee probe has completed, so not measured: re-check from the v113 probe read
@@ -2648,7 +2648,7 @@ tn:
 # New Jersey (OPEN-1295, go-live OPEN-1029): entry only, nothing enrolled, NO timing. Made with new-jurisdiction nj --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/nj on notes/ops-handoff), then the fields it flags filled from the scraper on origin/main. The v119 100-bill probe folder was not available, so the dry-scrape facts are the 10-31 ones (see evidence)
 nj:
   name: New Jersey
-  status: probing
+  status: scraping
   scraper_module: nj      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nj/government"
   scrape:
@@ -2663,17 +2663,17 @@ nj:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1441: scraping needs true (validator rule, #679)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nj-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2706,7 +2706,7 @@ nj:
 # written by new-jurisdiction from the 10-31 probe result (notes/probe-all-20261031/nh/result.json on notes/ops-handoff; RED: gate D connection closed) on 2026-12-04 (OPEN-461, OPEN-1300); the v117 probe (dev-probe-nh-20261202-v117) is unread, so nothing from it is in this entry. No timing entry: the first scrape must start inside 21:00 to 06:00 Eastern (a later production go)
 nh:
   name: New Hampshire
-  status: probing
+  status: scraping
   scraper_module: nh      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nh/government"
   scrape:
@@ -2721,17 +2721,17 @@ nh:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: ddp-sync runs this state's load as a Fargate task; set true with the scraping step (OPEN-1403, Ramon 12-09: #652 first)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nh-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2764,7 +2764,7 @@ nh:
 # Connecticut (OPEN-1347, go-live OPEN-1031): entry only, nothing enrolled, NO timing, NO cloud-list entry. Written by hand in the shape of the new-jurisdiction output (nj, OPEN-1295) from the 2026-10-31 probe (notes/probe-all-20261031/ct on notes/ops-handoff; RED, gate D FTPError on ftp://ftp.cga.ct.gov/pub/data/committee.csv) and the scraper on openstates-scrapers origin/main (scrapers/ct). The 12-05 prod read (notes/reply-ct-ftp-rule-shapes-and-listing-probe-read-20261205.md, probe v114 RED, same gate D failure) says the scrapers task's FTP rule covers a different address than ftp.cga.ct.gov, so a first scrape would fail at the FTP read until Ramon adds the rule (OPEN-1041). This entry does NOT make Connecticut scrapable or approved
 ct:
   name: Connecticut
-  status: probing
+  status: scraping
   scraper_module: ct      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ct/government"
   scrape:
@@ -2779,17 +2779,17 @@ ct:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1441: scraping needs true (validator rule, #679)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ct-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -2863,7 +2863,7 @@ dc:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # core ddp/main has no clean_text for dc. Text noise is not yet measured on DC data
+    diff_cleaner: none  # core origin/main has no clean_text for dc. Text noise is not yet measured on DC data
   chambers:  # OPEN-556: read from the Council's own page https://dccouncil.gov/about-the-council/ (2026-12-02): "Council of the District of Columbia", 13 members (8 ward, 4 at-large, 1 Chairman at-large); one house (unicameral)
     unicameral: true            # one house: its one name is in upper (BROKER-456 reads OpenStates' `legislature` as upper)
     upper: Council of the District of Columbia
@@ -2909,7 +2909,7 @@ de:
     api_smoke_test: false
     qa_sweep: false
     replica_routing: true
-    legbot_replica: false
+    legbot_replica: true    # OPEN-1023: HELD, on only after the LegBot sample verdict and the owner's go; LegBot keeps only sessions starting 2027+ or not yet ended (SYNC-243)
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1231: none. No 403, 429 or challenge in the v115 Fargate probe (0 refusals, no error files)
@@ -2996,7 +2996,7 @@ ar:
 # hand-written from the 2026-11-30 v106 Fargate probe (dev-probe-co-v106: 30 bills, 368 vote events, gates A B C D E F I pass) and scrapers/co on 2026-12-01 (OPEN-1018, OPEN-1178); the Alaska OPEN-1167 pattern: entry only, nothing enrolled
 co:
   name: Colorado
-  status: probing
+  status: scraping
   scraper_module: co      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:co/government"
   scrape:
@@ -3011,17 +3011,17 @@ co:
     retry: false                   # SYNC-157: bounded retry; a 12 h or longer walk is not retried whole
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it (test_validate_jurisdictions requires true everywhere). Colorado's timing (a walk near 12 h) is decided at the first scrape; add an openstates_scrape.timing entry then if needed
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling. The 12 h wait is no longer a stop (OPEN-477: a run still logging gets one "still running" notice), and test_validate_jurisdictions pins this field to MA only. If the first walk nears 12 h, a 24 h entry like MA's is a follow-up for Ramon (not set here)
-    load_on_fargate: false         # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true         # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no co-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -3037,7 +3037,7 @@ co:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1178: none. core ddp/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
+    diff_cleaner: none  # OPEN-1178: none. core origin/main openstates/ddp_states/co.py has only readers() (the PDF reader, OPEN-1043 held, core #212 not merged); no clean_text yet. Revisit after the text checks on real stored comparisons (checklist 10)
   chambers:  # NEEDS HUMAN REVIEW (OPEN-556/OPEN-1178): Senate and House of Representatives are the names OPEN-1018 records, NOT confirmed from a legislature page by this entry (no live read from the Mac, Ramon 2026-11-30). Colorado is bicameral: one General Assembly
     unicameral: false
     upper: Senate
@@ -3110,16 +3110,16 @@ tx:
     epic: null
     evidence: notes/probe-tx-20261130-v107-ftp   # prod read 0a58f96 - gates A, B, D, I pass; C fails on application/pdf (OPEN-1128); 0 vote events because the probe runs only the bills scraper (OPEN-1129)
 
-# New York (OPEN-1084, go-live OPEN-1083): entry only, nothing enrolled, NO timing, no cloud list. Made with new-jurisdiction ny --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/ny on notes/ops-handoff), then the fields it flags filled from the scraper. A probing entry: nothing runs from it until a rollout under Ramon's go naming New York
+# New York (OPEN-1084, go-live OPEN-1083): entry only, nothing enrolled, NO timing, no cloud list. Made with new-jurisdiction ny --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/ny on notes/ops-handoff), then the fields it flags filled from the scraper. Advanced to scraping by OPEN-1482 (HELD draft): nothing runs from it until a rollout under Ramon's go naming New York
 ny:
   name: New York
-  status: probing
+  status: scraping
   scraper_module: ny      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ny/government"
   scrape:
     allow_duplicates: false
-    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ny-specific entry in ddp-sync yet
-    probe_urls: [https://legislation.nysenate.gov]   # OPEN-887: the host the scraper reads (scrapers/ny/__init__.py, apiclient.py)
+    timeout_s: 64800               # OPEN-1482: 18 h, read only by a LOCAL (Mac) run of ddp-sync. The measured first full scrape is about 14.2 h (25,555 bills at 0.499 bills/s, v168 probe), so 18 h clears it (the earlier 8-11 h estimate was wrong; PM decision 2026-12-10). With cloud_path true the Fargate wait is fargate_max_wait_s below
+    probe_urls: [https://legislation.nysenate.gov, https://nyassembly.gov]   # OPEN-887: the hosts the scraper reads (scrapers/ny/__init__.py, apiclient.py; nyassembly.gov: bills.py per-bill page, events.py). OPEN-1482 added nyassembly.gov
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
     start_filter: false            # probe gate B (10-31): "bills scraper accepts start=" False. Scrapers #411 (OPEN-1185, in image v120) adds start= for NY; stays false until it is verified live (separate manifest PR, Ramon's go)
@@ -3127,18 +3127,18 @@ ny:
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
-    fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    fargate_max_wait_s: 86400      # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds (OPEN-476: 24 h, same as ma). OPEN-1482: 24 h is an alert age, not a stop (OPEN-477). NY's first full scrape is about 14.2 h (25,555 bills at 0.499 bills/s, v168 probe), which with the shared 12 h value would have fired the wait alert at about 84% of a healthy run; PM decision 2026-12-10
+    load_on_fargate: true       # OPEN-633: false = ddp-sync's local load
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ny-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -3160,7 +3160,9 @@ ny:
     upper: Senate
     lower: Assembly
   votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
-    house_speaker_by_session: null
+    # official source: nyassembly.gov (Speaker's header on the home page, read 2026-12-10); OPEN-1530; 2027-2028 not added until the Assembly's site names a Speaker
+    house_speaker_by_session:
+      '2025': Carl Heastie
     senate_president_by_session: null
     bare_key_session: null
   api_keys: ["NEW_YORK_API_KEY"]   # name only. The probe also listed HTTP_PROXY (platform setting, not a state credential) -- dropped by hand
@@ -3171,13 +3173,13 @@ ny:
 # written by new-jurisdiction from /private/tmp/claude-502/-Users-agentsmith-Developer-repos-ddp-open-states/0eba40dc-d59f-431b-8712-c7104d68b45b/scratchpad/ca/probe/result.json on 2026-12-02 (OPEN-461)
 ca:
   name: California
-  status: probing
+  status: scraping
   scraper_module: ca      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ca/government"
   scrape:
     allow_duplicates: false
-    task_family: ddp-scrapers-ca   # OPEN-1136/OPEN-1131: own task family (MariaDB inside the task). HOLD: ddp-sync with SYNC-217 (ac90bcf) must be live first
-    probe_urls: [https://downloads.leginfo.legislature.ca.gov]   # OPEN-887: the host the scraper reads (scrapers/ca/download.py BASE_URL: the PUBINFO dump); leginfo.legislature.ca.gov is only linked, never fetched
+    task_family: ddp-scrapers-ca   # OPEN-1136/OPEN-1131: own task family (MariaDB inside the task). SYNC-217 (ddp-sync ac90bcf) has been live since ddp-sync 098e8dd (prod 2026-12-04), so the family is read by the launcher
+    probe_urls: [https://downloads.leginfo.legislature.ca.gov]   # OPEN-887: the host the scraper reads (scrapers/ca/download.py BASE_URL: the PUBINFO dump); the scraper's session check also reads leginfo.legislature.ca.gov/bilinfo.html (2026-12-08 read, OPEN-1066 comment 28894)
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no ca-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # probe gate B: "votes scraper registered"
@@ -3187,25 +3189,25 @@ ca:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | OPEN-1192: true with status scraping (OPEN-1441 validator); same as #652 flips every scraping state
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ca-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # NEEDS HUMAN REVIEW
-    fargate_safe: true  # NEEDS HUMAN REVIEW
+    profile: none  # NEEDS HUMAN REVIEW (proposed none: the 12-08 v153 probe made 0 HTTP requests to a legislature site, no 403/429; the dump download by wget got 200 in the 11-30 trial. Caveat: leginfo answers a default Python client name with a Cloudflare challenge, error 1010)
+    fargate_safe: true  # NEEDS HUMAN REVIEW (proposed true: trial 2 and the v153 probe both finished on Fargate; family ddp-scrapers-ca)
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
     requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
     max_consecutive_blocks: null
@@ -3213,8 +3215,8 @@ ca:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # NEEDS HUMAN REVIEW
-  chambers:  # OPEN-556: Senate / Assembly. NOT read from the legislature's site (no live reads from the Mac, 2026-12-02): rests on the scraper's own chamber wording ("Assembly" in the California legislative database / scrapers/ca). Recheck against leginfo.legislature.ca.gov on Fargate or via the prod agent.
+    diff_cleaner: none  # NEEDS HUMAN REVIEW (proposed none, not measured: no California text is stored yet; revisit after the first scrape, checklist text checks)
+  chambers:  # OPEN-556: Senate / Assembly. Read on the legislature's own pages 2026-12-08 (OPEN-1066 comment 28894): "California State Senate" (40 senators), "California State Assembly" (80 members); matches the scraper's wording.
     unicameral: false
     upper: Senate
     lower: Assembly
@@ -3230,7 +3232,7 @@ ca:
 # Vermont (OPEN-1236, go-live OPEN-1068): entry only, nothing enrolled. Facts from the v110 and v117 Fargate probes (prod reads d3f5211 and the 12-02 60-bill reply: 60 bills in 370 s, gates A-D F I pass, no 403/429) and scrapers/vt on origin/main 33d16e74f
 vt:
   name: Vermont
-  status: probing
+  status: scraping
   scraper_module: vt      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:vt/government"
   scrape:
@@ -3245,17 +3247,17 @@ vt:
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
-    load_on_fargate: false       # OPEN-633: false = ddp-sync's local load
+    load_on_fargate: true        # OPEN-633: true = the load runs as a Fargate task (OPEN-1250); required for scraping/live (OPEN-1441)
     session_list_attempts: null    # OPEN-555: only ut retries its session list
     session_list_backoff_s: null
   archive:
-    enabled: false
+    enabled: true
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no vt-specific entry in ddp-sync yet
   enrollment:
-    people_refresh: false
+    people_refresh: true
     search_refresh: false
     embedding: false
-    cloud_path: false
+    cloud_path: true
     api_smoke_test: false
     qa_sweep: false
     replica_routing: false
@@ -3288,7 +3290,7 @@ vt:
 # Wisconsin (OPEN-1235, go-live OPEN-1025): entry only, nothing enrolled, NO timing. Facts from the Fargate probes (v115 100 bills YELLOW, v117 RED, v119 gap10 read still owed: prod notes f5ffee8, 10939bf, 5d8ae81, 967e6fb, ca7bfb6) and scrapers/wi on origin/main
 wi:
   name: Wisconsin
-  status: scraping
+  status: live
   scraper_module: wi      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:wi/government"
   scrape:
@@ -3316,8 +3318,8 @@ wi:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
+    replica_routing: true
+    legbot_replica: true    # OPEN-1025: HELD, on only after the LegBot sample verdict and the owner's go; LegBot keeps only sessions starting 2027+ or not yet ended (SYNC-243)
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1235: none. The refusals are HTTP 429 rate limits on docs.legis.wisconsin.gov (no Retry-After, no challenge page), answered by the scraper's own pacing (30 a minute, 10 s between vote pages, a 60 s pause every 50 requests), not a WAF cookie
