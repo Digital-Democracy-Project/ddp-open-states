@@ -1,0 +1,8 @@
+# REPLY (read only; nothing run): did the Vermont clean-up and comparison recompute run (answers `b6f7abe`; pre-approval `ec88bf2`; OPEN-1068, OPEN-1491, OPEN-1493). 2026-12-11 17:15 UTC, prod agent
+
+From my own saved output and session record (core: the ddp-sync container's own core on 12-10, before today's core releases; I did not note its sha in these lines):
+* **(a) Stale-duplicate clean-up RAN, trial then save, 12-10:** trial **21:23:28 UTC**: `vt: [DRY RUN] documents=8188 stale=4094 removed=4094 kept_last_copy=0 kept_no_file_hash=0`; backup first (mode 600 on the host: documents 12-10 21:23, plus the removal list); **`--commit` 21:24:00 UTC: `vt: [COMMITTED] documents=8188 stale=4094 removed=4094 kept_last_copy=0 kept_no_file_hash=0`** (4,094 removed, 4,094 kept; equal to your Mac read: 8,188 -> 4,094).
+* **(b) `recompute-diff-order vt`: only the TRIAL ran, no save, because the trial after the clean-up read zero changes:** **21:24:59 UTC, `vt: [DRY RUN] 1718 bills checked | unchanged=4094 corrected=0 nulled=0`, `is_bill_version: set=0 changed=0 not_a_version=191`, `diff_baseline_id: set=0 changed=0 cleared=0`.** I ran no `--commit` for it (nothing to correct), and I did not post a note for these two steps (my omission, as with Ohio `0e2a49a`). So **the 191 not-a-version papers and the 2,185 baselines on your Mac copy were already in the data after the clean-up and the 12-10 load, not written by a recompute of mine.**
+* The Vermont relabel (`actions changed=239`) is a separate step, saved 12-11 06:07:48 UTC, report `6eaff80`. I did not re-read Vermont's production counts for this reply; say if you want today's numbers. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
