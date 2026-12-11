@@ -2532,7 +2532,7 @@ in:
 # written by new-jurisdiction on 2026-12-01 (OPEN-461), gate B facts as in the 2026-10-31 probe-all result.json for mn on notes/ops-handoff (votes scraper registered, no credentials, WAF profile none; the scraper accepts start= since OPEN-1181, which the 10-31 probe predates) and re-checked against scrapers/mn on origin/main; the v113 probe (YELLOW) read for speed. Entry only, nothing enrolled, held until Ramon's go (OPEN-1182, OPEN-1028)
 mn:
   name: Minnesota
-  status: scraping   # OPEN-1028: scraping again after the temporary hold; the Minnesota people are loaded (prod c70e92c, 200 legislators) and Ramon told prod "Both together after the Minnesota people load" (dd12ffd)
+  status: live   # OPEN-1028: switched on once this PR is merged (Ramon, 2026-12-11: "Yes, switch Minnesota on once #706 is merged"); reaches production only through a manifest pull Ramon approves by name; was scraping since 12-03, people loaded (prod c70e92c, 200 legislators)
   scraper_module: mn      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:mn/government"
   scrape:
@@ -2561,8 +2561,8 @@ mn:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
+    replica_routing: true
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
