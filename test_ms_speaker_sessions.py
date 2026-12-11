@@ -24,7 +24,7 @@ def _speakers():
 
 def test_new_special_session_and_next_regular_session_have_a_speaker():
     speakers = _speakers()
-    for session in ("20262E", "2027"):
+    for session in ("20262E", "20263E", "2027"):
         assert speakers.get(session, "").strip(), session
 
 

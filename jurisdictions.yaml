@@ -1731,6 +1731,7 @@ ms:
       '2026': Jason White
       '20261E': Jason White
       '20262E': Jason White    # OPEN-1389: the 2026 Second Extraordinary Session (OPEN-1266) had no line, so its 2 'Mr. Speaker' votes stayed unmatched
+      '20263E': Jason White    # OPEN-1575: the 2026 Third Extraordinary Session (OPEN-1486); its 2 'Mr. Speaker' votes (2026-12-09) stayed unmatched. Same Speaker: hr_membs.xml, read 2026-12-11, still "Speaker of the House: Jason White", TERM 2024-2027
       '2027': Jason White      # same 2024-2027 term, listed before the session starts
     senate_president_by_session: null
     bare_key_session: null
