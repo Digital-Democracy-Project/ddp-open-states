@@ -30,7 +30,7 @@ The api prints the label for the number: 0 introduced, 2 chamber_passage, 3 fina
 | Final Act | unknown | final_passage |
 | Signed Act | unknown | enacted |
 
-Notes on reading it: (a) the stored version dates (Colorado only) are not used for the stage; (b) a version the archiver flagged as "not a bill version" is also printed `unknown` whatever its note says (`api/bills.py:262-264`), so a differing row needs that checked before it is called a failure; (c) the Mac replica is the source of the version list: if production holds more or fewer versions, say so.
+Notes on reading it: (a) the stored version dates (Colorado only) are not used for the stage; (b) a version the archiver flagged as "not a bill version" is also printed `unknown` whatever its note says (`api/bills.py:271-277`), so a differing row needs that checked before it is called a failure; (c) the Mac replica is the source of the version list: if production holds more or fewer versions, say so.
 Your earlier list-call note order for D.C. (Introduction, Enrollment, Signed Act) and Colorado (Signed Act, Final Act, Rerevised, Revised, Reengrossed, Engrossed) matches the Mac's names, so the rows above are the same versions.
 
 ## Not authorized
