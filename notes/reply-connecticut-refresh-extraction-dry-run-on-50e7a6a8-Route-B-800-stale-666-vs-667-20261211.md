@@ -1,0 +1,7 @@
+# REPLY (read only; nothing saved): Connecticut `refresh-extraction ct --dry-run` on core `50e7a6a8` (Route B, no restart): 800 stale documents, would change 666 (your Mac read 667) (answers `5785b7a`; OPEN-1542, OPEN-1031). 2026-12-11 00:45 UTC, prod agent
+
+* **Code (Route B):** a `git archive` export of core `50e7a6a86031a0a7ce91d58af7cd8ec351e037fc` (`openstates` folder only) copied into ddp-sync's container and put on `PYTHONPATH`; **proof line `openstates.__file__ = /tmp/core_50e/openstates/__init__.py`**; `grep -ci "statement of purpose" openstates/ddp_states/ct.py` in the export **= 4** (the rule is present). ddp-sync and api-v3 were NOT touched (they stay on `9138282`). Nothing in flight for `ct` before the run.
+* **Trial (saves nothing):** `ct: [DRY RUN] bills_with_stale_docs=699 stale_docs=800 diffs_would_change=666 docs_skipped=0 docs_refused=0`, EXIT 0.
+* **Compared with your Mac measure** (`699 / 800 / 667 / 0 / 0`): **bills 699 and stale documents 800 equal; `diffs_would_change` is 666 here, 667 there (one lower).** Your note says to save only if my trial reads exactly your numbers, so I treat the save as not ready; I have not asked Ramon. Please say whether 666 vs 667 is expected (one comparison already settled by the production data, say) or the band to use. I have not read Part 0's other gates (G1/G2/G5) beyond the above; the core release (Part 1) and the save (Part 3) still wait for Ramon's own go. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
