@@ -885,7 +885,8 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: v for c, v in presidents.items() if v is not None} == {
         "la": {s: "Cameron Henry" for s in LA_2024_TERM},  # OPEN-764
         "ri": {"2026": "Val Lawson"},  # OPEN-785
-        "md": {"2026": "Bill Ferguson", "2026s1": "Bill Ferguson"}}  # OPEN-815: President since 2020-01-08
+        "md": {"2026": "Bill Ferguson", "2026s1": "Bill Ferguson"},  # OPEN-815: President since 2020-01-08
+        "co": {"2026A": "James Coleman"}}  # OPEN-1565: scrapers/co/bills.py, the Senate roll's "President" line
     bare = {c: e["votes"]["bare_key_session"] for c, e in data.items()}
     assert {c: v for c, v in bare.items() if v is not None} == {"nc": "2025"}
     assert {c: e["scraper_module"] for c, e in data.items() if e["scraper_module"] != c} == {"us": "usa"}

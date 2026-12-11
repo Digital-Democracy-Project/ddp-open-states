@@ -2428,7 +2428,7 @@ scope line was deliberate, not an oversight.
   every entry: `scraper_module` and `ocd_id`; `waf.requests_per_minute`, `max_consecutive_blocks`, `max_attempts`,
   `cooldown_after_failures`, `cooldown_s` (null without a WAF profile; the first two required with one);
   `scrape.session_list_attempts` / `session_list_backoff_s` (ut); `votes.house_speaker_by_session` (ma, id, ms, mo, la, ri, ok),
-  `votes.senate_president_by_session` (la, ri; OPEN-764: who "Mr. President" is on a Senate roll call, same shape) and
+  `votes.senate_president_by_session` (la, ri, co (OPEN-1565, the "President" line on a Senate roll); OPEN-764: who "Mr. President" is on a Senate roll call, same shape) and
   `votes.bare_key_session` (nc). **`votes.named_votes_source` (OPEN-1421, optional, only `il`: `legiscan`)** says the state's voter names come from LegiScan's weekly dataset (see the `legiscan_dataset.py` section); read only by the ETL, the validator accepts only `legiscan` or absent/null. OPEN-785: a session whose presiding officer changed maps each quoted first day held
   to a name (ri 2026 House: `'2026-01-06': Joe Shekarchi`, `'2026-05-07': Chris Blazejewski`); only the shared
   scrapers reader `scrapers/utils/presiding_officers.py` (la, ri) understands that form, so the validator allows it

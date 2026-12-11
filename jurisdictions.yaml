@@ -89,7 +89,7 @@
 #   - votes.house_speaker_by_session (ma, id, ms, mo, la: scrapers/<state>/voter_names.py; ok: scrapers/ok/bills.py,
 #     OPEN-790; ri: scrapers/ri/bills.py, OPEN-785; md: scrapers/md/votes.py, OPEN-815; add a session here when a new
 #     Speaker is elected), votes.senate_president_by_session (la, OPEN-764: the same for "Mr. President" on a Senate
-#     roll call; ri, OPEN-785; md, OPEN-815)
+#     roll call; ri, OPEN-785; md, OPEN-815; co, OPEN-1565: the "President" line, scrapers/co/bills.py)
 #     and votes.bare_key_session (nc, scrapers/nc/bills.py).
 # Every reader still keeps its old constant as the fallback (a host or image whose manifest lacks the field, or a state
 # with no entry). The constants are deleted only after both hosts and the scrapers image run this manifest (the plan's
@@ -3044,7 +3044,12 @@ co:
     lower: House of Representatives
   votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
     house_speaker_by_session: null
-    senate_president_by_session: null
+    # OPEN-1565: read by scrapers/co/bills.py (the Senate roll's "President" line, the President's own vote, through
+    # utils/presiding_officers.py). James Coleman, "LEADERSHIP POSITION President of the Senate" on his page,
+    # leg.colorado.gov/legislators/james-coleman, read 2026-12-11; on the 2026A Senate rolls his own name is absent exactly
+    # on the 21 rolls that print "President". Add a session here when a new President is elected.
+    senate_president_by_session:
+      2026A: James Coleman
     bare_key_session: null
   api_keys: []
   onboarding:
