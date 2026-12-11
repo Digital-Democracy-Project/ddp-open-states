@@ -267,6 +267,12 @@ class Report:
 
 # ── Sampling from local DB ────────────────────────────────────────────────────
 
+def _jurisdiction_like_patterns(jurisdiction_code):
+    """OCD-id LIKE patterns for one jurisdiction code, for `j.id LIKE ANY(%s)`. A state is
+    `.../state:<code>/...`; D.C. is `.../district:dc/...` (OPEN-1588), so both are accepted and
+    nothing else (a `place:` or `school_district:` id with the same code must not match)."""
+    return [f"%/state:{jurisdiction_code}/%", f"%/district:{jurisdiction_code}/%"]
+
 def sample_bills(conn, jurisdiction_code, n):
     """Return n random (identifier, session, jurisdiction_ocd_id) tuples."""
     cur = conn.cursor()
@@ -275,10 +281,10 @@ def sample_bills(conn, jurisdiction_code, n):
         FROM opencivicdata_bill b
         JOIN opencivicdata_legislativesession ls ON b.legislative_session_id = ls.id
         JOIN opencivicdata_jurisdiction j ON ls.jurisdiction_id = j.id
-        WHERE j.id LIKE %s
+        WHERE j.id LIKE ANY(%s)
         ORDER BY RANDOM()
         LIMIT %s
-    """, (f"%/state:{jurisdiction_code}/%", n))
+    """, (_jurisdiction_like_patterns(jurisdiction_code), n))
     return cur.fetchall()
 
 
@@ -315,8 +321,8 @@ def fetch_all_local_identifiers(conn, jurisdiction_code, session):
             SELECT b.identifier FROM opencivicdata_bill b
             JOIN opencivicdata_legislativesession ls ON b.legislative_session_id = ls.id
             JOIN opencivicdata_jurisdiction j ON ls.jurisdiction_id = j.id
-            WHERE j.id LIKE %s AND ls.identifier = %s
-        """, (f"%/state:{jurisdiction_code}/%", session))
+            WHERE j.id LIKE ANY(%s) AND ls.identifier = %s
+        """, (_jurisdiction_like_patterns(jurisdiction_code), session))
     return {row[0] for row in cur.fetchall()}
 
 
@@ -339,13 +345,13 @@ def sample_local_bills_for_session(conn, jurisdiction_code, session, limit=None,
             {order_clause} {limit_clause}
         """, params)
     else:
-        like_pattern = f"%/state:{jurisdiction_code}/%"
+        like_pattern = _jurisdiction_like_patterns(jurisdiction_code)
         params = (like_pattern, session, limit) if limit else (like_pattern, session)
         cur.execute(f"""
             SELECT b.identifier FROM opencivicdata_bill b
             JOIN opencivicdata_legislativesession ls ON b.legislative_session_id = ls.id
             JOIN opencivicdata_jurisdiction j ON ls.jurisdiction_id = j.id
-            WHERE j.id LIKE %s AND ls.identifier = %s
+            WHERE j.id LIKE ANY(%s) AND ls.identifier = %s
             {order_clause} {limit_clause}
         """, params)
     return [row[0] for row in cur.fetchall()]
@@ -397,12 +403,12 @@ def sample_people(conn, jurisdiction_code, n):
             JOIN opencivicdata_membership m ON m.person_id = p.id
             JOIN opencivicdata_organization o ON m.organization_id = o.id
             JOIN opencivicdata_jurisdiction j ON o.jurisdiction_id = j.id
-            WHERE j.id LIKE %s
+            WHERE j.id LIKE ANY(%s)
               AND o.classification IN ('upper', 'lower')
         ) sub
         ORDER BY RANDOM()
         LIMIT %s
-    """, (f"%/state:{jurisdiction_code}/%", n))
+    """, (_jurisdiction_like_patterns(jurisdiction_code), n))
     return cur.fetchall()
 
 # ── API helpers ───────────────────────────────────────────────────────────────
@@ -767,6 +773,11 @@ def _normalize_bill_identifier(identifier):
     match = re.match(r"^([A-Z]+)\s*0*(\d+)([A-Z]*)$", identifier)
     if match:
         return f"{match.group(1)} {match.group(2)}{match.group(3)}"
+    # D.C. (OPEN-1588): govbot writes "B26-0001", "PR26-0844", "CER26-0001"; we store "B 26-0001". The
+    # council period and the serial are kept as they are (the leading zeros are part of the number).
+    match = re.match(r"^([A-Z]+)\s*(\d+)-(\d+)$", identifier)
+    if match:
+        return f"{match.group(1)} {match.group(2)}-{match.group(3)}"
     return identifier
 
 
@@ -1210,11 +1221,11 @@ def count_shared_date_signature(conn, jurisdiction_code, session, date, voter_si
             JOIN opencivicdata_jurisdiction j ON ls.jurisdiction_id = j.id
             JOIN opencivicdata_voteevent ve ON ve.bill_id = b.id
             JOIN opencivicdata_personvote pv ON pv.vote_event_id = ve.id
-            WHERE j.id LIKE %s AND ls.identifier = %s
+            WHERE j.id LIKE ANY(%s) AND ls.identifier = %s
               AND LEFT(ve.start_date, 10) = %s
               AND (pv.voter_name, pv.option) IN %s
               AND b.identifier != %s
-        """, (f"%/state:{jurisdiction_code}/%", session, date, tuple(voter_signature),
+        """, (_jurisdiction_like_patterns(jurisdiction_code), session, date, tuple(voter_signature),
               exclude_identifier))
 
     count = cur.fetchone()[0]
