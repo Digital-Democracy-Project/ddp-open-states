@@ -891,6 +891,11 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   --browser-pages https://www.kslegislature.gov/ <bill list URL> <a bill URL> <the vote list URL> <a roll-call URL> --dry-run` first. The
   prod agent reads `report.md` and `result.json` as for any probe. **A browser that is let through says the site serves a cloud browser; it
   does not make the scraper work (the scraper is a plain client), and nothing here is a way around a challenge.**
+  **Answer line (OPEN-1559).** Each page also gets a `browser-pages: <url>: answer status ..., type ..., content-length ..., bytes ..., first bytes
+  ..., kind ..., accept ..., user-agent ..., accept-language ...` line: what the page load itself was answered (`%PDF-1.7` for a real PDF,
+  `<!doctype html>` for a JavaScript shell) and the three request headers the browser sent (recorded, never set). A PDF answer is saved as
+  `_probe/<st>/browser/page_*.pdf`. **A host the declared site does not list needs `--also-host <host>`** (for example `--also-host iga.in.gov`
+  for Indiana's bill-text PDFs): without it the URL is refused before any load. Needs an image built after OPEN-1559.
 * **Loading a published cookie into that browser (`--browser-cookies`, OPEN-1238).** For Kansas's Michigan-style route (a Mac browser mints the Cloudflare cookie, ddp-sync publishes it,
   the Fargate run loads it; the Mac runs no scrape). `--browser-cookies` (only with `--browser-pages`) makes the task read
   `<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json` from the memory store (the same `{name: {value, expires}, "_meta": {user_agent}}` file core's CookieProvider

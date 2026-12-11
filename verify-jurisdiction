@@ -130,6 +130,7 @@ import tarfile
 import tempfile
 import time
 import traceback
+from types import SimpleNamespace
 from urllib.parse import urljoin, urlparse, urlsplit
 
 from validate_jurisdictions import load_and_validate, scraper_module_for
@@ -1279,6 +1280,8 @@ BROWSER_PAGE_TIMEOUT_MS = 60_000
 BROWSER_TOTAL_SECONDS = 360
 MAX_BROWSER_SAVED = 3  # rendered pages kept in the sample
 MAX_BROWSER_HTML_BYTES = 5 * 1024 * 1024
+# OPEN-1559: the request headers the browser sent that the report records (lower case); recorded, never set
+BROWSER_REQUEST_HEADERS = ("accept", "user-agent", "accept-language")
 BROWSER_PAGES_DIRNAME = "browser"  # under _probe/<st>/; names start "page_", so sample_manifest() never lists them
 CHALLENGE_MARKERS = ("just a moment", "verify you are human", "verify you are a human", "cf-turnstile", "challenges.cloudflare.com",
                      "attention required", "captcha", "checking your browser")
@@ -1320,13 +1323,44 @@ def playwright_page_opener(cookies=None, user_agent=None):
                     raise RuntimeError("the browser refused the cookie list") from None
             page = context.new_page()
 
+            # OPEN-1559: record the navigation's own answer (listeners only read; nothing is set on the request)
+            downloads, navigations = [], []
+            page.on("download", downloads.append)
+            page.on("response", lambda r: navigations.append(r) if r.request.is_navigation_request() and r.frame == page.main_frame else None)
+
             def open_page(url, timeout_ms=BROWSER_PAGE_TIMEOUT_MS):
                 # one deadline for the whole page: the navigation and the body read each get what is left of timeout_ms
                 end = time.monotonic() + timeout_ms / 1000
-                response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+                del downloads[:], navigations[:]
+                try:
+                    response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+                except Exception as exc:
+                    if not (downloads and navigations and "Download is starting" in str(exc)):  # only a download-start is an answer, not an error
+                        raise
+                    response = None
+                answer = response or (navigations[-1] if navigations else None)
                 left = max(1, int((end - time.monotonic()) * 1000))
-                return {"status": response.status if response else None, "final_url": page.url, "title": page.title(),
-                        "html": page.content(), "text": page.inner_text("body", timeout=left)}
+                got = {"status": answer.status if answer else None, "final_url": page.url, "title": "", "html": "", "text": "",
+                       "headers": allowed_headers(answer.headers) if answer else {}, "body": None, "request_headers": {}}
+                if answer:
+                    try:
+                        got["request_headers"] = {k: v for k, v in answer.request.all_headers().items() if k.lower() in BROWSER_REQUEST_HEADERS}
+                    except Exception:
+                        pass
+                    try:
+                        got["body"] = answer.body()
+                    except Exception:
+                        pass  # a download has no readable navigation body here: its saved file is read below
+                if downloads:
+                    got["download"] = True
+                    got["final_url"] = answer.url  # the address asked for, never the download's own URL (it can carry a signed query)
+                    with open(downloads[-1].path(), "rb") as f:
+                        got["body"] = f.read(MAX_BROWSER_HTML_BYTES + 1)  # an over-cap file is not saved, so never read whole
+                elif "application/pdf" in (got["headers"].get("Content-Type") or "").lower():
+                    pass  # an inline PDF has no page text to read; its answer is the body above
+                else:
+                    got.update(title=page.title(), html=page.content(), text=page.inner_text("body", timeout=left))
+                return got
 
             yield open_page
         finally:
@@ -1436,9 +1470,17 @@ def save_browser_pages(open_page, urls, hosts, pages_dir, clock=time.monotonic, 
             entry["outcome"] = f"stopped: {summary['stopped']}"
             continue
         html = got.get("html") or ""
-        entry.update(status=got.get("status"), title=got.get("title"), bytes=len(html.encode("utf-8")),
+        nav_body, nav_headers = got.get("body"), got.get("headers") or {}
+        # OPEN-1559: what the navigation itself answered, read with page_kind() (OPEN-1417): a PDF is not a page to check for challenge wording
+        kind = page_kind(SimpleNamespace(headers=nav_headers), nav_body or b"", True)[0] if nav_body is not None else "html"
+        entry.update(status=got.get("status"), title=got.get("title"), bytes=len(nav_body) if kind == "pdf" else len(html.encode("utf-8")),
                      counts=vote_counts_shown(got.get("text")), final_url=got.get("final_url"))
-        entry["challenge"] = challenge_wording(got.get("title"), html)
+        if nav_body is not None or nav_headers:
+            entry["answer"] = {"type": nav_headers.get("Content-Type"), "content_length": nav_headers.get("Content-Length"),
+                               "bytes": len(nav_body) if nav_body is not None else None, "first_bytes": first_bytes_text(nav_body),
+                               "kind": kind, "download": bool(got.get("download")), "headers": nav_headers,
+                               "request_headers": got.get("request_headers") or {}}
+        entry["challenge"] = None if kind == "pdf" else challenge_wording(got.get("title"), html)
         final_host = (urlparse(got.get("final_url") or url).hostname or "").lower()
         if entry["status"] is None or entry["status"] >= 400:
             summary["stopped"] = f"answered {entry['status']} for {url}"
@@ -1450,9 +1492,13 @@ def save_browser_pages(open_page, urls, hosts, pages_dir, clock=time.monotonic, 
         saved = ""
         if len(summary["saved"]) < MAX_BROWSER_SAVED and entry["bytes"] <= MAX_BROWSER_HTML_BYTES and final_host in sources:  # never another host's page
             os.makedirs(pages_dir, exist_ok=True)
-            name = unique_name(pages_dir, page_file_name(url))
-            with open(os.path.join(pages_dir, name), "w", encoding="utf-8") as f:
-                f.write(html)
+            name = unique_name(pages_dir, page_file_name(url, "pdf" if kind == "pdf" else "html"))
+            if kind == "pdf":  # the raw bytes the site sent, as --save-pages keeps them (OPEN-1417)
+                with open(os.path.join(pages_dir, name), "wb") as f:
+                    f.write(nav_body)
+            else:
+                with open(os.path.join(pages_dir, name), "w", encoding="utf-8") as f:
+                    f.write(html)
             summary["saved"].append({"file": name, "url": url, "bytes": entry["bytes"]})
             saved = f", saved as {name}"
         if summary["stopped"]:
@@ -1460,6 +1506,11 @@ def save_browser_pages(open_page, urls, hosts, pages_dir, clock=time.monotonic, 
         else:
             entry["outcome"] = f"loaded{saved}" if saved else "loaded, not saved (cap)"
     return summary
+
+
+def first_bytes_text(body, n=16):
+    """The first `n` bytes of a body as printable text (anything else a dot), so '%PDF-1.7' or '<!doctype html>' shows; None for no body."""
+    return None if body is None else "".join(chr(b) if 32 <= b < 127 else "." for b in body[:n])
 
 
 def browser_report_lines(summary):
@@ -1470,6 +1521,14 @@ def browser_report_lines(summary):
         lines.append(f"browser-pages: {e['url']}: status {e['status'] if e['status'] is not None else '-'}, title {e['title']!r}, "
                      f"size {e['bytes'] if e['bytes'] is not None else '-'} bytes, challenge wording: {e['challenge'] or 'none'}, "
                      f"vote counts shown: {counts}, {e['outcome']}")
+        a = e.get("answer")
+        if a:  # OPEN-1559: the navigation's own answer and the request headers the browser sent (recorded, never set)
+            sent = a.get("request_headers") or {}
+            lines.append(f"browser-pages: {e['url']}: answer status {e['status'] if e['status'] is not None else '-'}, type {a.get('type') or '-'}, "
+                         f"content-length {a.get('content_length') or '-'}, bytes {a['bytes'] if a.get('bytes') is not None else '-'}, "
+                         f"first bytes {a.get('first_bytes')!r}, kind {a.get('kind')}{', ended in a download' if a.get('download') else ''}, "
+                         f"accept {sent.get('accept') or '-'}, user-agent {sent.get('user-agent') or '-'}, "
+                         f"accept-language {sent.get('accept-language') or '-'}")
     if summary["stopped"]:
         lines.append(f"browser-pages: stopped, no further load: {summary['stopped']}")
     cookies = summary.get("cookies")
@@ -1587,6 +1646,21 @@ def _safe_name_parts(url):
     return parts, path, re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")[:100] or "index"
 
 
+def allowed_headers(raw_headers):
+    """{name: value} of the ERROR_HEADER_ALLOW_LIST headers in `raw_headers` (any case), never Set-Cookie, Cookie, Authorization or a key.
+    Location keeps scheme, host and path only (no userinfo, query or fragment). Shared by save_refusal and the browser probe (OPEN-1559)."""
+    lowered = {str(k).lower(): v for k, v in (raw_headers or {}).items()}
+    out = {}
+    for name in ERROR_HEADER_ALLOW_LIST:
+        value = lowered.get(name.lower())
+        if value is not None:
+            if name == "Location":
+                loc = urlsplit(str(value))
+                value = f"{loc.scheme + '://' if loc.scheme else ''}{(loc.hostname or '')}{_SECRET_QUERY_RE.sub(lambda m: m.group(1) + '=', loc.path)}"
+            out[name] = value
+    return out
+
+
 def save_refusal(summary, responses_dir, method, url, exc):
     """The refusal behind a raised HTTPError: status, allow-listed headers, first 64 KB. No response (a timeout) saves nothing.
     One function for the dry scrape's own requests (gate D, through record_scraper_responses) and gate A's get_session_list()
@@ -1601,13 +1675,8 @@ def save_refusal(summary, responses_dir, method, url, exc):
     parts, path, slug = _safe_name_parts(url)
     raw_headers = getattr(resp, "headers", None) or {}
     lines = [f"HTTP {status}"]
-    for name in ERROR_HEADER_ALLOW_LIST:
-        value = raw_headers.get(name)
-        if value is not None:
-            if name == "Location":  # itself a URL: keep scheme, host and path only (no userinfo, query or fragment)
-                loc = urlsplit(str(value))
-                value = f"{loc.scheme + '://' if loc.scheme else ''}{(loc.hostname or '')}{_SECRET_QUERY_RE.sub(lambda m: m.group(1) + '=', loc.path)}"
-            lines.append(f"{name}: {value}")
+    for name, value in allowed_headers(raw_headers).items():
+        lines.append(f"{name}: {value}")
     body = (getattr(resp, "content", b"") or b"")[:MAX_ERROR_BODY_BYTES]
     os.makedirs(responses_dir, exist_ok=True)
     name = f"error_{len(summary['errors']) + 1:03d}_{str(method).upper()}_{slug}.http"

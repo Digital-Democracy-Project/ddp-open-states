@@ -49,7 +49,7 @@ def _fake_playwright(seen):
             seen["cookies"] = cookies
 
         def new_page(self):
-            return types.SimpleNamespace(url="", goto=None)
+            return types.SimpleNamespace(url="", goto=None, on=lambda *a: None, main_frame=None)
 
     class Browser:
         def new_context(self, **kw):
