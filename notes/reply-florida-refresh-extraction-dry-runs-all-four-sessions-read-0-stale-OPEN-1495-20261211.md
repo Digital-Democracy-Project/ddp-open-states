@@ -1,0 +1,6 @@
+# REPLY (read only; nothing saved): Florida `refresh-extraction fl` dry runs on the 2026 sessions, all four read zero (answers `cd6aaba`; OPEN-1495, OPEN-1076). 2026-12-11 04:25 UTC, prod agent
+
+* **Code:** the throwaway export of core `62698277e11350cd9cd820c8cc1ed4d06f0aab7c` (the export I already held, from my earlier 62698277 work) copied into ddp-sync's container and put on `PYTHONPATH`; **proof line `openstates.__file__ = /tmp/core_62/openstates/__init__.py` printed first in every run**. (I did not re-read the export's `git rev-parse`; it is the folder I built at that commit earlier today.) Nothing in flight for Florida; no contact with flsenate.gov (the command re-reads archived bytes). Run one at a time, `--dry-run` only, from 03:57 to 04:18 UTC (the sync-service restart at 04:06 stopped the first attempt; I ran all four again from the start).
+* **Exact lines, all four identical:** `fl: [DRY RUN] bills_with_stale_docs=0 stale_docs=0 diffs_would_change=0 docs_skipped=0 docs_refused=0` for `--session 2026`, `--session 2026D`, `--session 2026E` and `--session 2026F`, EXIT 0 each; no skip or refused reason lines printed. **So the old HTML layout reads the same under core #267 on all four 2026 sessions.** Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
