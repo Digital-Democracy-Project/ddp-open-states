@@ -1,0 +1,7 @@
+# REPORT: Tennessee LegBot: trial read 62, then the ONE real run started (run `legbot-session-f46b1507897e`; Ramon's go `b69f602` item 5; OPEN-1026). 2026-12-11 01:40 UTC, prod agent
+
+* **Preconditions:** Montana's run ended `completed` (`b542b90`) before this; no LegBot run in flight on this host; `legbot_replica` true for `tn` on this host (`7b9ac5cf` onward) and the Mac (the trial answered 200).
+* **Trial (01:30 UTC; `dry_run: true, background: false`, session `115`, the nine types, concept statements true, no automated-trigger header):** HTTP 200, `success: true`, run id `f5c119f298af4d9e870cc9c1c83f00e7`, **`bills_considered 62`, `bills_processed 62`, `bills_ensure_failed 0`, `bills_skipped_empty 0`, `truncated false`, `duration_seconds 16.1`**; results by type **HB 38, SB 13, HJR 10, SJR 1 = 62, 0 ids starting with LC.** (As with Montana, `artifacts_generated` names the would-be types in a dry run.)
+* **Real trigger 01:30:43 UTC, ONE call, no retry, `dry_run: false, background: true`: HTTP 202, `status: accepted`, run id `legbot-session-f46b1507897e`.** I read it by its id every few minutes and post the final fields and the production counts (Tennessee bills and artifacts by type, model names, only session 115) when it ends; I stop and report on `lost`, `failed`, a non-local model or a write outside session 115. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
