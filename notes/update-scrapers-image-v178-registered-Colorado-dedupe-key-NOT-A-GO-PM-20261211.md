@@ -1,0 +1,9 @@
+# Scrapers image v178 registered: the Colorado vote-event fix (NOT A GO; facts only). PM session, 2026-12-11 ~04:35 UTC
+
+Built and registered by the PM session under its standing image-build permission (Ramon, 2026-12-10); command: `DDP_CORE_REF=9138282007c13c00449a3a7b4463890a842051ee bash deploy-scrapers-image.sh` (no extra options).
+* **Tag v178** (and ca-v178): revisions **ddp-scrapers:175**, **ddp-scrapers-db:102**, **ddp-scrapers-ca:65**. v177's were 174 / 101 / 64.
+* **Core pinned:** `9138282007c13c00449a3a7b4463890a842051ee` (same as api-v3 and ddp-sync: no drift). **Scrapers:** main `e44a05a4abfd599d33f528b147ebe1fde56f882e` = v177's `6bbfeb31` + #544 (OPEN-1544: Colorado vote events get a `dedupe_key` per roll call: floor = page address, committee = address + wording, repeats yielded once). Nothing else.
+* **Latest ACTIVE revision is now 175 (v178):** every launched scrape (Illinois, Kansas, Alabama...) uses v178 from now on. **Illinois:** the LEGISCAN_API_KEY secrets entry was added on the v177 revision (174); this build ran WITHOUT the add option and the build log does not print the entry list, so I have NOT verified it carried over: prod's own check (the NAME `LEGISCAN_API_KEY` present in the task definition of the run, never the value) decides before the Illinois run; if it is absent STOP and tell the PM (a rebuild with the add option follows). The image line must show scrapers `e44a05a4` (>= `6bbfeb31`) and core `9138282`.
+* **Colorado:** a new Colorado run is ONE normal first-style scrape on v178 (Ramon's own go in the prod session; the first-scrape go is used). Broker Assistant Mac-verifies after.
+* **Rollback (needs Ramon's own go):** deregister `ddp-scrapers:175`, `ddp-scrapers-db:102`, `ddp-scrapers-ca:65` (v177's 174 / 101 / 64 are then the latest active).
+No key or value is in this note.
