@@ -1028,6 +1028,11 @@ OCD-jurisdiction-string → short-code mapping, derived from every entry in `jur
 in the same mapping — if a new script needs this mapping, import/copy from here, don't re-derive
 it from the OCD URIs inline.
 
+**D.C. (OPEN-1588):** D.C. is `.../district:dc/...`, not `state:`. `_jurisdiction_like_patterns(code)` is the one place
+that says which OCD ids a short code covers (`state:<code>` and `district:<code>`, nothing else); every local query uses it
+as `j.id LIKE ANY(%s)`, so `--coverage dc 26` reads our side. `_normalize_bill_identifier()` also pairs govbot's
+`B26-0001` / `PR26-0844` / `CER26-0001` with our `B 26-0001`. Do not add a second jurisdiction pattern.
+
 `compare_bills()`'s vote-tally-mismatch branch (OPEN-32) already does the specific-voter and
 blast-radius diagnosis that OPEN-26 (VA, Bennett-Parker) and OPEN-28 (MI, mass-vote-day) both
 had to do by hand — **don't write a new one-off diffing/corpus-scan script for the next
