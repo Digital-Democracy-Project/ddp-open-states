@@ -1,0 +1,9 @@
+# Ramon's own words, 12-11 ~06:05 UTC (/go pop-ups in the prod session)
+
+1. **Recomputes on core `1a1f080d` (OPEN-1534, OPEN-1560): "Yes, all four, one at a time, each on a fresh matching trial (Recommended)".** Order Massachusetts, Iowa, Michigan, Colorado; `recompute-diff-order <st> --commit --list <new file>` once each, only if a fresh trial reads: **MA** corrected 10, nulled 0, cleared 1 (11 documents), `is_bill_version` set 0 changed 0 not_a_version 3315, baselines set 0 changed 10 cleared 1; **IA** corrected 0, cleared 3 (3 documents), not_a_version 1373; **MI** corrected 26, cleared 28 (54 documents), not_a_version 0; **CO** corrected 1,690-1,710, nulled 0, baselines set = corrected, changed 0, cleared 0, not_a_version 0. Mode-600 backup of the state's diff columns and a restore point first; trial after reads 0.
+2. **Vermont relabel (OPEN-1548, OPEN-1068): "Yes, ONE relabel with --expect 239 (Recommended)".** `relabel vt --commit --expect 239 --list <new file>` once, only if a fresh trial reads actions changed 239, bills changed 0; mode-600 backup of Vermont's action rows + restore point; trial after reads 0.
+3. **D.C. and Texas scrapes (OPEN-1564, OPEN-1070, OPEN-1024, OPEN-1546): "Yes, both: one D.C. scrape and one Texas 90R scrape now (Recommended)".** ONE `POST .../openstates-scrape/dc?sessions=26` and ONE `POST .../openstates-scrape/tx?sessions=90R`, no `full`, no `skip_people_check`, no retry; newest image (scrapers `16e3e62e`, v185, or later; image line checked); stop at the first failure.
+4. **Alabama (OPEN-1570, OPEN-523): "Yes, the people load then the load-only re-run (Recommended)".** Step 1 people `def4723e...`: trial must read 0 created, 128 updated; ONE load; repeat 0/0. Step 2 after read-back: ONE load-only run of `al-3f58f71b9f1f`, session 2026rs, on the newest image; if the files are gone stop (no scrape).
+Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
