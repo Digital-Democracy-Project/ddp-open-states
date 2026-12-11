@@ -1751,20 +1751,107 @@ def run_vote_key_uniqueness_gate(report, conn, jurisdiction_code):
     return _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions, (keyed, total))
 
 
+def _govbot_event_identity_key(raw, bill_folder):
+    """(key, derived) for one govbot vote event (OPEN-1547). The key is the event's own `dedupe_key` when the
+    state's scraper set one (a roll-call page address, a vote id). When it has none the key is derived from what the
+    source gives: bill folder, chamber, start date, motion text, result and the yes/no counts (`derived` True). A
+    derived key names a bill, so two sessions can only collide on it when the same bill number repeats the same vote
+    on the same day in the same words; it cannot tell two same-day, same-tally votes on one bill apart (Alaska)."""
+    key = raw.get("dedupe_key")
+    if key:
+        return str(key), False
+    counts = {c.get("option"): c.get("value") for c in raw.get("counts") or [] if isinstance(c, dict)}
+    chamber = _parse_govbot_ref(raw.get("organization")).get("classification") or ""
+    return ("derived", bill_folder, chamber, str(raw.get("start_date") or "")[:10], str(raw.get("motion_text") or ""),
+            str(raw.get("result") or ""), counts.get("yes"), counts.get("no")), True
+
+
+def govbot_vote_key_collisions(jurisdiction_code):
+    """OPEN-1547: the unique-vote-key rule over govbot's vote records for EVERY session govbot holds for the state.
+    Read-only on the local clone, no network, nothing in govbot's data is written (it never calls
+    _ensure_govbot_repo, which fetches). Same rule as find_db_vote_key_collisions(): an identity key may belong to
+    only one (session, bill) pair. govbot rescrapes write the same vote again under the same session and bill, which
+    is one pair, so they are not collisions.
+
+    Returns None when govbot has no vote events for the state (no clone, no sessions folder, or no vote lines),
+    else {"collisions": {key: [(session, bill), ...]}, "sessions": sessions with votes, "events": N, "keyed": N,
+    "derived": N, "unreadable": files that could not be read (the gate then FAILs: an incomplete scan is not a pass)}."""
+    root = os.path.join(_govbot_repo_path(jurisdiction_code), "country:us",
+                        f"state:{_govbot_slug(jurisdiction_code)}", "sessions")
+    if not os.path.isdir(root):
+        return None
+    where, sessions = {}, set()
+    events = keyed = unreadable = 0
+    for session in sorted(os.listdir(root)):
+        bills_dir = os.path.join(root, session, "bills")
+        if not os.path.isdir(bills_dir):
+            continue
+        for bill in sorted(os.listdir(bills_dir)):
+            path = os.path.join(bills_dir, bill, "vote_event_logs.jsonl")
+            if not os.path.isfile(path):
+                continue
+            try:
+                with open(path, encoding="utf-8") as f:
+                    lines = f.read().splitlines()
+            except (OSError, UnicodeDecodeError):
+                unreadable += 1  # a partial scan must never read as a pass
+                continue
+            for line in lines:
+                try:
+                    raw = json.loads(line).get("vote_event")
+                except (json.JSONDecodeError, AttributeError):
+                    continue
+                if not isinstance(raw, dict):
+                    continue
+                key, derived = _govbot_event_identity_key(raw, bill)
+                events += 1
+                keyed += not derived
+                sessions.add(session)
+                where.setdefault(key, set()).add((session, bill))
+    if not events and not unreadable:
+        return None
+    return {"unreadable": unreadable, "collisions": {k: sorted(w) for k, w in where.items() if len(w) > 1}, "sessions": len(sessions),
+            "events": events, "keyed": keyed, "derived": events - keyed}
+
+
+def _record_govbot_vote_key_uniqueness(report, jurisdiction_code, why):
+    """OPEN-1547: the gate's answer from govbot's votes when the stored votes cannot give one (`why` says what was
+    missing there). NOT RUN only when govbot has no vote data for the state."""
+    label = f"{jurisdiction_code.upper()}: unique vote keys"
+    found = govbot_vote_key_collisions(jurisdiction_code)
+    if found is None:
+        report.record(NOT_RUN, label, f"NOT RUN: {why}, and govbot has no vote data for {jurisdiction_code} "
+                                      "(no local clone or no vote events)")
+        return
+    if found["unreadable"]:
+        report.record(FAIL, label, f"govbot: {found['unreadable']} vote log file(s) could not be read, so the scan is "
+                                   f"incomplete ({found['events']} events read); fix the clone and re-run")
+        return
+    how = f"{found['events']} govbot vote events in {found['sessions']} session(s)"
+    if found["derived"]:
+        how += (f"; {found['derived']} have no dedupe_key, so their key is bill + chamber + date + motion + result "
+                "+ yes/no counts (derived)")
+    cols = found["collisions"]
+    if cols:
+        examples = "; ".join(f"{str(k)[:100]!r} on {w[:3]}" for k, w in sorted(cols.items(), key=str)[:2])
+        report.record(FAIL, label, f"govbot: {len(cols)} key(s) repeat across sessions/bills ({how}): {examples}")
+    else:
+        report.record(PASS, label, f"govbot: no key repeats across sessions/bills ({how}); stored votes: {why}")
+
+
 def _record_vote_key_uniqueness(report, jurisdiction_code, collisions, n_sessions, key_counts=None):
     """The gate's verdict, shared by the database mode above and the api-v3 mode (OPEN-958).
     key_counts is (votes with a dedupe_key, all votes) in database mode. OPEN-1081: a state that has votes but none
     carries a key was never checked, so that is NOT RUN (not verified), not the quiet "nothing to collide with"."""
     label = f"{jurisdiction_code.upper()}: unique vote keys"
     if key_counts is not None and key_counts[1] > 0 and key_counts[0] == 0:
-        report.record(NOT_RUN, label,
-                      f"NOT RUN: 0 of {key_counts[1]} stored votes carry a dedupe_key, so collisions cannot be "
-                      "seen; the fix is a dedupe_key from the source's own vote identity in that state's scraper "
-                      "(one ticket per state, like OPEN-965 and OPEN-966)")
+        _record_govbot_vote_key_uniqueness(
+            report, jurisdiction_code, f"0 of {key_counts[1]} stored votes carry a dedupe_key (a dedupe_key from the "
+            "source's own vote identity in that state's scraper would let the stored votes be checked, like OPEN-965)")
         return collisions
     if n_sessions <= 1:
-        report.record(SKIP, label,
-                      f"only {n_sessions} session(s) with votes -- nothing to collide with")
+        _record_govbot_vote_key_uniqueness(
+            report, jurisdiction_code, f"only {n_sessions} stored session(s) with votes, nothing to collide with")
         return collisions
     if collisions:
         examples = "; ".join(
@@ -2180,9 +2267,8 @@ def run_structural_gates_api(report, api, jurisdiction_code, stage_rules):
     bills = api.bills()
     keys = api_vote_key_collisions(bills)
     if keys is None:
-        report.record(SKIP, f"{jurisdiction_code.upper()}: unique vote keys",
-                      "not available through api-v3 (it does not return dedupe_key on every vote event; "
-                      "use the database mode for this gate)")
+        _record_govbot_vote_key_uniqueness(
+            report, jurisdiction_code, "api-v3 does not return dedupe_key on every vote event")
     else:
         _record_vote_key_uniqueness(report, jurisdiction_code, *keys)
     note_stage, stage_unknown, version_stage = stage_rules

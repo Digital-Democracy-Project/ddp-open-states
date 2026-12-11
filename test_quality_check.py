@@ -29,7 +29,7 @@ from quality_check import (
     SKIP,
     _resolve_db_url,
     run_people_loaded_gate,
-    run_vote_key_uniqueness_gate,
+    run_vote_key_uniqueness_gate, govbot_vote_key_collisions,
     NOT_RUN,
     count_db_votes_with_dedupe_key,
     run_version_stage_coverage_gate,
@@ -637,7 +637,8 @@ def test_govbot_slug_is_identity_for_every_other_jurisdiction():
 
 def test_govbot_repo_path_uses_the_slug_not_the_raw_code():
     path = _govbot_repo_path("us")
-    assert path == os.path.join(GOVBOT_DATA_DIR, "usa-legislation")
+    import quality_check
+    assert path == os.path.join(quality_check.GOVBOT_DATA_DIR, "usa-legislation")
 
 
 def test_govbot_session_dir_shape():
@@ -1275,22 +1276,29 @@ def _keyed(monkeypatch, keyed=10, total=10):
     monkeypatch.setattr("quality_check.count_db_votes_with_dedupe_key", lambda conn, st: (keyed, total))
 
 
-def test_vote_key_uniqueness_gate_not_applicable_for_single_session(monkeypatch):
+@pytest.fixture(autouse=True)
+def _no_govbot_data(monkeypatch, tmp_path):
+    """OPEN-1547: the gate falls back to govbot's clone; these tests never read the real one."""
+    monkeypatch.setattr("quality_check.GOVBOT_DATA_DIR", str(tmp_path / "empty-govbot"))
+
+
+def test_vote_key_uniqueness_gate_single_session_with_no_govbot_data_is_not_run(monkeypatch):
     _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 1))
     report = Report()
     run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="nc")
-    assert [s for s, _, _ in report.checks] == [SKIP]
+    symbol, _, detail = report.checks[0]
+    assert symbol == NOT_RUN and "govbot has no vote data" in detail
 
 
-def test_vote_key_uniqueness_gate_not_applicable_for_zero_sessions(monkeypatch):
+def test_vote_key_uniqueness_gate_zero_sessions_with_no_govbot_data_is_not_run(monkeypatch):
     _keyed(monkeypatch)
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions",
                          lambda conn, st: ({}, 0))
     report = Report()
     run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="us")
-    assert [s for s, _, _ in report.checks] == [SKIP]
+    assert [s for s, _, _ in report.checks] == [NOT_RUN]
 
 
 def test_vote_key_uniqueness_gate_passes_with_no_collision_multi_session(monkeypatch):
@@ -1324,15 +1332,143 @@ def test_vote_key_uniqueness_gate_is_not_run_when_no_vote_has_a_key(monkeypatch)
     run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="fl")
     symbol, label, detail = report.checks[0]
     assert symbol == NOT_RUN
-    assert "0 of 12106" in detail and "dedupe_key" in detail
+    assert "0 of 12106" in detail and "dedupe_key" in detail and "govbot has no vote data" in detail
 
 
-def test_vote_key_uniqueness_gate_no_votes_at_all_stays_a_skip(monkeypatch):
+def test_vote_key_uniqueness_gate_no_votes_at_all_and_no_govbot_data_is_not_run(monkeypatch):
     monkeypatch.setattr("quality_check.find_db_vote_key_collisions", lambda conn, st: ({}, 0))
     _keyed(monkeypatch, keyed=0, total=0)
     report = Report()
     run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="us")
-    assert [s for s, _, _ in report.checks] == [SKIP]
+    assert [s for s, _, _ in report.checks] == [NOT_RUN]
+
+
+# OPEN-1547: the gate checks govbot's votes across every session when the stored votes cannot answer.
+
+def _govbot_event(motion="Third reading", date="2026-02-10", result="pass", chamber="lower", yes=60, no=38,
+                  dedupe_key=None, bill_identifier="HB 1"):
+    ev = {"identifier": "", "motion_text": motion, "start_date": date, "result": result,
+          "organization": '~{"classification": "%s"}' % chamber, "bill_identifier": bill_identifier,
+          "counts": [{"option": "yes", "value": yes}, {"option": "no", "value": no}], "votes": []}
+    if dedupe_key is not None:
+        ev["dedupe_key"] = dedupe_key
+    return ev
+
+
+def _write_govbot(root, st, sessions):
+    """sessions: {session: {bill_folder: [vote_event dict, ...]}}, in govbot's real layout (vote_event_logs.jsonl,
+    one {"id", "first_seen", "chamber", "vote_event"} object per line)."""
+    import json
+    for session, bills in sessions.items():
+        for bill, events in bills.items():
+            d = root / f"{st}-legislation" / "country:us" / f"state:{st}" / "sessions" / session / "bills" / bill
+            d.mkdir(parents=True)
+            (d / "vote_event_logs.jsonl").write_text(
+                "".join(json.dumps({"id": "x", "first_seen": "2026-01-01", "vote_event": e}) + "\n" for e in events))
+
+
+def _run_govbot_gate(monkeypatch, tmp_path, st, sessions, db=({}, 1), keyed=(5, 5)):
+    _write_govbot(tmp_path / "gb", st, sessions)
+    monkeypatch.setattr("quality_check.GOVBOT_DATA_DIR", str(tmp_path / "gb"))
+    monkeypatch.setattr("quality_check.find_db_vote_key_collisions", lambda conn, s: db)
+    _keyed(monkeypatch, *keyed)
+    report = Report()
+    run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code=st)
+    return report.checks[0]
+
+
+def test_single_stored_session_is_checked_against_govbots_sessions_and_passes(monkeypatch, tmp_path):
+    sessions = {"2025": {"HB1": [_govbot_event(dedupe_key="https://x/vote?KEY=1")]},
+                "2026": {"HB1": [_govbot_event(dedupe_key="https://x/vote?KEY=2")]}}
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "sc", sessions)
+    assert symbol == PASS and "2 session(s)" in detail and "no key repeats" in detail
+
+
+def test_a_dedupe_key_repeated_in_two_govbot_sessions_fails_with_examples(monkeypatch, tmp_path):
+    sessions = {"2025": {"HB1": [_govbot_event(dedupe_key="K")]}, "2026": {"HB9": [_govbot_event(dedupe_key="K")]}}
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "sc", sessions)
+    assert symbol == FAIL and "1 key(s) repeat" in detail and "'K'" in detail and "('2025', 'HB1')" in detail
+
+
+def test_the_same_vote_rescraped_into_one_session_and_bill_is_not_a_collision(monkeypatch, tmp_path):
+    ev = _govbot_event(dedupe_key="K")
+    symbol, _, _ = _run_govbot_gate(monkeypatch, tmp_path, "sc", {"2026": {"HB1": [ev, ev, ev]}})
+    assert symbol == PASS
+
+
+def test_a_key_shared_by_two_bills_in_one_session_fails(monkeypatch, tmp_path):
+    sessions = {"2026": {"HB1": [_govbot_event(dedupe_key="K")], "HB2": [_govbot_event(dedupe_key="K")]}}
+    symbol, _, _ = _run_govbot_gate(monkeypatch, tmp_path, "oh", sessions)
+    assert symbol == FAIL
+
+
+def test_unkeyed_votes_use_the_derived_key_and_say_so(monkeypatch, tmp_path):
+    # Alaska/Tennessee shape: no dedupe_key. Same bill number, same day, same words, same tally in two sessions.
+    sessions = {"33": {"HB1": [_govbot_event()]}, "34": {"HB1": [_govbot_event()]}}
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "ak", sessions, db=({}, 0), keyed=(0, 9))
+    assert symbol == FAIL and "'derived'" in detail
+    ok = {"33": {"HB1": [_govbot_event()]}, "34": {"HB1": [_govbot_event(date="2027-02-10")]}}
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path / "b", "ak", ok, db=({}, 0), keyed=(0, 9))
+    assert symbol == PASS and "2 have no dedupe_key" in detail and "(derived)" in detail
+
+
+def test_derived_key_tells_apart_votes_that_differ_in_chamber_motion_result_or_tally(monkeypatch, tmp_path):
+    variants = [_govbot_event(chamber="upper"), _govbot_event(motion="Second reading"),
+                _govbot_event(result="fail"), _govbot_event(yes=61)]
+    sessions = {"33": {"HB1": [_govbot_event()]}, "34": {"HB1": variants}}
+    symbol, _, _ = _run_govbot_gate(monkeypatch, tmp_path, "tn", sessions, db=({}, 0), keyed=(0, 9))
+    assert symbol == PASS
+
+
+def test_derived_key_names_the_bill_so_two_bills_with_the_same_tally_are_not_a_collision(monkeypatch, tmp_path):
+    sessions = {"33": {"HB1": [_govbot_event()]}, "34": {"HB2": [_govbot_event()]}}
+    symbol, _, _ = _run_govbot_gate(monkeypatch, tmp_path, "tn", sessions, db=({}, 0), keyed=(0, 9))
+    assert symbol == PASS
+
+
+def test_a_database_answer_is_kept_when_the_stored_votes_can_answer(monkeypatch, tmp_path):
+    # two stored sessions, keyed: the database result stands, govbot is not consulted
+    sessions = {"2025": {"HB1": [_govbot_event(dedupe_key="K")]}, "2026": {"HB9": [_govbot_event(dedupe_key="K")]}}
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "nc", sessions, db=({}, 2))
+    assert symbol == PASS and "govbot" not in detail
+
+
+def test_govbot_check_never_writes_into_the_clone_and_makes_no_network_call(monkeypatch, tmp_path):
+    import subprocess
+    sessions = {"2026": {"HB1": [_govbot_event(dedupe_key="K")]}}
+    _write_govbot(tmp_path / "gb", "sc", sessions)
+    monkeypatch.setattr("quality_check.GOVBOT_DATA_DIR", str(tmp_path / "gb"))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no git/network")))
+    before = sorted(str(p) for p in (tmp_path / "gb").rglob("*"))
+    assert govbot_vote_key_collisions("sc")["collisions"] == {}
+    assert before == sorted(str(p) for p in (tmp_path / "gb").rglob("*"))
+
+
+def test_an_unreadable_vote_log_next_to_a_valid_one_fails_never_passes(monkeypatch, tmp_path):
+    sessions = {"2026": {"HB1": [_govbot_event(dedupe_key="K")], "HB2": [_govbot_event(dedupe_key="L")]}}
+    _write_govbot(tmp_path / "gb", "sc", sessions)
+    bad = next((tmp_path / "gb").rglob("HB2/vote_event_logs.jsonl"))
+    bad.write_bytes(b"\xff\xfe not utf-8 \xff")
+    monkeypatch.setattr("quality_check.GOVBOT_DATA_DIR", str(tmp_path / "gb"))
+    monkeypatch.setattr("quality_check.find_db_vote_key_collisions", lambda conn, s: ({}, 1))
+    _keyed(monkeypatch, 5, 5)
+    report = Report()
+    run_vote_key_uniqueness_gate(report, conn=None, jurisdiction_code="sc")
+    symbol, _, detail = report.checks[0]
+    assert symbol == FAIL and "1 vote log file(s) could not be read" in detail
+
+
+def test_malformed_count_entries_and_mixed_keyed_unkeyed_events_do_not_crash(monkeypatch, tmp_path):
+    odd = _govbot_event()
+    odd["counts"] = [None, "x", {"option": "yes", "value": 3}]
+    sessions = {"33": {"HB1": [odd, _govbot_event(dedupe_key="K")]}, "34": {"HB2": [_govbot_event(dedupe_key="J")]}}
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "tn", sessions, db=({}, 0), keyed=(0, 9))
+    assert symbol == PASS and "1 have no dedupe_key" in detail
+
+
+def test_govbot_folder_with_no_vote_lines_is_not_run(monkeypatch, tmp_path):
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "sc", {"2026": {"HB1": []}})
+    assert symbol == NOT_RUN and "govbot has no vote data" in detail
 
 
 def test_summary_names_a_not_run_gate_and_is_not_a_failure(capsys):

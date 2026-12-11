@@ -16,8 +16,15 @@ import sys
 import pytest
 
 import quality_check as qc
+
+
+@pytest.fixture(autouse=True)
+def _no_govbot_data(monkeypatch, tmp_path):
+    """OPEN-1547: the vote-key gate falls back to govbot's clone; these tests never read the real one."""
+    monkeypatch.setattr("quality_check.GOVBOT_DATA_DIR", str(tmp_path / "empty-govbot"))
+
 from quality_check import (
-    ApiBills, ApiError, CoreMismatch, Report, PASS, WARN, FAIL, SKIP,
+    ApiBills, ApiError, CoreMismatch, Report, PASS, WARN, FAIL, SKIP, NOT_RUN,
     api_attribution_rates, api_vote_key_collisions, compare_bills,
     load_stage_rules, run_coverage_check_api, run_govbot_coverage_check,
     run_structural_gates_api,
@@ -216,7 +223,7 @@ def test_vote_key_gate_says_not_available_when_the_field_is_missing_never_passes
     report = Report()
     run_structural_gates_api(report, api, "ky", _rules())
     sym, detail = _by_label(report)["KY: unique vote keys"]
-    assert sym == SKIP and "not available through api-v3" in detail
+    assert sym == NOT_RUN and "api-v3 does not return dedupe_key" in detail and "govbot has no vote data" in detail
     assert api_vote_key_collisions(api.bills()) is None
 
 
@@ -240,7 +247,7 @@ def test_vote_key_gate_passes_unique_keys_and_skips_a_single_session(monkeypatch
     api, _ = _api(monkeypatch, two[:1])
     report = Report()
     run_structural_gates_api(report, api, "ky", _rules())
-    assert _by_label(report)["KY: unique vote keys"][0] == SKIP
+    assert _by_label(report)["KY: unique vote keys"][0] == NOT_RUN  # OPEN-1547: no govbot data here
 
 
 def test_a_key_on_some_vote_events_but_not_all_is_not_available_not_a_pass(monkeypatch):
@@ -250,7 +257,7 @@ def test_a_key_on_some_vote_events_but_not_all_is_not_available_not_a_pass(monke
     api, _ = _api(monkeypatch, bills)
     report = Report()
     run_structural_gates_api(report, api, "ky", _rules())
-    assert _by_label(report)["KY: unique vote keys"][0] == SKIP
+    assert _by_label(report)["KY: unique vote keys"][0] == NOT_RUN
 
 
 def test_a_present_but_null_key_is_not_a_collision():
