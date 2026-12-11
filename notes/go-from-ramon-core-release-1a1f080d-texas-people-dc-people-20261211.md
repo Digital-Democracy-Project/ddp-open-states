@@ -1,0 +1,8 @@
+# Ramon's own words, 12-11 ~05:25 UTC (/go pop-ups in the prod session; the relay `8420d46` is context)
+
+1. **Core release `1a1f080dd12ae3976795e8618543c6fbaa317e38` (OPEN-1534, OPEN-1560, OPEN-1562, OPEN-1548): "Yes, api-v3 then ddp-sync now, with those three acceptances (Recommended)".** Part 1 api-v3 (core-only rebuild, code stays `e2465afe`, rollback tag, health probe, re-read the D.C. B 26-0664 and Colorado HB 1188 stages: must equal the dev's AFTER column), then Part 2 ddp-sync (core `1a1f080d...`, `DDP_SCRAPERS_SHA` kept at the live pairing `f08d50ed...`, rollback tag, every resumed job read to its closing line). Three acceptances: Michigan lineage change (#284) when its own recompute is later approved; Vermont stage changes when its own relabel is later approved; D.C. "Signed Act" = enacted and Colorado "Revised/Rerevised/Final Act/Signed Act" read as their stages. Not approved: any recompute or relabel.
+2. **Texas people (OPEN-1546, OPEN-1550): "Yes, trial then ONE load if it reads 14 created, 1 updated (Recommended)".** People `9062cd148393bf85dc8f71b97620c24a4ef7ea5d`, own worktree, `os-people to-database tx --safe`; ONE real load only if it reads 14 created, 1 updated, nothing outside Texas; repeat `--safe` 0/0.
+3. **D.C. people (OPEN-1561, OPEN-1070): "Yes, trial then ONE load if it reads 1 created, 2 updated, one merge (Recommended)".** People `1fec0c34590aed3794d2a2ff22a9ae026c655d90`, own worktree, `os-people to-database dc --safe`; stop after the trial if White shows as created, two White records would exist, Holtz is anything but one created person, or anything outside D.C. appears; else ONE real load; repeat `--safe` 0/0.
+Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
