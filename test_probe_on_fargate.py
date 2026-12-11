@@ -42,7 +42,7 @@ class _FakeEcs:
         return {"tasks": [
             {"taskArn": f"arn:x:task/ddp-scrapers/{t}", "lastStatus": "STOPPED" if t != "id-ga" else "RUNNING",
              "stoppedReason": "Essential container in task exited",
-             "containers": [{"exitCode": {"id-co": 0, "id-in": 2, "id-oh": 4}.get(t, 0)}]}
+             "containers": [{"exitCode": {"id-co": 0, "id-in": 2, "id-wy": 2, "id-oh": 4}.get(t, 0)}]}
             for t in tasks
         ], "failures": []}
 
@@ -96,7 +96,7 @@ def test_refused_states_agrees_with_the_real_manifest():
 
     manifest, problems = load_and_validate(pof.HERE + "/jurisdictions.yaml")
     assert not problems, problems
-    assert pof.refused_states(manifest) == {"mi"}
+    assert pof.refused_states(manifest) == {"mi", "in"}  # OPEN-1569: in is false too (archive cookie gate)
 
 
 # ── what each task is told to run ────────────────────────────────────────────
@@ -226,9 +226,9 @@ def test_all_reads_the_scrapers_directory(tmp_path, capsys):
 def test_a_launch_is_recorded_and_status_reads_it_back(tmp_path, capsys):
     ecs = _FakeEcs()
     with patch.object(pof, "_ecs_client", return_value=ecs), patch.object(pof.time, "sleep", lambda s: None):
-        assert pof.main(["co", "in", "--date", "20261030", "--out", str(tmp_path)]) == 0
+        assert pof.main(["co", "wy", "--date", "20261030", "--out", str(tmp_path)]) == 0
         record = json.loads((tmp_path / "launched.json").read_text())
-        assert record["prefix"] == "dev-probe-all-20261030" and set(record["entries"]) == {"co", "in"}
+        assert record["prefix"] == "dev-probe-all-20261030" and set(record["entries"]) == {"co", "wy"}
         assert pof.main(["--status", "--out", str(tmp_path)]) == 0
     assert "image does not know an option" in capsys.readouterr().out
 

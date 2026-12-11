@@ -273,9 +273,10 @@ def _manifest_with_waf(tmp_path, code, **waf):
 
 
 def test_cookie_gate_reads_the_real_manifest():
-    # mi is the only gated state on main; fl is cookie_provider but fargate_safe, ks/in say none.
+    # mi and in (OPEN-1569) are gated; fl is cookie_provider but fargate_safe, ks says none.
     assert ca._archive_needs_published_cookie("mi") is True
-    for code in ("fl", "ks", "in", "va"):
+    assert ca._archive_needs_published_cookie("in") is True
+    for code in ("fl", "ks", "va"):
         assert ca._archive_needs_published_cookie(code) is False, code
 
 
@@ -286,7 +287,8 @@ def test_cookie_gate_needs_both_cookie_provider_and_not_fargate_safe(tmp_path):
     safe = _manifest_with_waf(tmp_path, "in", profile="cookie_provider", fargate_safe=True,
                               requests_per_minute=10, max_consecutive_blocks=3)
     assert ca._archive_needs_published_cookie("in", safe) is False
-    none_profile = _manifest_with_waf(tmp_path, "in", profile="none", fargate_safe=False)
+    none_profile = _manifest_with_waf(tmp_path, "in", profile="none", fargate_safe=False,
+                                     requests_per_minute=None, max_consecutive_blocks=None)
     assert ca._archive_needs_published_cookie("in", none_profile) is False
 
 
@@ -348,10 +350,10 @@ def test_main_manifest_gated_state_proceeds_with_its_own_fresh_cookie(tmp_path, 
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["status"] == "ok"
 
 
-def test_main_ks_and_in_are_not_gated_while_their_manifest_says_none(tmp_path, monkeypatch):
+def test_main_ks_is_not_gated_while_its_manifest_says_none(tmp_path, monkeypatch):
     monkeypatch.setenv("MEMORY_BUCKET", "bucket")
     monkeypatch.setenv("MEMORY_PREFIX", "dev-open1568")
-    for code in ("ks", "in"):
+    for code in ("ks",):
         monkeypatch.setenv("OS_TEXT_EXTRACT", _fake_os_text_extract(tmp_path, state=code))
         assert ca.main([code], s3_client=FakeS3Client()) == 0, code
 
