@@ -2505,11 +2505,11 @@ in:
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
-    profile: none  # the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go); the v111 probe (138 requests) saw no 401, 403, 429 or challenge; the site is an API behind a key
-    fargate_safe: true  # the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go); the v111 dry scrape ran and finished on Fargate; no cookie needed
+    profile: cookie_provider  # OPEN-1569 (HELD DRAFT, effective only after a cloud route is proven): the OPEN-1566 pilot got 10/10 roll-call PDFs at 15 s from a Mac browser (human pace, nothing proven from a cloud address); OPEN-1567 adds in to core RESILIENCE_PROFILES and must merge first (the drift check compares both ways). The SCRAPE reads api.iga.in.gov and needs no cookie. Was none (Ramon 12-08 pop-up value; the v111 probe saw no 401, 403, 429 or challenge on the API)
+    fargate_safe: true  # OPEN-1569: kept TRUE on purpose (it is NOT proof Indiana is reachable from a cloud address). false would make verify-jurisdiction --fargate and probe-on-fargate refuse Indiana unless --browser-cookies, and the API scrape/probe needs no cookie, so the Fargate scrape probe would be refused for nothing (ddp-sync does not read this field). Only the roll-call PDF fetch might need a Mac-minted cookie, and no cloud route is proven; a follow-up that gates the PDF step alone would be needed before false. Was: the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go); the v111 dry scrape ran and finished on Fargate; no cookie needed
     scrapebot_fallback: false    # SYNC-157: ScrapeBot cookie mint before scrape and archive
-    requests_per_minute: null    # OPEN-555: fetch limits, only with a WAF profile
-    max_consecutive_blocks: null
+    requests_per_minute: 4    # OPEN-1569: the OPEN-1566 pilot pace (one request every 15 s), measured from a Mac browser only, not from a cloud address
+    max_consecutive_blocks: 3  # OPEN-1569: Michigan's block count, not measured for Indiana
     max_attempts: null
     cooldown_after_failures: null
     cooldown_s: null

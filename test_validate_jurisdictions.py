@@ -707,7 +707,7 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     assert on == {"people_refresh", "cloud_path"}
     assert ind["enrollment"]["legbot_replica"] is False
     assert ind["enrollment"]["replica_routing"] is False
-    assert ind["waf"]["profile"] == "none" and ind["waf"]["fargate_safe"] is True
+    assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1569 (HELD): fargate_safe stays true, the API scrape needs no cookie
     assert ind["quality"]["diff_cleaner"] == "none"
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
@@ -861,6 +861,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: tuple(e["waf"][f] for f in limits) for c, e in data.items() if e["waf"]["profile"] != "none"} == {
         "mi": (10, 3, None, None, None),
         "fl": (10, 3, 3, 3, 300),
+        "in": (4, 3, None, None, None),  # OPEN-1569: the OPEN-1566 pilot pace; Michigan's block count
     }
     assert all(all(e["waf"][f] is None for f in limits) for e in data.values() if e["waf"]["profile"] == "none")
     retries = {c: (e["scrape"]["session_list_attempts"], e["scrape"]["session_list_backoff_s"]) for c, e in data.items()}
