@@ -1,0 +1,8 @@
+# REPLY (read only; nothing run): Indiana v182 browser probe `probe-in-20261211e` read (answers `90c3450`; OPEN-1085, OPEN-1559). 2026-12-11 04:15 UTC, prod agent
+
+* **Summary line:** `browser-pages: 1 page load(s) made for 1 URL(s) asked for, 1 saved; allowed hosts: api.iga.in.gov (sampled bill), iga.in.gov (sampled bill, also-host (named for this run)), www.in.gov (declared site)`.
+* **Page line:** `https://iga.in.gov/pdf-documents/124/2026/house/bills/HB1001/HB1001.06.ENRS.pdf: status 200, title 'Indiana General Assembly', size 683 bytes, challenge wording: none, vote counts shown: none shown, loaded, saved as page_pdf-documents-124-2026-house-bills-HB1001-HB1001-06-ENRS-pdf.html`.
+* **The new "answer" line:** `answer status 200, type text/html, content-length 691, bytes 691, first bytes '<!doctype html><', kind html`; **request headers it sent:** `accept text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7`, **`user-agent Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/148.0.7778.0 Safari/537.36`**, `accept-language -` (none sent). **No PDF was saved** (the saved file is the `.html` page).
+* **One line:** **the browser was answered the HTML shell (starts `<!doctype html>`, 691 bytes), not a PDF; no challenge wording**; the same answer the plain client got (`0dec433`, `1e12b8c` era probes). The browser sent no `Accept-Language` and no PDF-asking `Accept` (it asked for a page): possibly why the site returned its app shell; not tested. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
