@@ -1,0 +1,10 @@
+# Ramon's own words, 12-11 ~13:45 UTC (/go pop-ups in the prod session)
+
+1. **Kansas (OPEN-1577, OPEN-974): "Yes, the people load then the load-only re-run (Recommended)".** Step 1 people `fe71c9bdfcf84009dc1a745a3db73ed3a5ec2c4e`: trial must read 0 created, 5 updated; ONE load; repeat 0/0. Step 2 after read-back: ONE load-only run of `ks-69e32ea05be7`, session 2025-2026 (`_run_load_on_fargate`, as Alabama/D.C.); if files gone: stop, no scrape.
+2. **New Hampshire (OPEN-1574, OPEN-1573, OPEN-1030): "Yes, the people load then the load-only re-import (Recommended)".** Step 1 people `385187a58d132395992662d8d7e67de5d7b68eea`: trial first (expect `23 files changed, 23 insertions(+)` in `data/nh` and 0 created, 23 updated), ONE load, repeat 0/0. Step 2 after read-back: ONE load-only run of `nh-0a4d530b39f5` (session 2026) on the newest image; if files gone: stop.
+3. **Manifest pull and Colorado (OPEN-1565, OPEN-1575, OPEN-1018, OPEN-1571): "Yes, the pull on an exact two-change trial, then ONE Colorado scrape (Recommended)".** Pull `e321e236...` (host `266a754e`) only if the trial shows exactly `co` `senate_president_by_session` `2026A: James Coleman` and `ms` `house_speaker_by_session` `20263E: Jason White` (plus comment lines), nothing else; then ONE `POST .../openstates-scrape/co` (no `full`, no `skip_people_check`, no retry), image line scrapers `5b9169e5`+, core `1a1f080d`; stop at the first failure.
+4. **Broker release `40bd22f0d6a62e5e467e75263eebd792d6257d01` (BROKER-767, 768, 771, 772): "Yes, release 40bd22f0 now, Voatz gate waived for this release only (Recommended)".** `notifications/0007` choices-only; rollback tags; Stage 0 gates; graceful worker stop; ten-minute watch; stop and report on any failed check; Voatz stays off.
+5. **Michigan test mint (SYNC-260, OPEN-1082): "Yes, ONE test mint to the dev-probe prefix, no retry (Recommended)".** ONE mint through ScrapeBot published under a `dev-probe-` prefix only; report completed or not, cookie NAMES and expiry only, the log line. NOT approved: the production publish.
+Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
