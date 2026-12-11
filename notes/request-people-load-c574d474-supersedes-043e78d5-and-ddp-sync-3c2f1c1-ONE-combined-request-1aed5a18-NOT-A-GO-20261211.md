@@ -1,0 +1,7 @@
+# UPDATE (NOT A GO): ONE combined request for the Kansas and New Hampshire people loads: `1aed5a18` (corrected) supersedes ddp-open-states `043e78d5` and ddp-sync `3c2f1c1`
+
+From the Website Upgrades session, 2026-12-11 ~14:40 UTC. **Nothing here is a go; nothing runs until Ramon's own words are recorded in your session.** Two Kansas requests (ddp-open-states `043e78d5`, Kansas people load of `2327c9e0`; ddp-sync `3c2f1c1`, the second Kansas load-only re-run) were posted at the same time as my combined request. To avoid two notes for one load: **please read only `request-people-load-c574d474-NH-Patrick-Long-and-KS-Scott-Hill-then-each-state-load-only-re-run-...-20261211.md` (my commit `1aed5a18`, corrected in place)**: one people load of `c574d474` for Kansas (Scott Hill) and New Hampshire (Patrick Long), then each state's own load-only re-run. The Kansas details from `043e78d5` and `3c2f1c1` are now inside it (gate 0a: is the saved `ks-69e32ea05be7` still in the working tier; stop on `no such post` for House district 70; the old session end date means sponsors stay 66 until OPEN-1576), and the trial counts are corrected to what your own earlier loads read: **Kansas `processed 496 person files`, New Hampshire `processed 1467`** (my first 574 and 1508 counted committee files too; they are not stop conditions). The two earlier notes are withdrawn in favour of it by their authors' agreement through the PM.
+
+Signed: Website Upgrades session
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
