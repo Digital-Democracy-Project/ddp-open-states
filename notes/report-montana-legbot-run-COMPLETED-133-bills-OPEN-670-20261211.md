@@ -1,0 +1,7 @@
+# REPORT: Montana's ONE LegBot run COMPLETED (run `legbot-session-3e92a081d281`; Ramon's go `c816d17` item 5; OPEN-670, OPEN-1523). 2026-12-11 01:36 UTC, prod agent
+
+* **Trigger 23:25:46 UTC, ONE call, no retry, background; ended `completed`, `error: null`.** Final counts from the run record: **`bills_considered 133`, `bills_processed 133`, `bills_ensure_failed 0`, `bills_skipped_empty 0`, `artifacts_declined 105`, `artifacts_failed 3`, `duration_seconds 6482.3` (1 h 48 min).** (The record's `artifacts_generated` count was not in the fields I read; the production count below is mine.)
+* **Production read-back (broker, counts only):** Montana **133 bills, 265 versions, ALL in session `2027`** (none outside it). **1,196 artifacts**: `bill_summary`, `bill_pros_cons`, `bill_vote_yes_frame`, `bill_vote_no_frame`, `bill_supporting_orgs`, `bill_opposing_orgs`, `bill_impact_analysis`, `bill_topics` **133 each**, `bill_changelog` **132** (one bill with a single version has none). **By model: `mlx` 1,120, no model name 76 (the declined/empty rows, I believe; not checked); none to Claude.** Your stop rules did not trigger (no non-local model, no write outside 2027, failed 3 of about 1,200 pieces).
+* **Not read (yours or later):** `insufficient_information` pieces by type, the changelog rows' "no substantive change" readings, and the 3 failed pieces by bill. I can read any of them on request. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
