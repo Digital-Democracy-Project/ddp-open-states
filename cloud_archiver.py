@@ -115,8 +115,8 @@ from cloud_collector import (
     SourceLock,
     LockUnavailable,
     MemoryUnavailable,
-    _MI_WAF_COOKIE_GLOB,
     _MI_WAF_COOKIE_MIN_FRESHNESS_SECONDS,
+    _manifest_code_and_entry,
     _mi_waf_cookies_are_fresh,
     apply_rds_task_secret,
     touch_do_not_retry,
@@ -275,31 +275,45 @@ def main(argv, s3_client=None):
         lock.release(state)
 
 
+def _archive_needs_published_cookie(state, manifest_path=None):
+    """OPEN-1568: whether this state's archive must run with the published WAF cookie, read from
+    its manifest entry: waf.profile is cookie_provider AND waf.fargate_safe is false. A state with
+    no manifest entry (a brand-new candidate) is not gated. A manifest that does not load or
+    validate raises, as for cloud_collector's other manifest readers -- never guess."""
+    entry = _manifest_code_and_entry(state, manifest_path)[1]
+    if entry is None:
+        return False
+    waf = entry["waf"]
+    return waf["profile"] == "cookie_provider" and waf["fargate_safe"] is False
+
+
 def _archive(state, session, params, run_id, started, memory):
     import tempfile
 
     archive_env = dict(os.environ, ARCHIVE_S3_MODE="direct")
 
-    # Michigan's documents are fetched from the same WAF-protected site its bills are scraped
-    # from -- this needs the identical published-cookie handoff cloud_collector.py already
-    # built for OPEN-188/189, not a second implementation of it. Skipped entirely for every
-    # other state: no other jurisdiction's archive fetches go through a cookie gate at all.
-    if state == "mi":
+    # A state whose documents sit behind a WAF that the cloud cannot pass on its own (manifest
+    # waf.profile cookie_provider with fargate_safe false -- Michigan today) is fetched with the
+    # cookie the Mac publishes to the memory store: the same handoff cloud_collector.py built for
+    # OPEN-188/189, not a second implementation of it. Every other state skips this entirely.
+    if _archive_needs_published_cookie(state):
+        cookie_file = f"{state}_waf_cookies.json"
+        label = state.upper()
         with tempfile.TemporaryDirectory() as cache_dir:
             try:
-                cookie_fetched = memory.hydrate_cache(state, cache_dir, _MI_WAF_COOKIE_GLOB)
+                cookie_fetched = memory.hydrate_cache(state, cache_dir, cookie_file)
             except MemoryUnavailable as e:
-                print(f"ERROR: {e} -- refusing to attempt Michigan's archive without being "
+                print(f"ERROR: {e} -- refusing to attempt {label}'s archive without being "
                       f"able to check for a published cookie", file=sys.stderr)
                 emit_completion_record(status="failed", source=state, run_id=run_id,
                                         session=session)
                 return 1
             if not cookie_fetched or not _mi_waf_cookies_are_fresh(
-                cache_dir, _MI_WAF_COOKIE_GLOB, time.time(),
+                cache_dir, cookie_file, time.time(),
                 _MI_WAF_COOKIE_MIN_FRESHNESS_SECONDS,
             ):
                 print(
-                    "ERROR: no fresh published Michigan WAF cookie in the memory store -- "
+                    f"ERROR: no fresh published {label} WAF cookie in the memory store -- "
                     "refusing to attempt a bare archive run (same rule OPEN-188 applies to "
                     "collection)",
                     file=sys.stderr,

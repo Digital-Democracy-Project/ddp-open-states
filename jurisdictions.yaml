@@ -1731,6 +1731,7 @@ ms:
       '2026': Jason White
       '20261E': Jason White
       '20262E': Jason White    # OPEN-1389: the 2026 Second Extraordinary Session (OPEN-1266) had no line, so its 2 'Mr. Speaker' votes stayed unmatched
+      '20263E': Jason White    # OPEN-1575: the 2026 Third Extraordinary Session (OPEN-1486); its 2 'Mr. Speaker' votes (2026-12-09) stayed unmatched. Same Speaker: hr_membs.xml, read 2026-12-11, still "Speaker of the House: Jason White", TERM 2024-2027
       '2027': Jason White      # same 2024-2027 term, listed before the session starts
     senate_president_by_session: null
     bare_key_session: null
@@ -2531,7 +2532,7 @@ in:
 # written by new-jurisdiction on 2026-12-01 (OPEN-461), gate B facts as in the 2026-10-31 probe-all result.json for mn on notes/ops-handoff (votes scraper registered, no credentials, WAF profile none; the scraper accepts start= since OPEN-1181, which the 10-31 probe predates) and re-checked against scrapers/mn on origin/main; the v113 probe (YELLOW) read for speed. Entry only, nothing enrolled, held until Ramon's go (OPEN-1182, OPEN-1028)
 mn:
   name: Minnesota
-  status: scraping   # OPEN-1028: scraping again after the temporary hold; the Minnesota people are loaded (prod c70e92c, 200 legislators) and Ramon told prod "Both together after the Minnesota people load" (dd12ffd)
+  status: live   # OPEN-1028: switched on once this PR is merged (Ramon, 2026-12-11: "Yes, switch Minnesota on once #706 is merged"); reaches production only through a manifest pull Ramon approves by name; was scraping since 12-03, people loaded (prod c70e92c, 200 legislators)
   scraper_module: mn      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:mn/government"
   scrape:
@@ -2560,8 +2561,8 @@ mn:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
-    legbot_replica: false
+    replica_routing: true
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -3165,9 +3166,9 @@ ny:
     upper: Senate
     lower: Assembly
   votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
-    # official source: nyassembly.gov (Speaker's header on the home page, read 2026-12-10); OPEN-1530; 2027-2028 not added until the Assembly's site names a Speaker
+    # official source: nyassembly.gov (Speaker's header on the home page, read 2026-12-10); OPEN-1530, OPEN-1585 (the key is the session string the NY scraper passes, '2025-2026'); 2027-2028 not added until the Assembly's site names a Speaker
     house_speaker_by_session:
-      '2025': Carl Heastie
+      '2025-2026': Carl Heastie
     senate_president_by_session: null
     bare_key_session: null
   api_keys: ["NEW_YORK_API_KEY"]   # name only. The probe also listed HTTP_PROXY (platform setting, not a state credential) -- dropped by hand

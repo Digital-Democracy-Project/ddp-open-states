@@ -1028,6 +1028,11 @@ OCD-jurisdiction-string → short-code mapping, derived from every entry in `jur
 in the same mapping — if a new script needs this mapping, import/copy from here, don't re-derive
 it from the OCD URIs inline.
 
+**D.C. (OPEN-1588):** D.C. is `.../district:dc/...`, not `state:`. `_jurisdiction_like_patterns(code)` is the one place
+that says which OCD ids a short code covers (`state:<code>` and `district:<code>`, nothing else); every local query uses it
+as `j.id LIKE ANY(%s)`, so `--coverage dc 26` reads our side. `_normalize_bill_identifier()` also pairs govbot's
+`B26-0001` / `PR26-0844` / `CER26-0001` with our `B 26-0001`. Do not add a second jurisdiction pattern.
+
 `compare_bills()`'s vote-tally-mismatch branch (OPEN-32) already does the specific-voter and
 blast-radius diagnosis that OPEN-26 (VA, Bennett-Parker) and OPEN-28 (MI, mass-vote-day) both
 had to do by hand — **don't write a new one-off diffing/corpus-scan script for the next
@@ -2065,12 +2070,13 @@ the scraper does).
 | `openstates-core/openstates/utils/resilience_profiles.py` | `RESILIENCE_PROFILES` -- which jurisdictions get WAF/cookie resilience machinery at all | `waf.profile != "none"`, compared by the drift check (OPEN-464) |
 | `openstates-core/openstates/utils/resilience_profiles.py` | `BROWSER_CLIENT_PROFILES` (OPEN-1487) -- hosts the archive fetches with a normal browser client name at a polite pace and stops on 3 HTTP 403s in a row, with **no** cookie warm-up. Today: `leginfo.legislature.ca.gov`. Reuses the archive's per-profile rate limit and the OPEN-52 breaker (`waf_circuit_breaker.py`); deliberately NOT a `RESILIENCE_PROFILES` key, so the drift check above is unaffected. Do not add a second per-host client-name table: add an entry here | not manifest-driven (CA's `waf.profile` stays `none`); the 10/min and 3-block values are MI/FL's precaution, not measured for California |
 | `openstates-core/openstates/utils/mi_cookies.py`, `fl_cookies.py` | the actual cookie-acquisition mechanism per jurisdiction (the leaf implementations `RESILIENCE_PROFILES` points at) | not separately manifest-driven -- genuinely code, one per WAF vendor |
-| `ddp-open-states/cloud_collector.py` (~line 626, `if source == "mi"`), `cloud_archiver.py` (~line 274, `if state == "mi"`) | the published-cookie gate: refuses a bare run with no fresh Mac-minted cookie (OPEN-188) | genuinely code, by design -- see below |
+| `ddp-open-states/cloud_collector.py` (~line 626, `if source == "mi"`) | the published-cookie gate for collection: refuses a bare run with no fresh Mac-minted cookie (OPEN-188) | genuinely code, by design -- see below |
+| `ddp-open-states/cloud_archiver.py` (`_archive_needs_published_cookie`, OPEN-1568) | the same gate for the archive, for every state whose manifest says `waf.profile: cookie_provider` and `waf.fargate_safe: false` (only mi today); reads `<state>_waf_cookies.json`, same refusal | `waf.profile` + `waf.fargate_safe` |
 | `ddp-open-states/verify-jurisdiction` (`fargate_refusal()`), `ddp-open-states/probe-on-fargate` (`refused_states()`) | refuses to run the onboarding probe on Fargate for a state whose cookie needs the Mac's mint | `waf.fargate_safe` (OPEN-464; previously two independent hard-coded `{"mi"}` sets, one per script) |
 | `ddp-agents/config/scrapebot_jurisdictions.yaml` (MI only) | ScrapeBot/CAMS's own per-jurisdiction cookie-mint-and-publish schedule | a different repo/deployable -- see below |
 | `ddp-sync/mi_cookie_publish.py` | the daily job that mints and publishes MI's cookie for `cloud_collector.py`/`cloud_archiver.py` to read | a different repo/deployable -- see below |
 
-**Why `cloud_collector.py`/`cloud_archiver.py`'s MI gate stays hard-coded:** this is "genuinely
+**Why `cloud_collector.py`'s MI gate stays hard-coded (the archiver's no longer is, OPEN-1568):** this is "genuinely
 code" behaviour in OPEN-318's own scoping sense -- its note explicitly excludes "per-state
 behaviour that is genuinely code (MI-specific archiver path, `RESILIENCE_PROFILES`, per-state
 eligibility rules, timeouts)" from the drift check. It is not "which WAF profile applies" (that

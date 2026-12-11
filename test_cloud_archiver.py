@@ -260,6 +260,102 @@ def test_main_non_michigan_state_never_checks_for_a_cookie(tmp_path, monkeypatch
     assert rc == 0
 
 
+# ── OPEN-1568: the cookie gate comes from the manifest, not from `state == "mi"` ────────────
+
+def _manifest_with_waf(tmp_path, code, **waf):
+    """The real manifest with `code`'s waf block changed (an entry is added by copying mi's)."""
+    import yaml
+    real = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "jurisdictions.yaml")))
+    real[code]["waf"].update(waf)
+    path = tmp_path / "jurisdictions.yaml"
+    path.write_text(yaml.safe_dump(real, sort_keys=False))
+    return str(path)
+
+
+def test_cookie_gate_reads_the_real_manifest():
+    # mi is the only gated state on main; fl is cookie_provider but fargate_safe, ks/in say none.
+    assert ca._archive_needs_published_cookie("mi") is True
+    for code in ("fl", "ks", "in", "va"):
+        assert ca._archive_needs_published_cookie(code) is False, code
+
+
+def test_cookie_gate_needs_both_cookie_provider_and_not_fargate_safe(tmp_path):
+    gated = _manifest_with_waf(tmp_path, "in", profile="cookie_provider", fargate_safe=False,
+                               requests_per_minute=10, max_consecutive_blocks=3)
+    assert ca._archive_needs_published_cookie("in", gated) is True
+    safe = _manifest_with_waf(tmp_path, "in", profile="cookie_provider", fargate_safe=True,
+                              requests_per_minute=10, max_consecutive_blocks=3)
+    assert ca._archive_needs_published_cookie("in", safe) is False
+    none_profile = _manifest_with_waf(tmp_path, "in", profile="none", fargate_safe=False)
+    assert ca._archive_needs_published_cookie("in", none_profile) is False
+
+
+def test_cookie_gate_state_absent_from_the_manifest_is_not_gated():
+    assert ca._archive_needs_published_cookie("zz") is False
+
+
+def _gate_state_in(monkeypatch, tmp_path, code):
+    real = ca._archive_needs_published_cookie
+    path = _manifest_with_waf(tmp_path, code, profile="cookie_provider", fargate_safe=False,
+                              requests_per_minute=10, max_consecutive_blocks=3)
+    monkeypatch.setattr(ca, "_archive_needs_published_cookie",
+                        lambda state, manifest_path=None: real(state, path))
+
+
+def test_main_manifest_gated_state_refuses_without_a_fresh_cookie(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open1568")
+    monkeypatch.setenv("OS_TEXT_EXTRACT", _fake_os_text_extract(tmp_path, state="in"))
+    _gate_state_in(monkeypatch, tmp_path, "in")
+
+    rc = ca.main(["in"], s3_client=FakeS3Client())
+
+    assert rc == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out.strip().splitlines()[-1])["status"] == "failed"
+    assert "IN WAF cookie" in captured.err and "Michigan" not in captured.err
+
+
+def test_main_manifest_gated_state_refuses_a_stale_cookie(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open1568")
+    monkeypatch.setenv("OS_TEXT_EXTRACT", _fake_os_text_extract(tmp_path, state="in"))
+    _gate_state_in(monkeypatch, tmp_path, "in")
+    client = FakeS3Client()
+    client.objects["dev-open1568/in/_cache/in_waf_cookies.json"] = json.dumps({
+        "x-bni-fpc": {"value": "abc", "expires": time.time() - 3600},
+        "_meta": {"minted_at": time.time() - 86400},
+    }).encode()
+
+    rc = ca.main(["in"], s3_client=client)
+
+    assert rc == 1  # retryable, not EXIT_DO_NOT_RETRY
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["status"] == "failed"
+
+
+def test_main_manifest_gated_state_proceeds_with_its_own_fresh_cookie(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open1568")
+    monkeypatch.setenv("OS_TEXT_EXTRACT", _fake_os_text_extract(tmp_path, state="in"))
+    _gate_state_in(monkeypatch, tmp_path, "in")
+    client = FakeS3Client()
+    client.objects["dev-open1568/in/_cache/in_waf_cookies.json"] = json.dumps({
+        "x-bni-fpc": {"value": "abc", "expires": time.time() + 3600},
+        "_meta": {"minted_at": time.time()},
+    }).encode()
+
+    assert ca.main(["in"], s3_client=client) == 0
+    assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["status"] == "ok"
+
+
+def test_main_ks_and_in_are_not_gated_while_their_manifest_says_none(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open1568")
+    for code in ("ks", "in"):
+        monkeypatch.setenv("OS_TEXT_EXTRACT", _fake_os_text_extract(tmp_path, state=code))
+        assert ca.main([code], s3_client=FakeS3Client()) == 0, code
+
+
 def test_main_unhandled_exception_still_releases_the_lock(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("MEMORY_BUCKET", "bucket")
     monkeypatch.setenv("MEMORY_PREFIX", "dev-open192")

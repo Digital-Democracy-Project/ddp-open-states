@@ -870,7 +870,7 @@ def test_open555_the_real_manifest_carries_todays_constants():
     assert {c: v for c, v in speakers.items() if v is not None} == {
         "ma": {"192nd": "Ronald Mariano", "193rd": "Ronald Mariano", "194th": "Ronald Mariano"},
         "id": {"2026": "Mike Moyle"},  # OPEN-664: scrapers/id/voter_names.py
-        "ms": {s: "Jason White" for s in ("2024", "20241E", "20242E", "2025", "20251E", "2026", "20261E", "20262E", "2027")},  # OPEN-731, OPEN-1389
+        "ms": {s: "Jason White" for s in ("2024", "20241E", "20242E", "2025", "20251E", "2026", "20261E", "20262E", "20263E", "2027")},  # OPEN-731, OPEN-1389, OPEN-1575
         "mo": {"2023": "Dean Plocher", "2024": "Dean Plocher",  # OPEN-738: scrapers/mo/voter_names.py
                **{s: "Jonathan Patterson" for s in ("2025", "2025S1", "2025S2", "2026")}},
         "la": {s: "Phillip DeVillier" for s in LA_2024_TERM},  # OPEN-764: scrapers/la/voter_names.py
@@ -880,8 +880,8 @@ def test_open555_the_real_manifest_carries_todays_constants():
         "ok": {"2025": "Kyle Hilbert", "2026": "Kyle Hilbert"},
         # OPEN-815: Speaker Peña-Melnyk since 2025 (mgaleg.maryland.gov member pages pena and jones)
         "md": {"2026": "Joseline Peña-Melnyk", "2026s1": "Joseline Peña-Melnyk"},
-        # OPEN-1530: Speaker Heastie (nyassembly.gov home page, read 2026-12-10); 2027-2028 not added until the site names one
-        "ny": {"2025": "Carl Heastie"}}
+        # OPEN-1530, OPEN-1585 (key = the session string the NY scraper passes): Speaker Heastie (nyassembly.gov home page, read 2026-12-10); 2027-2028 not added until the site names one
+        "ny": {"2025-2026": "Carl Heastie"}}
     presidents = {c: e["votes"]["senate_president_by_session"] for c, e in data.items()}
     assert {c: v for c, v in presidents.items() if v is not None} == {
         "la": {s: "Cameron Henry" for s in LA_2024_TERM},  # OPEN-764
