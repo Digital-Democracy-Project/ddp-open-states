@@ -847,6 +847,18 @@ run the same day), run the probe itself as a task instead. It uses the **same ta
 `--sample-bills N` (stop after N bills, with their votes) and `--max-objects M` (a cap on everything returned) are
 the limits (the collector has no cap, so do not run a state through it to "probe" it).
 
+**Work out the request count from the scraper's own walk BEFORE a probe is approved** (OPEN-1648, 2026-12-12): not from the
+number of bills named. Without `--only-bills`, `--sample-bills` and `--max-objects` stop the walk once N bills (or M objects) have
+been kept. With `--only-bills`, bills that are not listed count toward neither cap, so the scraper keeps walking until every listed
+bill has gone by: it is an output filter, and the scraper makes every request it normally makes up to the last listed bill.
+The one narrowing (OPEN-1652): when exactly ONE id is listed and the bills scraper has its own `bill_no` argument (New York),
+the probe passes `bill_no=<id>`, so no detail or Assembly request is made for any other bill; the scraper still pages the bill list
+(1000 bills a page) until it reaches the bill, so a run costs (list pages up to the bill) + 1 detail + 1 Assembly page. For several
+bills run one probe per bill. New York's 2026-12-12 probe, approved as about 30 requests, paged its whole 2025 list and made a
+detail request plus an Assembly page request per bill: several thousand requests in 41 minutes before it was stopped.
+Read the scraper's list paging and per-item requests, write the expected count in the request, and give a stop condition
+(a request count read from the request log).
+
 ```bash
 # AWS keys are loaded from the dev .env in a subshell; the subnets and security group are ddp-sync's cloud_path values.
 ( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; \
