@@ -2419,6 +2419,15 @@ scope line was deliberate, not an oversight.
   `jurisdictions.yaml`. **Never add Voatz data to this repo or api-v3.** Release order (BROKER-494): the broker first
   (it stops reading `voatz` from api-v3), then this file and api-v3 in either order (api-v3 already serves an entry
   without a `voatz` block).
+- **`layers:` list (OPEN-1640, PLAN-municipal-pilot-dc.md section 5 Option B / section 8 Phase 1(c), 2026-12-12).** Optional. A
+  jurisdiction's map layers and seat names are data: each item has `id` (a broker layer name: `us_house`, `state_house`,
+  `state_senate`, `council`, `us_senate`; also the outline file stem), `label`, `id_pattern` (a regex with a named group `n`, the seat
+  number), `drawn` (the district ids the map draws, each matching the pattern), `seat_label` (`Ward {n}`) and an optional
+  `shared_seat: {id, label}` (a seat every voter shares, never drawn, not matching `id_pattern`). A `council` layer needs
+  `chambers.unicameral: true`. Absent = today's behaviour (the standard layers); only `dc` has one (wards `DC0001C` to `DC0008C` drawn,
+  at-large `DC0000C` not). api-v3's `GET /ddp/enrollment` serves it as `layers` (OPEN-1641); the broker and ddp-next read it there.
+  **Do not** add a second per-jurisdiction layer list in code (a `dc` check in ddp-next, a table in the broker). Not covered: vote
+  rule rows, the city key convention, Voatz council files (plan section 8 b, d, e).
 - **`chambers:` block (OPEN-556, PLAN-state-specific-handling C7, 2026-11-17).** Each entry names its legislature's
   own chambers for display: `chambers.upper` and `chambers.lower` (OpenStates' chamber classifications) and
   `chambers.unicameral`. A one-house legislature (`ne`, the only one) has `unicameral: true`, its one name in `upper`

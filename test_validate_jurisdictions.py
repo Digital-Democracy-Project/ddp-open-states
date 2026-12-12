@@ -1193,3 +1193,82 @@ def test_open1505_the_real_manifest_holds_no_city_entry():
     """Phase 1(a) adds the shape only; a real city waits for its own ticket and the owner's go. The ticket that adds the first real
     city entry removes this guard in the same PR."""
     assert not [k for k in load_and_validate(DEFAULT_MANIFEST_PATH)[0] if "-" in k]
+
+
+# --- OPEN-1640: a jurisdiction's map layers and seat names are data (`layers:`) --------------------------------------
+
+def _dc_layers():
+    return [{"id": "council", "label": "Council wards", "id_pattern": r"^DC000(?P<n>[1-8])C$",
+             "drawn": [f"DC000{n}C" for n in range(1, 9)], "seat_label": "Ward {n}",
+             "shared_seat": {"id": "DC0000C", "label": "At-large"}}]
+
+
+def _with_layers(layers, unicameral=True):
+    entry = _valid_entry()
+    entry["chambers"] = ({"unicameral": True, "upper": "Council", "lower": None} if unicameral else entry["chambers"])
+    entry["layers"] = layers
+    return {"xx": entry}
+
+
+def test_open1640_a_jurisdiction_without_layers_is_unchanged_and_dc_shape_validates():
+    assert validate({"xx": _valid_entry()}) == []
+    assert validate(_with_layers(_dc_layers())) == []
+
+
+def _break(mutate):
+    layers = _dc_layers()
+    mutate(layers[0])
+    return validate(_with_layers(layers))
+
+
+@pytest.mark.parametrize("mutate,fragment", [
+    (lambda l: l.pop("label"), "xx.layers[0].label: missing required field"),
+    (lambda l: l.update(drawn="DC0001C"), "xx.layers[0].drawn: expected list"),
+    (lambda l: l.update(extra=1), "xx.layers[0].extra: unknown field"),
+    (lambda l: l.update(id="wards"), "is not a layer name"),
+    (lambda l: l.update(label=" "), "xx.layers[0].label: must not be empty"),
+    (lambda l: l.update(id_pattern="^DC(["), "not a regular expression"),
+    (lambda l: l.update(id_pattern=r"^DC000[1-8]C$"), "must have a named group (?P<n>"),
+    (lambda l: l.update(drawn=["DC0001C", "DC0001C"]), "lists a district id twice"),
+    (lambda l: l.update(drawn=[]), "drawn: must list at least one"),
+    (lambda l: l.update(drawn=["DC0001C", "DC0009C"]), "'DC0009C' is not a string matching id_pattern"),
+    (lambda l: l.update(id_pattern=r"DC000(?P<n>[1-8])C", drawn=["DC0001CX"]), "'DC0001CX' is not a string matching"),
+    (lambda l: l.update(drawn=["DC0001C", 5]), "5 is not a string matching id_pattern"),
+    (lambda l: l.update(id_pattern=r"^DC000(?P<n>[1-8A])C$", drawn=["DC000AC"]), "the group n must be the seat number"),
+    (lambda l: l.update(seat_label="Ward"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {x}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n} {x}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {{n}}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n:03d}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n"), "must hold the plain field {n}"),
+    (lambda l: l["shared_seat"].update(id="DC0003C"), "matches id_pattern; the shared seat"),
+    (lambda l: l["shared_seat"].update(label=""), "shared_seat.label: must not be empty"),
+    (lambda l: l["shared_seat"].pop("id"), "shared_seat.id: missing required field"),
+])
+def test_open1640_layer_rules(mutate, fragment):
+    assert any(fragment in e for e in _break(mutate)), _break(mutate)
+
+
+def test_open1640_layers_must_be_a_nonempty_list_with_unique_ids_and_a_council_needs_a_one_house_legislature():
+    assert any("must list at least one layer" in e for e in validate(_with_layers([])))
+    assert any("expected list" in e for e in validate(_with_layers("council")))
+    assert any("expected a mapping" in e for e in validate(_with_layers(["council"])))
+    assert any("is listed twice" in e for e in validate(_with_layers(_dc_layers() * 2)))
+    assert any("needs xx.chambers.unicameral: true" in e for e in validate(_with_layers(_dc_layers(), unicameral=False)))
+
+
+def test_open1640_a_layer_needs_the_chambers_block_whatever_its_kind():
+    entry = _with_layers([dict(_dc_layers()[0], id="state_house")])["xx"]
+    del entry["chambers"]   # chambers is a required field of every entry; the layers rules do not replace that
+    assert "xx.chambers: missing required field" in validate({"xx": entry})
+
+
+def test_open1640_the_real_manifest_gives_dc_its_ward_layer_and_no_other_jurisdiction_has_layers():
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert [c for c, e in data.items() if "layers" in e] == ["dc"]
+    (layer,) = data["dc"]["layers"]
+    assert (layer["id"], layer["label"], layer["seat_label"]) == ("council", "Council wards", "Ward {n}")
+    assert layer["drawn"] == [f"DC000{n}C" for n in range(1, 9)]          # the wards, in order
+    assert layer["shared_seat"] == {"id": "DC0000C", "label": "At-large"}  # not drawn: its outline is the whole District
+    assert "DC0000C" not in layer["drawn"]
