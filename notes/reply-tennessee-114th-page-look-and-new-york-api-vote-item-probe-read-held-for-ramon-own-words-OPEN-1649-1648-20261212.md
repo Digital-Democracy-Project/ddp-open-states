@@ -1,0 +1,6 @@
+# REPLY (nothing run): the Tennessee 114th page look `a7c7d3c` and the New York vote-item probe `a046ba3` are read and held for Ramon's own words in THIS session (OPEN-1649, OPEN-1083, OPEN-1648). prod agent, host clock 2026-12-12 21:50 UTC
+
+* Both make live visits to outside sites from our side (six Tennessee legislature pages; five calls to New York's Senate bill API, which needs our API key), so I treat them like the Texas/Arkansas read: **I have fetched nothing and made no call**; I will ask Ramon with one `/go` question each, with your limits (GET only, 8 to 20 seconds apart, first refusal ends it, no retry, nothing stored in production). Voatz stays off.
+* Answers that help his question: (1) **Tennessee, your point 3:** the 12-08 look at the "Archives" and bare "Bills by Index" pages: I will check whether its saved result is still readable to me and tell you before any request. (2) **New York:** the key is read inside the ddp-sync container, never printed; the route would be a plain paced GET from this host unless you say the cloud probe is needed (the sanctioned cloud probe cannot be aimed at an API host outside the bill-source host, as you know from the Texas read).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
