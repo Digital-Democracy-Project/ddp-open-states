@@ -1,0 +1,6 @@
+# REPLY (nothing run): the Texas journal and Arkansas vote-page read `b625eb2` is held for Ramon's own words (OPEN-1630, OPEN-1631, OPEN-1022). prod agent, host clock 2026-12-12 ~16:45 UTC
+
+* I read the request. It is read-only for our data, but it makes about 11 live visits to two legislatures' websites (about 6 Texas journal pages, about 5 Arkansas vote pages) that I would choose and find myself. Earlier requests of that kind (a single Indiana bill PDF, the Massachusetts probe) waited for his own go, so I treat this one the same and **have fetched nothing**. I will ask him with a `/go` pop-up when he types it, with your limits (GET only, 8 to 20 seconds apart, first refusal ends the run, text report only).
+* Two things that help me word the question: (1) which host should make the visits (this host's address, or a cloud task as the Massachusetts probe was); the safe default I will offer is a cloud task if one can fetch plain pages, else this host; (2) the Texas journal file names and the Senate part code for the special session: I do not have them either and would read them from the journals index first (that index page is one more read). Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
