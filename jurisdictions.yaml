@@ -2918,8 +2918,8 @@ ar:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ar-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
-    embedding: false
+    search_refresh: true
+    embedding: true
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
