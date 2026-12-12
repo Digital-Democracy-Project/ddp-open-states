@@ -72,7 +72,6 @@ pa:
     cloud_path: false
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -129,7 +128,6 @@ ne:
     cloud_path: false
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -172,7 +170,7 @@ def test_scraping_sets_status_and_the_three_flags_and_nothing_else():
     assert after["enrollment"]["cloud_path"] is True
     assert after["scrape"]["load_on_fargate"] is True  # OPEN-1441
     # Everything else is exactly as it was: the decisions that stay human, and the neighbour.
-    for human in ("legbot_replica", "embedding", "replica_routing", "search_refresh", "qa_sweep", "api_smoke_test"):
+    for human in ("legbot_replica", "embedding", "search_refresh", "qa_sweep", "api_smoke_test"):
         assert after["enrollment"][human] is False
     assert after["quality"] == before["quality"] and after["waf"] == before["waf"]
     assert _load(new)["ne"] == _load(MANIFEST)["ne"]
@@ -283,9 +281,9 @@ def test_a_probing_or_paused_state_may_leave_them_off():
     assert validate(_entry("paused")) == []
 
 
-def test_legbot_embedding_and_routing_are_never_required():
+def test_legbot_and_embedding_are_never_required():
     only_the_required = _entry("live", enrollment__people_refresh=True, archive__enabled=True, scrape__load_on_fargate=True)
-    for human in ("legbot_replica", "embedding", "replica_routing"):
+    for human in ("legbot_replica", "embedding"):
         assert only_the_required["pa"]["enrollment"][human] is False
     assert validate(only_the_required) == []
 

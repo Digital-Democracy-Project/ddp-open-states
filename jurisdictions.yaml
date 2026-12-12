@@ -16,8 +16,9 @@
 #
 # Moving a state forward (2026-11-03): do not hand-edit the status and its flags. `advance-jurisdiction <st> scraping|live`
 # sets status plus the flags that status needs (people_refresh, archive.enabled, cloud_path),
-# and validate_jurisdictions.py refuses a state past `probing` that lacks them. LegBot (legbot_replica), embedding and
-# routing are never set by it: they stay human decisions.
+# and validate_jurisdictions.py refuses a state past `probing` that lacks them. LegBot (legbot_replica) and embedding are
+# never set by it: they stay human decisions. There is no routing flag: the broker switches a state on from its
+# status (BROKER-715; OPEN-1328 removed enrollment.replica_routing and the validator rejects it).
 #
 # OPEN-221 / PLAN-push-button-onboarding.md §4.1 ("Manifest v0"). This is deliberately a SMALL
 # first step: the file + validate_jurisdictions.py + jurisdiction-field.sh, consumed ONLY by
@@ -195,7 +196,6 @@ us:
     cloud_path: true
     api_smoke_test: true
     qa_sweep: false
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -256,7 +256,6 @@ fl:
     cloud_path: true
     api_smoke_test: true
     qa_sweep: true
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -319,7 +318,6 @@ wa:
     cloud_path: true
     api_smoke_test: true
     qa_sweep: true
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -378,7 +376,6 @@ va:
     cloud_path: true
     api_smoke_test: true
     qa_sweep: true    # OPEN-51: VA was left off as "blocked"; unblocked since 2026-07-18 (OPEN-15/OPEN-33)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -441,7 +438,6 @@ mi:
     cloud_path: true
     api_smoke_test: true
     qa_sweep: true
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -501,7 +497,6 @@ ut:
     cloud_path: true
     api_smoke_test: true
     qa_sweep: true
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -559,7 +554,6 @@ az:
     cloud_path: true
     api_smoke_test: true
     qa_sweep: true
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -631,7 +625,6 @@ ma:
     cloud_path: true
     api_smoke_test: true    # OPEN-331: GET /jurisdictions/ma?include=legislative_sessions answers 200 on the local api-v3 (checked 2026-10-21)
     qa_sweep: true
-    replica_routing: false    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates; still false for MA (not changed by OPEN-1473; search_refresh no longer depends on it)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -670,7 +663,7 @@ nc:
                                        # plus a Tier 2 re-run) were NOT met: no clean scheduled cycle was on record
                                        # (the first that could count was 2026-10-25). So `live` here means "decided",
                                        # not "soaked". Probed 2026-08-31 (OPEN-230), pilot #1 (OPEN-231). Routing to
-                                       # the replica is a separate step (BROKER-302); see replica_routing below.
+                                       # the replica was a separate step (BROKER-302); the broker now switches a state on from its status (BROKER-715).
   scraper_module: nc   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:nc/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
@@ -704,7 +697,6 @@ nc:
     cloud_path: true
     api_smoke_test: true    # OPEN-331: GET /jurisdictions/nc?include=legislative_sessions answers 200 on the local api-v3 (checked 2026-10-21)
     qa_sweep: true    # OPEN-331: the pilot's QA was run by hand with quality_check.py; the default sweep now includes NC
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica, not public OpenStates
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -769,7 +761,6 @@ al:
     cloud_path: true    # OPEN-523: scrapes run on Fargate (every scraped state does)
     api_smoke_test: true    # OPEN-523: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22: search and knowledge base on at go-live, smoke test and QA sweep "Both on, like other states"; Ramon 2026-11-24: Alabama's soak skipped)
     qa_sweep: true    # OPEN-523: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22: search and knowledge base on at go-live, smoke test and QA sweep "Both on, like other states"; Ramon 2026-11-24: Alabama's soak skipped)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-523); legbot_replica stays false, LegBot has its own go
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction text from the replica (OPEN-523; wave number not decided; held draft)
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -830,7 +821,6 @@ pa:
     cloud_path: true
     api_smoke_test: true    # OPEN-447: on like every live state (Ramon 2026-11-22)
     qa_sweep: true    # OPEN-447: on like every live state (Ramon 2026-11-22)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-478, Ramon 2026-11-07)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-478, Ramon 2026-11-07)
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -888,7 +878,6 @@ ne:
     cloud_path: true
     api_smoke_test: true    # OPEN-479: on at go-live like every live state (Ramon 2026-11-23 via PM: "Write them now"; merge only after its re-link is verified)
     qa_sweep: true    # OPEN-479: on at go-live like every live state (Ramon 2026-11-23 via PM: "Write them now"; merge only after its re-link is verified)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-479, Ramon 2026-11-07: switch on PA, NE and LA together)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-479, Ramon 2026-11-07: switch on PA, NE and LA together)
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -946,7 +935,6 @@ la:
     cloud_path: true
     api_smoke_test: true    # OPEN-480: on at go-live like every live state (Ramon 2026-11-23 via PM: "Write them now"; merge only after its re-link is verified)
     qa_sweep: true    # OPEN-480: on at go-live like every live state (Ramon 2026-11-23 via PM: "Write them now"; merge only after its re-link is verified)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-480, Ramon 2026-11-07: switch on PA, NE and LA together)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-480, Ramon 2026-11-07: switch on PA, NE and LA together)
     broker_bill_event_signal: false    # SYNC-157: ddp-sync signals the broker's bill-event check after a scrape (was broker_bill_event_signal.jurisdictions, empty)
   waf:
@@ -1031,7 +1019,6 @@ ga:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true    # OPEN-1294 (Ramon 2026-12-04: "switch georgia on now"): reads served from DDP replica
     legbot_replica: true
     broker_bill_event_signal: false
   waf:
@@ -1090,7 +1077,6 @@ nv:
     cloud_path: true
     api_smoke_test: true    # OPEN-588: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22: search and knowledge base on at go-live, smoke test and QA sweep "Both on, like other states"; applied here the same way)
     qa_sweep: true    # OPEN-588: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22: search and knowledge base on at go-live, smoke test and QA sweep "Both on, like other states"; applied here the same way)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-588); legbot_replica stays false, LegBot has its own go
     legbot_replica: true    # OPEN-1322 (Ramon 2026-12-05: "Go live now, fix and reject bad rows later"): LegBot writes Nevada artifacts; known bad rows (AGENTS-310, AGENTS-313) fixed or rejected later
     broker_bill_event_signal: false
   waf:
@@ -1149,7 +1135,6 @@ or:
     cloud_path: true
     api_smoke_test: true    # OPEN-589: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
     qa_sweep: true    # OPEN-589: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-897, Ramon 2026-11-25: LegBot and replica routing go on in waves, wave 1 = Oregon and Wyoming; OPEN-589)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-897, Ramon 2026-11-25: wave 1 = Oregon and Wyoming; OPEN-589)
     broker_bill_event_signal: false
   waf:
@@ -1208,7 +1193,6 @@ nm:
     cloud_path: true
     api_smoke_test: true    # OPEN-618: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way)
     qa_sweep: true    # OPEN-618: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-618; soak waived by Ramon 2026-11-20)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-618)
     broker_bill_event_signal: false
   waf:
@@ -1266,7 +1250,6 @@ wy:
     cloud_path: true
     api_smoke_test: true    # OPEN-662: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
     qa_sweep: true    # OPEN-662: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-897, Ramon 2026-11-25: LegBot and replica routing go on in waves, wave 1 = Oregon and Wyoming; OPEN-662)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-897, Ramon 2026-11-25: wave 1 = Oregon and Wyoming; OPEN-662)
     broker_bill_event_signal: false
   waf:
@@ -1324,7 +1307,6 @@ nd:
     cloud_path: true
     api_smoke_test: true    # OPEN-663: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
     qa_sweep: true    # OPEN-663: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-910, Ramon 2026-11-25/26: LegBot and replica routing go on in waves; wave 2 = Rhode Island, Missouri, North Dakota; OPEN-663)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-910, Ramon 2026-11-25/26: wave 2 = Rhode Island, Missouri, North Dakota; OPEN-663)
     broker_bill_event_signal: false
   waf:
@@ -1382,7 +1364,6 @@ id:
     cloud_path: true
     api_smoke_test: true    # OPEN-664: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
     qa_sweep: true    # OPEN-664: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Oregon, Idaho and Wyoming go live in the next manifest rollout)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-664); legbot_replica stays false, LegBot has its own go
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction text from the replica (OPEN-664; wave number not decided; held draft)
     broker_bill_event_signal: false
   waf:
@@ -1441,7 +1422,6 @@ ri:
     cloud_path: true
     api_smoke_test: true    # OPEN-665: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
     qa_sweep: true    # OPEN-665: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-910, Ramon 2026-11-25/26: LegBot and replica routing go on in waves; wave 2 = Rhode Island, Missouri, North Dakota; OPEN-665)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-910, Ramon 2026-11-25/26: wave 2 = Rhode Island, Missouri, North Dakota; OPEN-665)
     broker_bill_event_signal: false
   waf:
@@ -1518,8 +1498,7 @@ ok:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true
-    legbot_replica: true    # OPEN-1325: set by PR #638, merged 2026-12-06 (legbot_replica only; replica_routing was set separately by PR #684)
+    legbot_replica: true    # OPEN-1325: set by PR #638, merged 2026-12-06 (legbot_replica only)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -1587,7 +1566,6 @@ ky:
     cloud_path: true
     api_smoke_test: true    # OPEN-667: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: KY, HI, RI and ND go live in the next manifest rollout)
     qa_sweep: true    # OPEN-667: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: KY, HI, RI and ND go live in the next manifest rollout)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py): the broker switches this state on (search reindex, bill-event check, people coverage) (BROKER-495: it decides what runs, not where data comes from) (OPEN-918, Broker Upgrades' corrected enrolment request 0a4ffe00: production runs DDP_ENROLLMENT_SOURCE=manifest; Ramon's seven-state enrolment go; OPEN-667); legbot_replica stays false, LegBot has its own go
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction text from the replica (OPEN-667; Ramon 2026-12-01 conditional go: only when Kentucky's own gates are met; held draft)
     broker_bill_event_signal: false
   waf:
@@ -1645,7 +1623,6 @@ hi:
     cloud_path: true
     api_smoke_test: true    # OPEN-668: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
     qa_sweep: true    # OPEN-668: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: HI, RI and ND go live in the next manifest rollout)
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP replica (OPEN-668; LegBot and replica routing go on in waves, wave number not decided)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction text from the replica (OPEN-668; wave number not decided; held draft)
     broker_bill_event_signal: false
   waf:
@@ -1703,7 +1680,6 @@ ms:
     cloud_path: true
     api_smoke_test: true    # OPEN-669: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-146 decision 2026-11-25: go-live PRs follow when each second pass passes, relayed by the PM)
     qa_sweep: true    # OPEN-669: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-146 decision 2026-11-25: go-live PRs follow when each second pass passes, relayed by the PM)
-    replica_routing: true    # OPEN-1223 (Ramon 2026-12-04: "switch georgia on now, and do the same for mississippi"): reads served from DDP replica
     legbot_replica: true
     broker_bill_event_signal: false
   waf:
@@ -1772,7 +1748,6 @@ mt:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: true
     broker_bill_event_signal: false
   waf:
@@ -1830,7 +1805,6 @@ sc:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true    # OPEN-1477 (as WV OPEN-1427, MD OPEN-674: the Mac api-v3 serves every state to LegBot; OPEN-1360 drops the setting). legbot_replica stays false: SC LegBot is a question for Ramon (WV rule: only 2027 LegBot summaries)
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -1889,7 +1863,6 @@ mo:
     cloud_path: true
     api_smoke_test: true    # OPEN-671: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Missouri goes live after its version-comparison cleanup is committed (prod agent commit 508bef1, 2026-11-25))
     qa_sweep: true    # OPEN-671: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon 2026-11-25 via PM: Missouri goes live after its version-comparison cleanup is committed (prod agent commit 508bef1, 2026-11-25))
-    replica_routing: true    # DDP_OPENSTATES_JURISDICTIONS (ddp-broker-py and ddp-sync): reads served from DDP's replica (OPEN-910, Ramon 2026-11-25/26: LegBot and replica routing go on in waves; wave 2 = Rhode Island, Missouri, North Dakota; OPEN-671)
     legbot_replica: true    # LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST (ddp-sync): LegBot may read this jurisdiction's text from the replica (OPEN-910, Ramon 2026-11-25/26: wave 2 = Rhode Island, Missouri, North Dakota; OPEN-671)
     broker_bill_event_signal: false
   waf:
@@ -1961,7 +1934,6 @@ me:
     cloud_path: true
     api_smoke_test: true    # OPEN-672: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-672 decision 2026-11-26: Maine waits for the archive fix (OPEN-871), then goes live; the second-pass archive then showed all 5,131 versions archived)
     qa_sweep: true    # OPEN-672: on at go-live like every live state (Ramon 2026-11-20 /ask-me: embedding "On, at go-live"; 2026-11-22, for PA/NE/LA: smoke test and QA sweep "Both on, like other states"; applied here the same way, per Ramon's OPEN-672 decision 2026-11-26: Maine waits for the archive fix (OPEN-871), then goes live; the second-pass archive then showed all 5,131 versions archived)
-    replica_routing: false
     legbot_replica: true    # OPEN-1232: held until Ramon's go naming Maine; LegBot gate reads only this key (Ramon 2026-12-06: routing setting removed)
     broker_bill_event_signal: false
   waf:
@@ -2019,8 +1991,7 @@ ia:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true
-    legbot_replica: true    # OPEN-1323: set by PR #637, merged 2026-12-06 (legbot_replica only; replica_routing stays false, Ramon 2026-12-06)
+    legbot_replica: true    # OPEN-1323: set by PR #637, merged 2026-12-06 (legbot_replica only)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -2079,7 +2050,6 @@ il:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2138,7 +2108,6 @@ md:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true    # OPEN-674 (Ramon 2026-12-07: the Mac api-v3 serves bills to LegBot for every state; the per-state gate only guarded replica data existing, and the 30-bill LegBot sample now shows it does; OPEN-1360 will drop the setting)
     legbot_replica: true     # OPEN-674 (Ramon 2026-12-06: close #531, replace with status live and legbot_replica true; rolls out only after OPEN-1225 passes and a separate go)
     broker_bill_event_signal: false
   waf:
@@ -2211,7 +2180,6 @@ ks:
     cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2270,7 +2238,6 @@ ak:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2328,7 +2295,6 @@ sd:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false   # OPEN-1476: left unchanged on purpose: Ramon 2026-12-06 removes the routing flag (BROKER-715); the broker derives "switched on" from status
     legbot_replica: true     # OPEN-1476 (same shape as Maryland #645 / Arkansas #635); rolls out only after the OPEN-987 readiness items and a separate go naming South Dakota
     broker_bill_event_signal: false
   waf:
@@ -2386,7 +2352,6 @@ wv:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true    # OPEN-1427 (as Maryland OPEN-674: Ramon 2026-12-07, the Mac api-v3 serves every state to LegBot; OPEN-1360 drops the setting). legbot_replica stays false: WV LegBot waits for the 2027 session (Ramon 2026-12-08)
     legbot_replica: true    # OPEN-990: HELD, on only after the LegBot sample verdict and the owner's go; LegBot keeps only sessions starting 2027+ or not yet ended (SYNC-243)
     broker_bill_event_signal: false
   waf:
@@ -2444,7 +2409,6 @@ oh:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2502,7 +2466,6 @@ in:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2561,7 +2524,6 @@ mn:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true
     legbot_replica: true
     broker_bill_event_signal: false
   waf:
@@ -2619,7 +2581,6 @@ tn:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: true
     broker_bill_event_signal: false
   waf:
@@ -2677,7 +2638,6 @@ nj:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2735,7 +2695,6 @@ nh:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2793,7 +2752,6 @@ ct:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2851,7 +2809,6 @@ dc:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -2909,7 +2866,6 @@ de:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true
     legbot_replica: true    # OPEN-1023: HELD, on only after the LegBot sample verdict and the owner's go; LegBot keeps only sessions starting 2027+ or not yet ended (SYNC-243)
     broker_bill_event_signal: false
   waf:
@@ -2967,7 +2923,6 @@ ar:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false   # OPEN-1317: left unchanged on purpose: Ramon 2026-12-06 removes the routing flag (BROKER-715); the broker derives "switched on" from status
     legbot_replica: true     # OPEN-1317 (Ramon 2026-12-05: "Yes, switch on with the 22 bills")
     broker_bill_event_signal: false
   waf:
@@ -3025,7 +2980,6 @@ co:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -3089,7 +3043,6 @@ tx:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -3147,7 +3100,6 @@ ny:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -3208,7 +3160,6 @@ ca:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -3266,7 +3217,6 @@ vt:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: false
     legbot_replica: false
     broker_bill_event_signal: false
   waf:
@@ -3324,7 +3274,6 @@ wi:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    replica_routing: true
     legbot_replica: true    # OPEN-1025: HELD, on only after the LegBot sample verdict and the owner's go; LegBot keeps only sessions starting 2027+ or not yet ended (SYNC-243)
     broker_bill_event_signal: false
   waf:

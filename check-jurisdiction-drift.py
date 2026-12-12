@@ -36,9 +36,10 @@ What it compares, each as a SET of jurisdiction codes (or a per-code value) agai
                       copy in api-v3) -- survey row B6, a related but separate gap, left for a follow-up
                       decision rather than folded in here.
 
-  live values (OPEN-330)  `--live LABEL:NAME=a,b,c`, repeatable: a DDP_OPENSTATES_JURISDICTIONS or
-                      LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST value read from a real host's environment
-                      (not in git), compared with enrollment.replica_routing / enrollment.legbot_replica.
+  live values (OPEN-330)  `--live LABEL:NAME=a,b,c`, repeatable: a LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST
+                      value read from a real host's environment (not in git), compared with
+                      enrollment.legbot_replica (OPEN-1328 removed the other env list, which the broker
+                      now derives from `status`).
                       Reading the value is the caller's job (ddp-sync's daily check does it for its own env)
 
   openstates-core (optional, OPEN-464)  a sibling openstates-core checkout's
@@ -75,7 +76,7 @@ Usage:
                                                                           # and waf.profile vs. RESILIENCE_PROFILES
                                                                           # (or OPENSTATES_CORE_ROOT; --require-openstates-core
                                                                           # makes a missing checkout an error, same as ddp-sync)
-    python3 check-jurisdiction-drift.py --live broker-prod:DDP_OPENSTATES_JURISDICTIONS=US,FL,...   # a host's env
+    python3 check-jurisdiction-drift.py --live ddp-sync-prod:LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST=US,FL,...   # a host's env
     python3 check-jurisdiction-drift.py --matrix                         # who is enrolled in what
 
 Exit 0: every list compared agrees. Exit 1: drift (each disagreement is printed with both sides). Exit 2:
@@ -349,7 +350,6 @@ def project(manifest):
         "cloud_path": where(manifest, lambda e: e["enrollment"]["cloud_path"]),
         "api_smoke_test": where(manifest, lambda e: e["enrollment"]["api_smoke_test"]),
         "qa_sweep": where(manifest, lambda e: e["enrollment"]["qa_sweep"]),
-        "replica_routing": where(manifest, lambda e: e["enrollment"]["replica_routing"]),
         "legbot_replica": where(manifest, lambda e: e["enrollment"]["legbot_replica"]),
         "allow_duplicates": where(manifest, lambda e: e["scrape"]["allow_duplicates"]),
         "cookie_provider": where(manifest, lambda e: e["waf"]["profile"] != "none"),
@@ -508,7 +508,6 @@ def _fmt(codes):
 
 # OPEN-330: the lists that are an environment variable on a host (not in git), and the manifest set each must equal.
 LIVE_ENV = {
-    "DDP_OPENSTATES_JURISDICTIONS": ("enrollment.replica_routing", "replica_routing"),
     "LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST": ("enrollment.legbot_replica", "legbot_replica"),
 }
 
@@ -642,7 +641,7 @@ def run(manifest, root, sync_root, require_sync, out, live=(), openstates_core_r
 
 
 MATRIX_COLUMNS = ["status", "archive", "people_refresh", "search_refresh", "embedding", "cloud_path", "api_smoke_test",
-                  "qa_sweep", "replica_routing", "legbot_replica"]
+                  "qa_sweep", "legbot_replica"]
 
 
 def matrix(manifest, out):
@@ -674,7 +673,7 @@ def main(argv, out=sys.stdout):
                         help="a missing openstates-core checkout is an error (quality.diff_cleaner and waf.profile comparisons)")
     parser.add_argument("--live", action="append", default=[], metavar="LABEL:NAME=a,b,c",
                         help="a value read from a host's environment (OPEN-330), e.g. "
-                             "broker-prod:DDP_OPENSTATES_JURISDICTIONS=US,FL; repeatable; compared with the manifest")
+                             "ddp-sync-prod:LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST=US,FL; repeatable; compared with the manifest")
     parser.add_argument("--matrix", action="store_true", help="print who is enrolled in what and exit")
     args = parser.parse_args(argv[1:])
 

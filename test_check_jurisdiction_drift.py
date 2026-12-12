@@ -48,13 +48,13 @@ def _manifest():
     us = _entry(people_refresh=True, search_refresh=True, embedding=True, cloud_path=True, api_smoke_test=True, qa_sweep=False)
     us["scrape"]["timeout_s"] = 4 * 3600
     us["archive"]["timeout_s"] = 24 * 3600
-    nc = _entry(people_refresh=True, search_refresh=True, embedding=False, cloud_path=True, api_smoke_test=False, qa_sweep=False, replica_routing=True)
+    nc = _entry(people_refresh=True, search_refresh=True, embedding=False, cloud_path=True, api_smoke_test=False, qa_sweep=False)
     # OPEN-462: fl/us keep the default "Test State" name (no branch in CORE_TEXT_EXTRACT_PY below, so
     # their expected diff_cleaner is "none"); nc/al get real display names so the fixture dispatch
     # below (keyed on those exact strings, like the real one) has something to match against.
     nc["name"] = "North Carolina"
     nc["quality"]["diff_cleaner"] = "clean_nc_text"
-    al = _entry(status="paused", people_refresh=True, search_refresh=False, embedding=False, cloud_path=False, api_smoke_test=False, qa_sweep=True, replica_routing=False, legbot_replica=False)
+    al = _entry(status="paused", people_refresh=True, search_refresh=False, embedding=False, cloud_path=False, api_smoke_test=False, qa_sweep=True, legbot_replica=False)
     al["name"] = "Alabama"
     al["quality"]["diff_cleaner"] = "clean_al_text"
     manifest = {"fl": fl, "us": us, "nc": nc, "al": al}
@@ -561,49 +561,45 @@ def test_deepcopy_of_the_fixture_manifest_still_agrees(world):
 # live values read from a host's environment (OPEN-330)
 # ---------------------------------------------------------------------------------------------------
 
+LEGBOT = "LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST"
+
+
 def test_a_live_value_that_agrees_passes_and_is_case_insensitive(world):
-    code, out = _run(world, with_sync=False, extra=["--live", "broker-prod:DDP_OPENSTATES_JURISDICTIONS=FL, US ,nc"])
+    code, out = _run(world, with_sync=False, extra=["--live", f"mac:{LEGBOT}=FL, US ,nc"])
     assert code == 0, out
 
 
 def test_a_live_value_missing_a_jurisdiction_is_drift_naming_where_it_was_read(world):
-    code, out = _run(world, with_sync=False, extra=["--live", "broker-prod:DDP_OPENSTATES_JURISDICTIONS=FL,US"])
+    code, out = _run(world, with_sync=False, extra=["--live", f"mac:{LEGBOT}=fl,us"])
     assert code == 1, out
-    assert "DRIFT enrollment.replica_routing: DDP_OPENSTATES_JURISDICTIONS on broker-prod" in out
-    assert "in the manifest but not in DDP_OPENSTATES_JURISDICTIONS on broker-prod: nc" in out
+    assert f"DRIFT enrollment.legbot_replica: {LEGBOT} on mac" in out
+    assert f"in the manifest but not in {LEGBOT} on mac: nc" in out
 
 
 def test_a_live_value_with_an_extra_jurisdiction_is_drift(world):
-    code, out = _run(world, with_sync=False, extra=["--live", "broker-prod:DDP_OPENSTATES_JURISDICTIONS=FL,US,NC,AL"])
+    code, out = _run(world, with_sync=False, extra=["--live", f"mac:{LEGBOT}=fl,us,nc,al"])
     assert code == 1
-    assert "in DDP_OPENSTATES_JURISDICTIONS on broker-prod but not in the manifest: al" in out
-
-
-def test_the_legbot_allowlist_is_checked_against_its_own_field(world):
-    # al is paused and not on the legbot list; the fixture's other three are
-    code, out = _run(world, with_sync=False, extra=["--live", "mac:LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST=fl,us,nc"])
-    assert code == 0, out
-    code, out = _run(world, with_sync=False, extra=["--live", "mac:LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST=fl,us"])
-    assert code == 1 and "enrollment.legbot_replica" in out
+    assert f"in {LEGBOT} on mac but not in the manifest: al" in out
 
 
 def test_several_live_values_are_all_reported(world):
     code, out = _run(world, with_sync=False, extra=[
-        "--live", "broker-prod:DDP_OPENSTATES_JURISDICTIONS=FL",
-        "--live", "sync-ec2:DDP_OPENSTATES_JURISDICTIONS=US",
+        "--live", f"mac:{LEGBOT}=fl",
+        "--live", f"sync-ec2:{LEGBOT}=us",
     ])
     assert code == 1 and out.count("DRIFT ") == 2
 
 
-@pytest.mark.parametrize("bad", ["no-colon", "x:UNKNOWN_VAR=a", "x:DDP_OPENSTATES_JURISDICTIONS", ":DDP_OPENSTATES_JURISDICTIONS=a"])
+@pytest.mark.parametrize("bad", ["no-colon", "x:UNKNOWN_VAR=a", f"x:{LEGBOT}", f":{LEGBOT}=a",
+                                 "x:DDP_OPENSTATES_JURISDICTIONS=fl,us,nc"])  # the last: its manifest field is gone (OPEN-1328)
 def test_a_malformed_live_argument_is_an_error_not_a_pass(world, bad):
     code, out = _run(world, with_sync=False, extra=["--live", bad])
     assert code == 2 and "--live" in out
 
 
 def test_an_empty_live_value_is_a_real_empty_list_and_drifts(world):
-    code, out = _run(world, with_sync=False, extra=["--live", "broker-prod:DDP_OPENSTATES_JURISDICTIONS="])
-    assert code == 1 and "in the manifest but not in DDP_OPENSTATES_JURISDICTIONS on broker-prod: fl, nc, us" in out
+    code, out = _run(world, with_sync=False, extra=["--live", f"mac:{LEGBOT}="])
+    assert code == 1 and f"in the manifest but not in {LEGBOT} on mac: fl, nc, us" in out
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -678,7 +674,7 @@ def _add_pilot_state(world, status):
     past_probing = status != "probing"
     e = _entry(status=status, archive=past_probing, people_refresh=past_probing,
                search_refresh=False, embedding=False, cloud_path=False, api_smoke_test=False, qa_sweep=False,
-               replica_routing=False, legbot_replica=False)
+               legbot_replica=False)
     e["name"] = "Pennsylvania"
     data["pa"] = e
     _write(manifest_path, yaml.safe_dump(data))

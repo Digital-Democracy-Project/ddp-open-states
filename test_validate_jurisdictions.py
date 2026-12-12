@@ -49,7 +49,6 @@ def _valid_entry():
             "cloud_path": True,
             "api_smoke_test": True,
             "qa_sweep": True,
-            "replica_routing": True,
             "legbot_replica": True,
             "broker_bill_event_signal": False,
         },
@@ -464,14 +463,31 @@ def test_cli_exits_nonzero_and_reports_problems_on_invalid_input(tmp_path):
     assert "missing required field" in result.stderr
 
 
-def test_the_two_env_list_fields_are_required_booleans():
-    for field in ("replica_routing", "legbot_replica"):
-        entry = _valid_entry()
-        del entry["enrollment"][field]
-        assert any(field in e for e in validate({"ts": entry})), field
-        entry = _valid_entry()
-        entry["enrollment"][field] = "yes"
-        assert any(f"ts.enrollment.{field}: expected bool" in e for e in validate({"ts": entry})), field
+def test_the_env_list_field_is_a_required_boolean():
+    entry = _valid_entry()
+    del entry["enrollment"]["legbot_replica"]
+    assert any("legbot_replica" in e for e in validate({"ts": entry}))
+    entry = _valid_entry()
+    entry["enrollment"]["legbot_replica"] = "yes"
+    assert any("ts.enrollment.legbot_replica: expected bool" in e for e in validate({"ts": entry}))
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_a_leftover_routing_flag_is_rejected_with_the_reason(value):
+    # OPEN-1328: the broker decides from status; a stray copy (on a host, or in a rebased draft) must not pass quietly.
+    entry = _valid_entry()
+    entry["enrollment"]["replica_routing"] = value
+    errors = validate({"ts": entry})
+    assert any("ts.enrollment.replica_routing: unknown field" in e and "OPEN-1328" in e for e in errors), errors
+
+
+def test_no_manifest_entry_carries_the_removed_routing_flag():
+    # OPEN-1328: every real entry is free of enrollment.replica_routing (the validator test above proves a stray copy fails;
+    # this proves the shipped file has none, so a rebased draft that re-adds it fails here as well as in `validate`).
+    manifest = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))
+    assert len(manifest) > 0
+    offenders = sorted(code for code, entry in manifest.items() if "replica_routing" in entry["enrollment"])
+    assert offenders == []
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -645,7 +661,7 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
 
 
 def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
-    """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot, routing,
+    """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot,
     embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
     ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
     assert ca["status"] == "scraping"
@@ -658,13 +674,13 @@ def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
 def test_connecticut_is_a_scraping_entry_and_nothing_further():
     """OPEN-1031 (entry OPEN-1347): the Connecticut entry as the held-draft PR #675 sets it. The hold (no rollout before the
     people load and Ramon's go naming Connecticut) is a process hold, NOT a manifest property: this asserts the configuration
-    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate), that the other enrollment switches (LegBot, routing, embedding,
+    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate), that the other enrollment switches (LegBot, embedding,
     search, QA sweep, smoke test) stay off, and the inputs Ramon accepted 2026-12-08."""
     ct = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ct"]
     assert ct["status"] == "scraping"
     assert ct["archive"]["enabled"] is True
     assert ct["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(ct["enrollment"]) == 9
+    assert len(ct["enrollment"]) == 8
     on = {k for k, v in ct["enrollment"].items() if v}
     assert on == {"people_refresh", "cloud_path"}
     assert ct["waf"]["profile"] == "none" and ct["waf"]["fargate_safe"] is True
@@ -676,17 +692,16 @@ def test_new_jersey_is_a_scraping_entry_and_nothing_further():
     """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held-draft PR #672 sets it. The hold (no rollout before the
     people load and Ramon's go naming New Jersey) is a process hold, NOT a manifest property: this asserts the configuration
     only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot
-    (legbot_replica) and replica_routing included (Ramon 2026-12-08: New Jersey LegBot stays OFF until 2027 bills), plus
+    (legbot_replica) included (Ramon 2026-12-08: New Jersey LegBot stays OFF until 2027 bills), plus
     the inputs Ramon accepted 2026-12-08."""
     nj = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["nj"]
     assert nj["status"] == "scraping"
     assert nj["archive"]["enabled"] is True
     assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(nj["enrollment"]) == 9
+    assert len(nj["enrollment"]) == 8
     on = {k for k, v in nj["enrollment"].items() if v}
     assert on == {"people_refresh", "cloud_path"}
     assert nj["enrollment"]["legbot_replica"] is False
-    assert nj["enrollment"]["replica_routing"] is False
     assert nj["waf"]["profile"] == "none" and nj["waf"]["fargate_safe"] is True
     assert nj["quality"]["diff_cleaner"] == "none"
     assert (nj["chambers"]["upper"], nj["chambers"]["lower"]) == ("Senate", "Assembly")
@@ -696,17 +711,16 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     """OPEN-1085: the Indiana entry as the held-draft PR #666 sets it. The hold (no rollout before the people load and
     Ramon's go naming Indiana) is a process hold, NOT a manifest property: this asserts the configuration only. It checks
     the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot (legbot_replica)
-    and replica_routing included (Ramon 2026-12-08: Indiana's 2026 short-session bills get no LegBot; only 2027 bills),
+    included (Ramon 2026-12-08: Indiana's 2026 short-session bills get no LegBot; only 2027 bills),
     plus the inputs Ramon accepted 2026-12-08."""
     ind = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["in"]
     assert ind["status"] == "scraping"
     assert ind["archive"]["enabled"] is True
     assert ind["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(ind["enrollment"]) == 9
+    assert len(ind["enrollment"]) == 8
     on = {k for k, v in ind["enrollment"].items() if v}
     assert on == {"people_refresh", "cloud_path"}
     assert ind["enrollment"]["legbot_replica"] is False
-    assert ind["enrollment"]["replica_routing"] is False
     assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is False  # OPEN-1569 (HELD): false so the archive cookie gate applies to in
     assert ind["quality"]["diff_cleaner"] == "none"
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
@@ -716,16 +730,15 @@ def test_illinois_is_a_scraping_entry_and_nothing_further():
     """OPEN-1027: the Illinois entry as the manifest-advance PR sets it. NOT live: Ramon 2026-12-08, Illinois does not go
     live before the LegiScan vote loader is built and deployed; that is a process hold, not a manifest property, so this
     asserts the configuration only: the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
-    cloud_path, scrape.load_on_fargate), every other enrollment switch off (LegBot and replica_routing included)."""
+    cloud_path, scrape.load_on_fargate), every other enrollment switch off (LegBot included)."""
     il = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["il"]
     assert il["status"] == "scraping"
     assert il["archive"]["enabled"] is True
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(il["enrollment"]) == 9
+    assert len(il["enrollment"]) == 8
     on = {k for k, v in il["enrollment"].items() if v}
     assert on == {"people_refresh", "cloud_path"}
     assert il["enrollment"]["legbot_replica"] is False
-    assert il["enrollment"]["replica_routing"] is False
     assert il["waf"]["fargate_safe"] is True
     assert il["votes"]["named_votes_source"] == "legiscan"
     assert (il["chambers"]["upper"], il["chambers"]["lower"]) == ("Senate", "House of Representatives")
