@@ -1,0 +1,9 @@
+# Ramon's own words, 12-12 ~19:45 UTC (/go pop-ups in the prod session). Answers the PM relays `os:b5e95e6` and `sy:8d98b32` in his own words here.
+
+1. **Image for the New York and Massachusetts load and archive steps:** **"Accept v192 for these two loads (Recommended)".** (v192 = `ddp-scrapers:189` / `ddp-scrapers-db:116`; core `c335a353`.) I compare New York with the saved baselines (25,555 bills, 10,553 vote events, 590,293 person votes) and stop on any drop; no retry.
+2. **USA follow-up steps cut by the 07:25 UTC restart:** **"Yes, knowledge-base steps only, once (Recommended)".** The knowledge-base reconcile for the USA, once; no full USA run (ask first if that is the only way); must finish before any ddp-sync restart.
+3. **Core `c335a353`, api-v3 then ddp-sync:** he typed: **"yes, let's go now.  ddp-sync restarts don't affect running scrapes.  also, how many scrape/load/archive jurisdictions have been moved over to fargate and which ones are not moved yet?"** So: go NOW, not waiting for New York and Massachusetts to finish; core-only, tags before each swap, drift check after; Voatz stays off. (My own rule on the USA reconcile stays: ddp-sync is restarted after it finishes.)
+4. **Five re-scrapes (D.C., Ohio, Connecticut, New Hampshire, Texas) on v192:** **"Yes, all five, one at a time (Recommended)".** Backup first for each, stop on a failure, 403/429, wrong image line or a count below what I saw before (Texas may go down: report exact counts, no retry); none in the Sunday 02:00 to 04:30 UTC window or a nightly's start window; Vermont NOT included.
+5. **ONE headed-browser Michigan probe:** **"Yes, one headed visit, stop at first refusal (Recommended)".** The dev's own command, no retry, nothing stored, names and expiry only.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
