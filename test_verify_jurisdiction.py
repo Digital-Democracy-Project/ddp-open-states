@@ -1653,7 +1653,7 @@ def test_the_runtime_image_installs_the_command_line_tools_a_state_scraper_runs(
     # Comments name the packages too, so look only at what the apt-get install commands actually list.
     code = "\n".join(line for line in final_stage.splitlines() if not line.lstrip().startswith("#"))
     installed = " ".join(re.findall(r"apt-get install([^&]*)", code))
-    for package in ("poppler-utils", "mdbtools"):
+    for package in ("poppler-utils", "mdbtools", "tesseract-ocr", "tesseract-ocr-eng"):  # OPEN-1642: OCR for scanned PDFs
         assert re.search(rf"(?<![\w-]){re.escape(package)}(?![\w-])", installed), \
             f"{package} is not installed in the runtime stage of the Dockerfile"
 
