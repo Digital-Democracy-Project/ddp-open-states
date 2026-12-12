@@ -1889,6 +1889,10 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
     with override_settings(core_settings, state_settings):
         scraper = bills_cls(juris, datadir, strict_validation=False)
     real_scrape = scraper.scrape
+    # OPEN-1652: one listed bill and a scraper that has its own one-bill argument (New York: `bill_no`): ask for just that bill, so the
+    # run makes that bill's requests and not a walk of the whole session (the output filter below alone still lets the scraper request
+    # every bill before it is dropped, and --record-responses then keeps the first N answers of the walk, not the listed bill's).
+    own_filter = bool(only_bills) and len(only_bills) == 1 and "bill_no" in inspect.signature(real_scrape).parameters
 
     tally = {}
 
@@ -1903,6 +1907,8 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
                                             request_log=request_log)
 
     kwargs = {"session": session} if session else {}
+    if own_filter:
+        kwargs["bill_no"] = only_bills[0]
     start = time.monotonic()
     error_text = ""
     error_traceback = None
@@ -1936,7 +1942,9 @@ def run_gate_d(juris, st, session, sample_bills, scraped_data_dir, datadir=None,
         )
     if only_bills:  # OPEN-1415
         details.append(f"--only-bills: {len(only_bills)} asked for, {tally.get('bills', 0)} sampled; not found: "
-                       f"{', '.join(tally.get('missing') or []) or 'none'}")
+                       f"{', '.join(tally.get('missing') or []) or 'none'}; "
+                       + ("passed bill_no=<id> to the scraper (its own one-bill filter); the output filter also applies" if own_filter else
+                          "output filter only: the scraper made its normal requests, the listed bill(s) were picked from its output"))
     if per_bill_latency is not None:
         details.append(f"avg per-bill latency: {per_bill_latency:.2f}s")
     details.extend(votes_lines)

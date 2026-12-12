@@ -4444,3 +4444,48 @@ def test_gate_d_save_pages_saves_a_pdf_but_the_bill_pages_list_does_not_change(t
         summ = {}
         vj.run_gate_d(_FakeJurisWithBills(cls), "co", None, 5, str(tmp_path / label / "data"), save_pages_urls=_PUB[:1], page_summary=summ, **kwargs)
         assert [e["file"] for e in summ["saved"]] == [name], label
+
+
+# ── OPEN-1652: one listed bill goes to a scraper's own bill_no argument ──────
+
+
+def _gate_d_only(tmp_path, scrape, only_bills):
+    seen = {}
+
+    class _Scraper(_FakeBillScraper):
+        def __init__(self, juris, datadir, strict_validation=False):
+            self.datadir = datadir
+            self.scrape = scrape(seen)
+
+    juris = type("J", (), {"scrapers": {"bills": _Scraper}})()
+    result, _files, _report = vj.run_gate_d(juris, "zz", "2026", 5, str(tmp_path), only_bills=only_bills)
+    return result, seen
+
+
+def _scrape_with_bill_no(seen):
+    def scrape(session=None, bill_no=None):
+        seen.update(session=session, bill_no=bill_no)
+        yield _IdObj("bill", bill_no or "A1")
+    return scrape
+
+
+def _scrape_without_bill_no(seen):
+    def scrape(session=None):
+        seen.update(session=session)
+        yield _IdObj("bill", "A1")
+        yield _IdObj("bill", "S2")
+    return scrape
+
+
+def test_one_only_bill_is_given_to_a_scraper_that_has_bill_no(tmp_path):
+    result, seen = _gate_d_only(tmp_path, _scrape_with_bill_no, ["S810"])
+    assert seen == {"session": "2026", "bill_no": "S810"}
+    assert "passed bill_no=<id> to the scraper" in " ".join(result.details)
+
+
+def test_several_only_bills_or_a_scraper_without_bill_no_stay_an_output_filter(tmp_path):
+    result, seen = _gate_d_only(tmp_path, _scrape_with_bill_no, ["S810", "A810"])
+    assert seen["bill_no"] is None
+    assert "output filter only" in " ".join(result.details)
+    result, seen = _gate_d_only(tmp_path / "b", _scrape_without_bill_no, ["S2"])
+    assert "bill_no" not in seen and "output filter only" in " ".join(result.details)
