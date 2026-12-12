@@ -897,6 +897,14 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `<!doctype html>` for a JavaScript shell) and the three request headers the browser sent (recorded, never set). A PDF answer is saved as
   `_probe/<st>/browser/page_*.pdf`. **A host the declared site does not list needs `--also-host <host>`** (for example `--also-host iga.in.gov`
   for Indiana's bill-text PDFs): without it the URL is refused before any load. Needs an image built after OPEN-1559.
+* **A headed browser and the cookie names it was given (`--browser-headed`, OPEN-1634).** Only with `--browser-pages`. Opens the same pages in a
+  headed Chromium on a virtual screen (the image's entrypoint runs the task under `xvfb-run -a` when the flag is in the command) instead of the
+  headless one, to see whether a site's WAF (Michigan's Barracuda: `x-bni-fpc`, `x-bni-rncf`, OPEN-1082) issues its cookies to it. Every
+  `--browser-pages` page (headed or not) now also gets a `browser-pages: <url>: cookies in the browser after the load: <names or none or not read>;
+  failed sub-resource requests: N` line: names only, never a value; the list is the whole browser's, cumulative over the pages loaded so far. Same stop rules, same limits, no click, no stealth. Like `--browser-cookies` it is allowed for a `waf.fargate_safe: false` state such as Michigan (the cookie there is minted on the Mac): that is the test. Needs an image built after
+  OPEN-1634 (the `Dockerfile` adds `xvfb` and `xauth`; an older image exits 2 on the unknown option). Example, dry first (rule 18, ONE page):
+  `probe-on-fargate mi --prefix dev-probe-mi-<date>-headed --sample-bills 1 --max-objects 20 --browser-pages https://www.legislature.mi.gov/
+  --browser-headed --dry-run`; the real run is the same line without `--dry-run`, after the House-rules approval for a live request to that host.
 * **Loading a published cookie into that browser (`--browser-cookies`, OPEN-1238).** For Kansas's Michigan-style route (a Mac browser mints the Cloudflare cookie, ddp-sync publishes it,
   the Fargate run loads it; the Mac runs no scrape). `--browser-cookies` (only with `--browser-pages`) makes the task read
   `<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json` from the memory store (the same `{name: {value, expires}, "_meta": {user_agent}}` file core's CookieProvider
