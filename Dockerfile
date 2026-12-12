@@ -118,9 +118,13 @@ FROM python:3.13-slim-bookworm
 # (nm/bills.py reads the legislature's Microsoft Access file with it). Found missing by the all-states
 # probe on Fargate (OPEN-460, 2026-10-31): FileNotFoundError: 'mdb-export', which left NM RED for a
 # reason that has nothing to do with the state's site.
+# xvfb + xauth: a virtual screen for the probe's opt-in headed browser (verify-jurisdiction --browser-headed, OPEN-1634). docker-entrypoint.sh
+# runs the task under `xvfb-run -a` ONLY when that flag is in the command; `xvfb-run` needs xauth, which --no-install-recommends would leave out.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         poppler-utils \
         mdbtools \
+        xvfb \
+        xauth \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 1000 scraper && useradd --uid 1000 --gid scraper --shell /bin/bash --create-home scraper

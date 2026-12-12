@@ -304,7 +304,7 @@ def test_every_registered_handler_can_take_the_attribute_playwright_sets():
     with patch.dict(sys.modules, {"playwright": type(sys)("playwright"), "playwright.sync_api": mod}):
         with vj.playwright_page_opener():
             pass
-    assert registered == ["download", "response"]
+    assert registered == ["download", "response", "requestfailed"]
 
 
 def _chromium_available():
