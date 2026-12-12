@@ -1235,8 +1235,12 @@ def _break(mutate):
     (lambda l: l.update(id_pattern=r"DC000(?P<n>[1-8])C", drawn=["DC0001CX"]), "'DC0001CX' is not a string matching"),
     (lambda l: l.update(drawn=["DC0001C", 5]), "5 is not a string matching id_pattern"),
     (lambda l: l.update(id_pattern=r"^DC000(?P<n>[1-8A])C$", drawn=["DC000AC"]), "the group n must be the seat number"),
-    (lambda l: l.update(seat_label="Ward"), "must contain {n}"),
-    (lambda l: l.update(seat_label="Ward {n} {x}"), "may use only {n}"),
+    (lambda l: l.update(seat_label="Ward"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {x}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n} {x}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {{n}}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n:03d}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n"), "must hold the plain field {n}"),
     (lambda l: l["shared_seat"].update(id="DC0003C"), "matches id_pattern; the shared seat"),
     (lambda l: l["shared_seat"].update(label=""), "shared_seat.label: must not be empty"),
     (lambda l: l["shared_seat"].pop("id"), "shared_seat.id: missing required field"),
@@ -1251,6 +1255,12 @@ def test_open1640_layers_must_be_a_nonempty_list_with_unique_ids_and_a_council_n
     assert any("expected a mapping" in e for e in validate(_with_layers(["council"])))
     assert any("is listed twice" in e for e in validate(_with_layers(_dc_layers() * 2)))
     assert any("needs xx.chambers.unicameral: true" in e for e in validate(_with_layers(_dc_layers(), unicameral=False)))
+
+
+def test_open1640_a_layer_needs_the_chambers_block_whatever_its_kind():
+    entry = _with_layers([dict(_dc_layers()[0], id="state_house")])["xx"]
+    del entry["chambers"]   # chambers is a required field of every entry; the layers rules do not replace that
+    assert "xx.chambers: missing required field" in validate({"xx": entry})
 
 
 def test_open1640_the_real_manifest_gives_dc_its_ward_layer_and_no_other_jurisdiction_has_layers():

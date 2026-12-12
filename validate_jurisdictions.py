@@ -23,6 +23,7 @@ as an unknown field (see UNKNOWN field handling below) rather than silently acce
 
 import datetime
 import re
+import string
 import sys
 
 try:
@@ -377,12 +378,13 @@ def _check_layers(code, layers, chambers, errors):
         if "n" not in pattern.groupindex:
             errors.append(f"{at}.id_pattern: must have a named group (?P<n>...) holding the seat number")
             continue
-        try:
-            layer["seat_label"].format(n=1)
-        except (KeyError, IndexError, ValueError):
-            errors.append(f"{at}.seat_label: may use only {{n}} (the seat number), got {layer['seat_label']!r}")
-        if "{n}" not in layer["seat_label"]:
-            errors.append(f"{at}.seat_label: must contain {{n}} so each seat gets its own name, got {layer['seat_label']!r}")
+        try:  # exactly the plain field {n}: no other name, no format spec or conversion, and "{{n}}" (an escaped brace) is not one
+            fields = [f for f in string.Formatter().parse(layer["seat_label"]) if f[1] is not None]
+        except ValueError:
+            fields = None
+        if not fields or any(f[1] != "n" or f[2] or f[3] for f in fields):
+            errors.append(f"{at}.seat_label: must hold the plain field {{n}} (the seat number) and no other field, got "
+                          f"{layer['seat_label']!r}")
         drawn = layer["drawn"]
         if not drawn:
             errors.append(f"{at}.drawn: must list at least one district id")
