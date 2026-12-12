@@ -2826,6 +2826,13 @@ dc:
     unicameral: true            # one house: its one name is in upper (BROKER-456 reads OpenStates' `legislature` as upper)
     upper: Council of the District of Columbia
     lower: null
+  layers:                      # OPEN-1640 (PLAN-municipal-pilot-dc.md section 5 Option B): the map layers and seat names, as data; absent = the standard layers
+    - id: council              # the broker's layer name (and its outline file stem: council.geojson)
+      label: Council wards     # what the map's layer toggle says
+      id_pattern: '^DC000(?P<n>[1-8])C$'   # the ward ids; n is the ward number
+      drawn: [DC0001C, DC0002C, DC0003C, DC0004C, DC0005C, DC0006C, DC0007C, DC0008C]
+      seat_label: 'Ward {n}'
+      shared_seat: {id: DC0000C, label: At-large}   # seat 0: every voter shares it; its outline is the whole District, so the map does not draw it (BROKER-663, NEXT-368)
   votes:                       # OPEN-555: per-state vote-reading values (none for a new state)
     house_speaker_by_session: null
     senate_president_by_session: null

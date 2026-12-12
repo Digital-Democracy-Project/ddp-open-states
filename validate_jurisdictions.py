@@ -79,6 +79,26 @@ TOP_LEVEL_FIELDS = {
     "onboarding": dict,
 }
 
+# OPEN-1640 (PLAN-municipal-pilot-dc.md section 5 Option B and section 8 Phase 1(c); the owner's decision 2026-12-08, Q1): the map
+# layers a jurisdiction has and the names of its seats are DATA, in an optional `layers:` list. A jurisdiction without the block
+# keeps today's behaviour (the standard layers every reader hard-codes); D.C. is the first entry (its council: wards drawn, the
+# at-large seat not). api-v3's GET /ddp/enrollment serves the block as `layers`; the broker (outline files, lookup) and ddp-next
+# (the map) read it from there. `id` is a layer name in the broker's vocabulary (ddp-broker `common/jurisdiction_layers.py`
+# LAYER_KINDS); it is also the outline file stem.
+OPTIONAL_TOP_LEVEL_FIELDS = {"layers": list}
+LAYER_IDS = {"us_house", "state_house", "state_senate", "council", "us_senate"}
+LAYER_FIELDS = {
+    "id": str,
+    "label": str,
+    "id_pattern": str,   # a regular expression for every district id of the layer, with a named group `n`: the seat number
+    "drawn": list,       # the district ids the map draws (each must match id_pattern)
+    "seat_label": str,   # how a drawn seat is named, with `{n}`: "Ward {n}"
+}
+LAYER_OPTIONAL_FIELDS = {
+    "shared_seat": dict,  # a seat every voter shares and the map does not draw: {id, label} (D.C.'s at-large seat)
+}
+SHARED_SEAT_FIELDS = {"id": str, "label": str}
+
 PROBE_URL_RE = re.compile(r"^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
 # OPEN-1202: the same plain-host rule verify-jurisdiction applies to --also-host (lower case, at least one dot, no port, path or user).
 PROBE_HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
@@ -325,6 +345,72 @@ def _unknown(path):
     return f"{path}: unknown field (not in the §4.1 schema)" + (f"; {why}" if why else "")
 
 
+def _check_layers(code, layers, chambers, errors):
+    """OPEN-1640: the optional `layers:` list. Shapes, then the rules between the fields; a layer with a rule broken is not
+    checked further (the later rules would only repeat the same mistake)."""
+    path = f"{code}.layers"
+    if not layers:
+        errors.append(f"{path}: must list at least one layer (leave the block out for the standard layers)")
+    seen = set()
+    for i, layer in enumerate(layers):
+        at = f"{path}[{i}]"
+        if not isinstance(layer, dict):
+            errors.append(f"{at}: expected a mapping, got {type(layer).__name__}")
+            continue
+        before = len(errors)
+        _check_block(layer, LAYER_FIELDS, at, errors, LAYER_OPTIONAL_FIELDS)
+        if len(errors) > before:
+            continue
+        if layer["id"] not in LAYER_IDS:
+            errors.append(f"{at}.id: {layer['id']!r} is not a layer name; one of {sorted(LAYER_IDS)}")
+        elif layer["id"] in seen:
+            errors.append(f"{at}.id: {layer['id']!r} is listed twice")
+        seen.add(layer["id"])
+        for field in ("label", "seat_label"):
+            if not layer[field].strip():
+                errors.append(f"{at}.{field}: must not be empty")
+        try:
+            pattern = re.compile(layer["id_pattern"])
+        except re.error as exc:
+            errors.append(f"{at}.id_pattern: not a regular expression ({exc})")
+            continue
+        if "n" not in pattern.groupindex:
+            errors.append(f"{at}.id_pattern: must have a named group (?P<n>...) holding the seat number")
+            continue
+        try:
+            layer["seat_label"].format(n=1)
+        except (KeyError, IndexError, ValueError):
+            errors.append(f"{at}.seat_label: may use only {{n}} (the seat number), got {layer['seat_label']!r}")
+        if "{n}" not in layer["seat_label"]:
+            errors.append(f"{at}.seat_label: must contain {{n}} so each seat gets its own name, got {layer['seat_label']!r}")
+        drawn = layer["drawn"]
+        if not drawn:
+            errors.append(f"{at}.drawn: must list at least one district id")
+        if len(set(map(str, drawn))) != len(drawn):
+            errors.append(f"{at}.drawn: lists a district id twice")
+        for district in drawn:
+            match = pattern.fullmatch(district) if isinstance(district, str) else None
+            if not match:
+                errors.append(f"{at}.drawn: {district!r} is not a string matching id_pattern {layer['id_pattern']!r}")
+            elif not (match.group("n") or "").isdigit():
+                errors.append(f"{at}.drawn: {district!r}: the group n must be the seat number (digits)")
+        shared = layer.get("shared_seat")
+        if shared is not None:
+            _check_block(shared, SHARED_SEAT_FIELDS, f"{at}.shared_seat", errors)
+            if isinstance(shared.get("id"), str):
+                if pattern.fullmatch(shared["id"]):
+                    errors.append(f"{at}.shared_seat.id: {shared['id']!r} matches id_pattern; the shared seat is not one of the "
+                                  f"drawn seats (give id_pattern only the numbered seats)")
+                if not shared["id"].strip():
+                    errors.append(f"{at}.shared_seat.id: must not be empty")
+            if isinstance(shared.get("label"), str) and not shared["label"].strip():
+                errors.append(f"{at}.shared_seat.label: must not be empty")
+        # A council is one body: the entry must say its legislature is one house (and so has chamber data to name it by).
+        if layer["id"] == "council" and not (isinstance(chambers, dict) and chambers.get("unicameral") is True):
+            errors.append(f"{at}.id: a council layer needs {code}.chambers.unicameral: true (a council is one body, named by "
+                          f"chambers.upper)")
+
+
 def validate(data):
     """Validate a parsed jurisdictions.yaml document. Returns a list of error strings (empty = valid)."""
     errors = []
@@ -362,8 +448,12 @@ def validate(data):
                 continue
             _check_type(entry[field], expected, f"{code}.{field}", errors)
 
+        for field, expected in OPTIONAL_TOP_LEVEL_FIELDS.items():
+            if field in entry:
+                _check_type(entry[field], expected, f"{code}.{field}", errors)
+
         for field in entry:
-            if field not in TOP_LEVEL_FIELDS:
+            if field not in TOP_LEVEL_FIELDS and field not in OPTIONAL_TOP_LEVEL_FIELDS:
                 errors.append(_unknown(f"{code}.{field}"))
 
         if isinstance(entry.get("status"), str) and entry["status"] not in STATUS_VALUES:
@@ -498,6 +588,9 @@ def validate(data):
             if unicameral is False and "lower" in chambers and lower is None:
                 errors.append(f"{code}.chambers.lower: a two-house legislature (unicameral: false) needs its lower "
                               f"chamber's name, got null")
+
+        if isinstance(entry.get("layers"), list):
+            _check_layers(code, entry["layers"], entry.get("chambers"), errors)
 
         if isinstance(entry.get("votes"), dict):
             _check_block(entry["votes"], VOTES_FIELDS, f"{code}.votes", errors, optional=VOTES_OPTIONAL_FIELDS)
