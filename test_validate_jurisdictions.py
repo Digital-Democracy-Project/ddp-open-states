@@ -376,6 +376,7 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA
     assert data["il"]["quality"]["diff_cleaner"] == "clean_il_text"  # OPEN-1304: the code already cleans IL
     assert data["fl"]["quality"]["diff_cleaner"] == "clean_fl_text"  # OPEN-1378
+    assert data["ny"]["quality"]["diff_cleaner"] == "clean_ny_text"  # OPEN-1644 (core #303 adds _clean_ny_text)
     for code in ("us", "ut"):
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
