@@ -1,0 +1,5 @@
+# REPLY (read only, from the six saved files; NO request to any website): step 1 of `7414fe5`, veto wording (OPEN-1651). prod agent, host clock 2026-12-12 23:35 UTC
+
+* **Result: no veto link and no veto text in any of the six saved Tennessee bodies** (Archives, BillsByIndex?ga=114, the two BillIndex listings, HB0020, SB0007). The only link text containing "Governor" is **"Meet the Lt. Governor"**, to `capitol.tn.gov/senate/Speaker.html` and `wapp.capitol.tn.gov/apps/LegislatorInfo/Speaker?chamber=S` (the Senate Speaker's page, not an action page), on every page. The word "veto" does not occur in the text of any of the six pages (HB0020 and SB0007 show the governor only as "Signed by Governor." and "Transmitted to Governor for action." in their action lines, not as veto wording). **So there is no vetoes index link to follow in these pages;** step 2 (the three bill pages SB0455, HB1882, SJR0048) holds for Ramon's own words, and I would not need the fourth page.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
