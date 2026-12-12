@@ -3119,7 +3119,7 @@ ny:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1084: none. No New York bill text has been read for a measured need; revisit after the first scrape (text checks)
+    diff_cleaner: clean_ny_text  # OPEN-1643: spacing, budget footer codes, table rules, the leaked title tail and capital-letter-only differences ignored (_clean_ny_text, ddp_states/ny.py); needs the openstates-core change that adds it (core #303)
   chambers:  # OPEN-556: Senate / Assembly. NOT read from the legislature's site (no live reads from the Mac, 2026-11-30): rests on the scraper's own chamber code (scrapers/ny/bills.py "ASSEMBLY") and the Assembly's own host in scrapers/ny/events.py (nyassembly.gov). Recheck against nysenate.gov / nyassembly.gov on Fargate or via the prod agent.
     unicameral: false
     upper: Senate
