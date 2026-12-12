@@ -901,7 +901,7 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   headed Chromium on a virtual screen (the image's entrypoint runs the task under `xvfb-run -a` when the flag is in the command) instead of the
   headless one, to see whether a site's WAF (Michigan's Barracuda: `x-bni-fpc`, `x-bni-rncf`, OPEN-1082) issues its cookies to it. Every
   `--browser-pages` page (headed or not) now also gets a `browser-pages: <url>: cookies in the browser after the load: <names or none or not read>;
-  failed sub-resource requests: N` line: names only, never a value. Same stop rules, same limits, no click, no stealth. Like `--browser-cookies` it is allowed for a `waf.fargate_safe: false` state such as Michigan (the cookie there is minted on the Mac): that is the test. Needs an image built after
+  failed sub-resource requests: N` line: names only, never a value; the list is the whole browser's, cumulative over the pages loaded so far. Same stop rules, same limits, no click, no stealth. Like `--browser-cookies` it is allowed for a `waf.fargate_safe: false` state such as Michigan (the cookie there is minted on the Mac): that is the test. Needs an image built after
   OPEN-1634 (the `Dockerfile` adds `xvfb` and `xauth`; an older image exits 2 on the unknown option). Example, dry first (rule 18, ONE page):
   `probe-on-fargate mi --prefix dev-probe-mi-<date>-headed --sample-bills 1 --max-objects 20 --browser-pages https://www.legislature.mi.gov/
   --browser-headed --dry-run`; the real run is the same line without `--dry-run`, after the House-rules approval for a live request to that host.

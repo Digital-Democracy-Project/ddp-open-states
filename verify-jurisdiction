@@ -1539,8 +1539,8 @@ def browser_report_lines(summary):
         lines.append(f"browser-pages: {e['url']}: status {e['status'] if e['status'] is not None else '-'}, title {e['title']!r}, "
                      f"size {e['bytes'] if e['bytes'] is not None else '-'} bytes, challenge wording: {e['challenge'] or 'none'}, "
                      f"vote counts shown: {counts}, {e['outcome']}")
-        if "failed_requests" in e and (e["cookie_names"] is not None or e["failed_requests"] is not None):  # OPEN-1634: names only, never values
-            lines.append(f"browser-pages: {e['url']}: cookies in the browser after the load: "
+        if "failed_requests" in e and (e.get("cookie_names") is not None or e["failed_requests"] is not None):  # OPEN-1634: names only, never values
+            lines.append(f"browser-pages: {e['url']}: cookies in the browser after the load (whole browser, all pages so far): "
                          f"{('not read' if e.get('cookie_names') is None else ', '.join(e['cookie_names']) or 'none')}; failed sub-resource requests: "
                          f"{e['failed_requests'] if e.get('failed_requests') is not None else '-'}")
         a = e.get("answer")

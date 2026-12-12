@@ -167,7 +167,7 @@ def test_the_summary_and_report_carry_cookie_names_and_failed_count(tmp_path):
     assert entry["cookie_names"] == ["x-bni-fpc", "x-bni-rncf"] and entry["failed_requests"] == 3
     summary["headed"] = True
     text = "\n".join(vj.browser_report_lines(summary))
-    assert "cookies in the browser after the load: x-bni-fpc, x-bni-rncf; failed sub-resource requests: 3" in text
+    assert "cookies in the browser after the load (whole browser, all pages so far): x-bni-fpc, x-bni-rncf; failed sub-resource requests: 3" in text
     assert "browser: headed (under xvfb)" in text
     assert "cookie_names" in json.dumps(summary)  # lands in result.json through the same summary
 
@@ -178,9 +178,9 @@ def test_no_cookies_and_unreadable_cookies_read_differently(tmp_path):
                                              "cookie_names": names, "failed_requests": 0}
 
     text = "\n".join(vj.browser_report_lines(vj.save_browser_pages(mk([]), [HOME], {HOST: "x"}, str(tmp_path), min_gap=0)))
-    assert "load: none; failed sub-resource requests: 0" in text and "headed" not in text
+    assert "so far): none; failed sub-resource requests: 0" in text and "headed" not in text
     text = "\n".join(vj.browser_report_lines(vj.save_browser_pages(mk(None), [HOME], {HOST: "x"}, str(tmp_path / "b"), min_gap=0)))
-    assert "load: not read;" in text
+    assert "so far): not read;" in text
 
 
 def test_an_opener_that_gives_no_cookie_data_keeps_the_old_report(tmp_path):
@@ -299,3 +299,15 @@ def test_the_launcher_lets_a_fargate_unsafe_state_through_with_browser_headed_on
     with patch.object(pof, "load_and_validate", return_value=(manifest, [])), patch.object(pof, "_ecs_client", side_effect=AssertionError("dry run")):
         assert pof.main(["mi", "--dry-run", "--browser-pages", HOME]) != 0
         assert pof.main(["mi", "--dry-run", "--browser-pages", HOME, "--browser-headed"]) == 0
+
+
+def test_cookie_names_accumulate_over_pages_and_the_line_says_so(tmp_path):
+    """The names are the whole browser's: page 2 still lists what page 1 set. The report wording says 'all pages so far'."""
+    seq = iter([["a"], ["a", "x-bni-fpc"]])
+
+    def open_page(url, timeout_ms=None):
+        return {"status": 200, "final_url": url, "title": "T", "html": "<html>ok</html>", "text": "ok", "cookie_names": next(seq), "failed_requests": 0}
+
+    summary = vj.save_browser_pages(open_page, [HOME, HOME + "b"], {HOST: "x"}, str(tmp_path), min_gap=0)
+    assert [p["cookie_names"] for p in summary["pages"]] == [["a"], ["a", "x-bni-fpc"]]
+    assert "all pages so far" in "\n".join(vj.browser_report_lines(summary))
