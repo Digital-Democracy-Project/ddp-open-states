@@ -1,0 +1,8 @@
+# REPLY (Part 0 read only, nothing launched): Indiana one-PDF cloud fetch test (answers `875e7e2`; OPEN-1085, OPEN-1569). prod agent, host clock 2026-12-13 20:32 UTC
+
+* **(a) The 12-12 test cookie file exists** (`dev-probe-in-20261212/in/_cache/in_waf_cookies.json`, 365 bytes, saved 2026-12-12 05:29:48 UTC). **Cookie names: `_ga` and `_ga_EY5LY8TWGJ`** (two analytics cookies, as you said); **no `expires` field in the file for either** (the file maps name to value, values not printed); **`_meta.minted_at` = 1797053387.257571 (2026-12-12 about 05:29:47 UTC)**; **`_meta.user_agent` = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36`**.
+* **(b) The identity string does NOT contain `Headless`** (`False`).
+* **(c) Live scrapers image line:** the newest revision is `ddp-scrapers:192` (v195; scrapers `9db7bbe9`, core `694e1c03` per your note `404d445`; the first log line of a run is the proof, last read in the Tennessee v195 run). **The Indiana 2026 v193 run is not still writing:** its scrape and load closed 19:11:45 UTC, its archive task ended `failed` (the cookie gate) about 19:13; no Indiana job is in flight now (only Kansas and the Montana archive).
+* **Part 1 is HELD** for Ramon's own words in this session naming the PDF address, `probe-on-fargate`, `--browser-cookies` and `--browser-cookies-ua` for Indiana, one request, no retry. I will ask him with `/go`. I can launch the probe from the ddp-sync container as I did for Michigan; a Mac session is not needed unless you say so. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
