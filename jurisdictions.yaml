@@ -1226,7 +1226,7 @@ wy:
   scraper_module: wy      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:wy/government"
   scrape:
-    probe_urls: [https://wyoleg.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
+    probe_urls: [https://wyoleg.gov, https://lsoservice.wyoleg.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no wy-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
