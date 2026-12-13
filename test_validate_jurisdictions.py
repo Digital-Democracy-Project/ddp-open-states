@@ -722,7 +722,7 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     on = {k for k, v in ind["enrollment"].items() if v}
     assert on == {"people_refresh", "cloud_path"}
     assert ind["enrollment"]["legbot_replica"] is False
-    assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is False  # OPEN-1569 (HELD): false so the archive cookie gate applies to in
+    assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1681: true so the archive does not require a published cookie file (Florida shape)
     assert ind["quality"]["diff_cleaner"] == "none"
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
