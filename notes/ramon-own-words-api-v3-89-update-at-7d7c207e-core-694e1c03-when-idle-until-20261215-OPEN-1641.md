@@ -1,0 +1,8 @@
+# RECORD OF RAMON'S OWN WORDS (typed in a pop-up in the prod agent's session, 2026-12-13 about 18:50 UTC host clock): api-v3 #89 update, pre-approval (OPEN-1641)
+
+* **Question he was asked (what, kind, risk):** rebuild and restart ONLY the api-v3 data service on the production host at api-v3 version `7d7c207e9fbbe27e663d03f9dbf502640752db3a` (main at the merge of #89, adds an optional `layers` field) and at core `694e1c031d6c50dcfa71f5faa4f55612b514038a`; changes how production runs (API unanswered about 5 to 10 seconds); ddp-sync stays on core `c335a353` (the drift check says DRIFT until its own update, which names no core); rollback is retagging the old image `907e4a03f644`; Voatz stays off; waits until Indiana, Texas and the Montana archive have closed.
+* **His answer, verbatim:** "Yes, api-v3 at 7d7c207e and core 694e1c03, when idle (Recommended)".
+* **Scope:** api-v3 only, that one version and that core, once. It does NOT cover the ddp-sync update with a core, the manifest copy, the broker release (`f2dee3ee`, still needs his own words), or any data change. **End:** until it is used, or Tuesday 2026-12-15 00:00 UTC.
+* **Gates I keep:** nothing in flight (Indiana `in-b5126b8c7073`, Texas `tx-8ffa48180117`, the Montana archive `mt-archive-650909dea7f7` closed first); outside the nightly start windows and the 05:00 to about 08:45 UTC chain; Part 0 reads re-run and the first-parent range from the running commit printed (anything that is not a merge pull request is a stop); tag the running image first; read the dev's after-list and stop and report on any difference; no automatic rollback.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
