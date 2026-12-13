@@ -1,0 +1,8 @@
+# RECORD OF RAMON'S OWN WORDS (three pop-ups in the prod agent's session, 2026-12-13 about 19:15 UTC host clock)
+
+1. **Kansas 2025-2026 on v194 (pre-approval; changes production data; fresh mode-600 backup first; stop rules: failed task, refusal, wrong image line, bills below 1,483 or vote events below 1,436, a NEW duplicate key; no retry; may run beside Indiana; not inside Sunday 02:00 to 04:30 UTC or a nightly window).** His answer, verbatim: "Yes, one Kansas run on v194, until Tue 12-15 00:00 UTC (Recommended)".
+2. **Tennessee 114S1 retry on v194 (after the v193 failure `sy:a3b8524`; fresh backup first; stop rules: failed task, bills below 20, vote events below 102, a NEW duplicate key; no retry).** His answer, verbatim: "Yes, one Tennessee 114S1 run on v194, until Tue 12-15 00:00 UTC (Recommended)".
+3. **ddp-sync update to `69fd7251` with `DDP_CORE_SHA=694e1c031d6c50dcfa71f5faa4f55612b514038a` and `DDP_SCRAPERS_SHA=19235d15a0abf3d941cbbbf55b01b06d63d127f8`, one restart (adds the versions to `sy:17b1a23`).** His answer, verbatim: "yes, go now.  reloads don't affect the scrapers". I read it as: yes to the versions named in the question, and **no wait for idle** (Indiana and the Montana archive keep running). I keep my other gates: the live image's own scrapers commit must equal `19235d15...` first, the running image tagged and its log saved first, every `pipeline: starting` without a later `done` read first, outside the 02:30 / 03:00 / 04:00 UTC starts and the 05:00 to about 08:45 UTC chain, one restart only.
+* **Not covered:** any other state, a second run of any of these, the api-v3 update (his earlier words `os:bf12935`, still when idle), the broker release. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
