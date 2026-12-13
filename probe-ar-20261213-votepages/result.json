@@ -1,0 +1,582 @@
+{
+  "state": "ar",
+  "name": "Arkansas",
+  "run_id": "probe-ar-20261213",
+  "run_at": "2026-12-13T23:34:53.090093+00:00",
+  "classification": "yellow",
+  "session": "2027",
+  "active_sessions": [
+    "2026S1",
+    "2027"
+  ],
+  "sample_bills": 3,
+  "max_objects": 60,
+  "sample_files": {
+    "_probe/ar-session-2026S1/bill_cf3692b6-f74d-11f1-b61e-0a58a9feac02.json": "9bc616f914c64ae761ee7924d33ea25deef50ad5defc084271308e486d350499",
+    "_probe/ar-session-2026S1/bill_d75abb84-f74d-11f1-b61e-0a58a9feac02.json": "82f9caadfd28e653d2e662ad328bf2675afac61360c39708be15348b6dca3cab",
+    "_probe/ar-session-2026S1/bill_d8b3ca0c-f74d-11f1-b61e-0a58a9feac02.json": "82a95589957761382d55571829738878a87192803e8c2c834588ffc0f664c446",
+    "_probe/ar/bill_cf3692b6-f74d-11f1-b61e-0a58a9feac02.json": "e1ad17efadd384e406cea239d7e245ab0199187e94e2254400d1b2a2777973c6",
+    "_probe/ar/bill_d75abb84-f74d-11f1-b61e-0a58a9feac02.json": "0ed9bf33c12f8a5c7e57a7ea01fa836c9e7d3956ed61dec82adc804081f45487",
+    "_probe/ar/bill_d8b3ca0c-f74d-11f1-b61e-0a58a9feac02.json": "e4c95a68707faf1b3012d89cebca080fbb0c096180c588c03f291ad8008e12b2"
+  },
+  "gates": [
+    {
+      "gate": "A",
+      "blocking": true,
+      "status": "pass",
+      "summary": "63 scraped session(s), 2 active",
+      "details": [
+        "active: 2026S1, 2027",
+        "site lists, our scraper's list lacks: none",
+        "our list has, the site does not list: Regular Session, 2014"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "B",
+      "blocking": true,
+      "status": "pass",
+      "summary": "module shape recorded",
+      "details": [
+        "votes scraper registered: False",
+        "bills scraper accepts start=: False",
+        "WAF resilience profile: none",
+        "no module-level RPM override found (AR_SCRAPELIB_RPM not set) -- platform default applies",
+        "no credential env-var references found in scraper source"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "C",
+      "blocking": true,
+      "status": "pass",
+      "summary": "all 1 media_type(s) seen have an extractor entry: application/pdf",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "D",
+      "blocking": true,
+      "status": "pass",
+      "summary": "dry scrape OK: 3 bill(s) in 58.2s",
+      "details": [
+        "wall clock: 58.2s, paced at 60 requests a minute",
+        "objects written: 3",
+        "sample: 3 bill(s) and 0 vote event(s) (3 objects); stopped by: bill limit (limits: 3 bills, 60 objects)",
+        "avg per-bill latency: 19.39s",
+        "bill-pages: 37 GET(s) made for 37 URL(s) asked for, 37 saved, 0 skipped as over 5 MB; headers from the scraper's own module: none (the client defaults); allowed hosts: www.arkleg.state.ar.us (sampled bill, declared site)",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1001&rcs=38&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60310 bytes, saved as page_Bills-Votes-id-HB1001-rcs-38-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1001&rcs=29&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72101 bytes, saved as page_Bills-Votes-id-HB1001-rcs-29-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1101&rcs=1133&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60280 bytes, saved as page_Bills-Votes-id-HB1101-rcs-1133-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1101&rcs=1102&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72069 bytes, saved as page_Bills-Votes-id-HB1101-rcs-1102-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1151&rcs=289&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60305 bytes, saved as page_Bills-Votes-id-HB1151-rcs-289-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1151&rcs=260&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72096 bytes, saved as page_Bills-Votes-id-HB1151-rcs-260-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1201&rcs=167&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60615 bytes, saved as page_Bills-Votes-id-HB1201-rcs-167-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1201&rcs=161&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72232 bytes, saved as page_Bills-Votes-id-HB1201-rcs-161-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1251&rcs=346&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72413 bytes, saved as page_Bills-Votes-id-HB1251-rcs-346-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1301&rcs=840&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60394 bytes, saved as page_Bills-Votes-id-HB1301-rcs-840-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1301&rcs=590&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72181 bytes, saved as page_Bills-Votes-id-HB1301-rcs-590-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1451&rcs=592&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60272 bytes, saved as page_Bills-Votes-id-HB1451-rcs-592-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1451&rcs=528&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72064 bytes, saved as page_Bills-Votes-id-HB1451-rcs-528-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=852&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72083 bytes, saved as page_Bills-Votes-id-HB1551-rcs-852-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=652&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60298 bytes, saved as page_Bills-Votes-id-HB1551-rcs-652-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=559&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72087 bytes, saved as page_Bills-Votes-id-HB1551-rcs-559-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1601&rcs=614&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60305 bytes, saved as page_Bills-Votes-id-HB1601-rcs-614-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=HB1601&rcs=522&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72431 bytes, saved as page_Bills-Votes-id-HB1601-rcs-522-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=1060&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72372 bytes, saved as page_Bills-Votes-id-SB125-rcs-1060-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=954&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72369 bytes, saved as page_Bills-Votes-id-SB125-rcs-954-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=155&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72372 bytes, saved as page_Bills-Votes-id-SB125-rcs-155-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=100&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60429 bytes, saved as page_Bills-Votes-id-SB125-rcs-100-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB165&rcs=358&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72383 bytes, saved as page_Bills-Votes-id-SB165-rcs-358-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB165&rcs=132&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60594 bytes, saved as page_Bills-Votes-id-SB165-rcs-132-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB245&rcs=418&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72038 bytes, saved as page_Bills-Votes-id-SB245-rcs-418-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB245&rcs=399&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60247 bytes, saved as page_Bills-Votes-id-SB245-rcs-399-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB325&rcs=1368&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72494 bytes, saved as page_Bills-Votes-id-SB325-rcs-1368-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB325&rcs=692&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60883 bytes, saved as page_Bills-Votes-id-SB325-rcs-692-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB365&rcs=887&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72417 bytes, saved as page_Bills-Votes-id-SB365-rcs-887-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB365&rcs=455&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60636 bytes, saved as page_Bills-Votes-id-SB365-rcs-455-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB405&rcs=1003&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72331 bytes, saved as page_Bills-Votes-id-SB405-rcs-1003-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB405&rcs=571&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60556 bytes, saved as page_Bills-Votes-id-SB405-rcs-571-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB445&rcs=1344&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72347 bytes, saved as page_Bills-Votes-id-SB445-rcs-1344-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB445&rcs=670&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60234 bytes, saved as page_Bills-Votes-id-SB445-rcs-670-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=155&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60286 bytes, saved as page_Bills-Votes-id-SB45-rcs-155-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=128&chamber=House&ddBienniumSession=2025%2F2025R: status 200, size 72242 bytes, saved as page_Bills-Votes-id-SB45-rcs-128-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "bill-pages: https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=53&chamber=Senate&ddBienniumSession=2025%2F2025R: status 200, size 60116 bytes, saved as page_Bills-Votes-id-SB45-rcs-53-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "E",
+      "blocking": false,
+      "status": "pass",
+      "summary": "motion_classification.yaml has a 'ar' block",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "F",
+      "blocking": false,
+      "status": "skip",
+      "summary": "walk direction (informational only, NOT written to the manifest per OPEN-34's 2026-08-07 correction): unknown (0 classifiable multi-version bill(s) in this dry scrape's sample)",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "G",
+      "blocking": false,
+      "status": "skip",
+      "summary": "not run on Fargate: it needs the people checkout and the dev database",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "H",
+      "blocking": true,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "I",
+      "blocking": true,
+      "status": "warn",
+      "summary": "no vote events in the sample, so no keys were compared",
+      "details": [
+        "probed session 2027: 0 vote event file(s)",
+        "session 2026S1: dry scrape pass, 0 vote event file(s)"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "J",
+      "blocking": false,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    }
+  ],
+  "save_bill_pages": 37,
+  "bill_pages": {
+    "requested": 37,
+    "gets": 37,
+    "saved": [
+      {
+        "file": "page_Bills-Votes-id-HB1001-rcs-38-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1001&rcs=38&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60310
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1001-rcs-29-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1001&rcs=29&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72101
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1101-rcs-1133-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1101&rcs=1133&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60280
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1101-rcs-1102-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1101&rcs=1102&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72069
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1151-rcs-289-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1151&rcs=289&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60305
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1151-rcs-260-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1151&rcs=260&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72096
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1201-rcs-167-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1201&rcs=167&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60615
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1201-rcs-161-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1201&rcs=161&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72232
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1251-rcs-346-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1251&rcs=346&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72413
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1301-rcs-840-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1301&rcs=840&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60394
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1301-rcs-590-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1301&rcs=590&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72181
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1451-rcs-592-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1451&rcs=592&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60272
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1451-rcs-528-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1451&rcs=528&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72064
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1551-rcs-852-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=852&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72083
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1551-rcs-652-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=652&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60298
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1551-rcs-559-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=559&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72087
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1601-rcs-614-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1601&rcs=614&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60305
+      },
+      {
+        "file": "page_Bills-Votes-id-HB1601-rcs-522-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1601&rcs=522&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72431
+      },
+      {
+        "file": "page_Bills-Votes-id-SB125-rcs-1060-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=1060&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72372
+      },
+      {
+        "file": "page_Bills-Votes-id-SB125-rcs-954-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=954&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72369
+      },
+      {
+        "file": "page_Bills-Votes-id-SB125-rcs-155-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=155&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72372
+      },
+      {
+        "file": "page_Bills-Votes-id-SB125-rcs-100-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=100&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60429
+      },
+      {
+        "file": "page_Bills-Votes-id-SB165-rcs-358-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB165&rcs=358&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72383
+      },
+      {
+        "file": "page_Bills-Votes-id-SB165-rcs-132-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB165&rcs=132&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60594
+      },
+      {
+        "file": "page_Bills-Votes-id-SB245-rcs-418-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB245&rcs=418&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72038
+      },
+      {
+        "file": "page_Bills-Votes-id-SB245-rcs-399-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB245&rcs=399&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60247
+      },
+      {
+        "file": "page_Bills-Votes-id-SB325-rcs-1368-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB325&rcs=1368&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72494
+      },
+      {
+        "file": "page_Bills-Votes-id-SB325-rcs-692-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB325&rcs=692&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60883
+      },
+      {
+        "file": "page_Bills-Votes-id-SB365-rcs-887-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB365&rcs=887&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72417
+      },
+      {
+        "file": "page_Bills-Votes-id-SB365-rcs-455-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB365&rcs=455&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60636
+      },
+      {
+        "file": "page_Bills-Votes-id-SB405-rcs-1003-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB405&rcs=1003&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72331
+      },
+      {
+        "file": "page_Bills-Votes-id-SB405-rcs-571-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB405&rcs=571&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60556
+      },
+      {
+        "file": "page_Bills-Votes-id-SB445-rcs-1344-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB445&rcs=1344&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72347
+      },
+      {
+        "file": "page_Bills-Votes-id-SB445-rcs-670-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB445&rcs=670&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60234
+      },
+      {
+        "file": "page_Bills-Votes-id-SB45-rcs-155-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=155&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60286
+      },
+      {
+        "file": "page_Bills-Votes-id-SB45-rcs-128-chamber-House-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=128&chamber=House&ddBienniumSession=2025%2F2025R",
+        "bytes": 72242
+      },
+      {
+        "file": "page_Bills-Votes-id-SB45-rcs-53-chamber-Senate-ddBienniumSession-2025-2F2025R.html",
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=53&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "bytes": 60116
+      }
+    ],
+    "skipped_oversize": 0,
+    "stopped": null,
+    "pages": [
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1001&rcs=38&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60310,
+        "outcome": "saved as page_Bills-Votes-id-HB1001-rcs-38-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1001&rcs=29&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72101,
+        "outcome": "saved as page_Bills-Votes-id-HB1001-rcs-29-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1101&rcs=1133&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60280,
+        "outcome": "saved as page_Bills-Votes-id-HB1101-rcs-1133-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1101&rcs=1102&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72069,
+        "outcome": "saved as page_Bills-Votes-id-HB1101-rcs-1102-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1151&rcs=289&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60305,
+        "outcome": "saved as page_Bills-Votes-id-HB1151-rcs-289-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1151&rcs=260&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72096,
+        "outcome": "saved as page_Bills-Votes-id-HB1151-rcs-260-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1201&rcs=167&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60615,
+        "outcome": "saved as page_Bills-Votes-id-HB1201-rcs-167-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1201&rcs=161&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72232,
+        "outcome": "saved as page_Bills-Votes-id-HB1201-rcs-161-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1251&rcs=346&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72413,
+        "outcome": "saved as page_Bills-Votes-id-HB1251-rcs-346-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1301&rcs=840&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60394,
+        "outcome": "saved as page_Bills-Votes-id-HB1301-rcs-840-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1301&rcs=590&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72181,
+        "outcome": "saved as page_Bills-Votes-id-HB1301-rcs-590-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1451&rcs=592&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60272,
+        "outcome": "saved as page_Bills-Votes-id-HB1451-rcs-592-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1451&rcs=528&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72064,
+        "outcome": "saved as page_Bills-Votes-id-HB1451-rcs-528-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=852&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72083,
+        "outcome": "saved as page_Bills-Votes-id-HB1551-rcs-852-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=652&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60298,
+        "outcome": "saved as page_Bills-Votes-id-HB1551-rcs-652-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1551&rcs=559&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72087,
+        "outcome": "saved as page_Bills-Votes-id-HB1551-rcs-559-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1601&rcs=614&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60305,
+        "outcome": "saved as page_Bills-Votes-id-HB1601-rcs-614-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=HB1601&rcs=522&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72431,
+        "outcome": "saved as page_Bills-Votes-id-HB1601-rcs-522-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=1060&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72372,
+        "outcome": "saved as page_Bills-Votes-id-SB125-rcs-1060-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=954&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72369,
+        "outcome": "saved as page_Bills-Votes-id-SB125-rcs-954-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=155&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72372,
+        "outcome": "saved as page_Bills-Votes-id-SB125-rcs-155-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB125&rcs=100&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60429,
+        "outcome": "saved as page_Bills-Votes-id-SB125-rcs-100-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB165&rcs=358&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72383,
+        "outcome": "saved as page_Bills-Votes-id-SB165-rcs-358-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB165&rcs=132&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60594,
+        "outcome": "saved as page_Bills-Votes-id-SB165-rcs-132-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB245&rcs=418&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72038,
+        "outcome": "saved as page_Bills-Votes-id-SB245-rcs-418-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB245&rcs=399&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60247,
+        "outcome": "saved as page_Bills-Votes-id-SB245-rcs-399-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB325&rcs=1368&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72494,
+        "outcome": "saved as page_Bills-Votes-id-SB325-rcs-1368-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB325&rcs=692&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60883,
+        "outcome": "saved as page_Bills-Votes-id-SB325-rcs-692-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB365&rcs=887&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72417,
+        "outcome": "saved as page_Bills-Votes-id-SB365-rcs-887-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB365&rcs=455&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60636,
+        "outcome": "saved as page_Bills-Votes-id-SB365-rcs-455-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB405&rcs=1003&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72331,
+        "outcome": "saved as page_Bills-Votes-id-SB405-rcs-1003-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB405&rcs=571&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60556,
+        "outcome": "saved as page_Bills-Votes-id-SB405-rcs-571-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB445&rcs=1344&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72347,
+        "outcome": "saved as page_Bills-Votes-id-SB445-rcs-1344-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB445&rcs=670&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60234,
+        "outcome": "saved as page_Bills-Votes-id-SB445-rcs-670-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=155&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60286,
+        "outcome": "saved as page_Bills-Votes-id-SB45-rcs-155-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=128&chamber=House&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 72242,
+        "outcome": "saved as page_Bills-Votes-id-SB45-rcs-128-chamber-House-ddBienniumSession-2025-2F2025R.html"
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/Bills/Votes?id=SB45&rcs=53&chamber=Senate&ddBienniumSession=2025%2F2025R",
+        "status": 200,
+        "bytes": 60116,
+        "outcome": "saved as page_Bills-Votes-id-SB45-rcs-53-chamber-Senate-ddBienniumSession-2025-2F2025R.html"
+      }
+    ],
+    "allowed_hosts": {
+      "www.arkleg.state.ar.us": "sampled bill, declared site"
+    },
+    "max_mb": 5
+  }
+}
