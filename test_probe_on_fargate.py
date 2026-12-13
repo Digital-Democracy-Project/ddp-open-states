@@ -96,7 +96,7 @@ def test_refused_states_agrees_with_the_real_manifest():
 
     manifest, problems = load_and_validate(pof.HERE + "/jurisdictions.yaml")
     assert not problems, problems
-    assert pof.refused_states(manifest) == {"mi", "in"}  # OPEN-1569: in is false too (archive cookie gate)
+    assert pof.refused_states(manifest) == {"mi"}  # OPEN-1681: in is fargate_safe true again (the probe stops refusing it)
 
 
 # ── what each task is told to run ────────────────────────────────────────────

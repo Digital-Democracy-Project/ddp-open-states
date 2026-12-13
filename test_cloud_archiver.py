@@ -273,11 +273,22 @@ def _manifest_with_waf(tmp_path, code, **waf):
 
 
 def test_cookie_gate_reads_the_real_manifest():
-    # mi and in (OPEN-1569) are gated; fl is cookie_provider but fargate_safe, ks says none.
+    # mi is gated; in (OPEN-1681) is cookie_provider but fargate_safe like fl, so it is not gated;
+    # ks says none.
     assert ca._archive_needs_published_cookie("mi") is True
-    assert ca._archive_needs_published_cookie("in") is True
-    for code in ("fl", "ks", "va"):
+    for code in ("in", "fl", "ks", "va"):
         assert ca._archive_needs_published_cookie(code) is False, code
+
+
+def test_indiana_real_manifest_entry_is_cookie_provider_and_fargate_safe():
+    """OPEN-1681: the pin on the real entry; false here puts the published-cookie gate back on
+    Indiana (the archive refuses without in_waf_cookies.json), and Michigan stays gated."""
+    import yaml
+    real = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), "jurisdictions.yaml")))
+    assert real["in"]["waf"]["profile"] == "cookie_provider"
+    assert real["in"]["waf"]["fargate_safe"] is True
+    assert real["mi"]["waf"]["profile"] == "cookie_provider"
+    assert real["mi"]["waf"]["fargate_safe"] is False
 
 
 def test_cookie_gate_needs_both_cookie_provider_and_not_fargate_safe(tmp_path):
