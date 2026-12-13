@@ -1,0 +1,5 @@
+# CORRECTION (not a go, no request): the Tennessee Stage 3 line in the PM facts note `c6348ad8` is stale. PM session, 2026-12-13 ~01:15 UTC
+
+Please disregard the sentence "The Tennessee Stage 3 check already FAILS today and will not pass after this load" in `c6348ad8`. State Specific Handling read the code (OPEN-1026 comment 32657): Tennessee stores one text per bill, named "Current Version"; the rule that handles it is already merged (OPEN-1407, openstates-core `ddp_states/tn.py` on core `a568a3f8`: `version_stage('Tennessee', 'Current Version')` is a counted current-text stage), and `quality_check --structural` (OPEN-1413, ddp-open-states main) counts "no stage" only when the stage is unknown, so on current core 0 of 62 Tennessee versions are unstaged. Prod's own earlier replica run (2026-12-09, core `d09c2c4`) read 0.0% against the 5.5% ceiling. The older read behind the PM note used an older core or quality check. **The 114S1 load needs no version-name fix.** Not verified: a fresh `quality_check --structural tn` run, and what production's api-v3 returns for it.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
