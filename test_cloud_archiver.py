@@ -408,3 +408,54 @@ def test_archive_refuses_when_the_task_secret_has_no_address(tmp_path, monkeypat
     out = capsys.readouterr()
     assert json.loads(out.out.strip().splitlines()[-1])["status"] == "failed"
     assert _RDS_SECRET["RDS_PASSWORD"] not in out.out + out.err
+
+
+# ── OPEN-1682: session= and n= reach os-text-extract as --session and -n ────────────────────
+
+def _argv_recording_os_text_extract(tmp_path, argv_file):
+    """A stand-in os-text-extract that writes the arguments it was really given, one per line."""
+    script = tmp_path / "recording_os_text_extract.sh"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        f'printf "%s\\n" "$@" > {str(argv_file)!r}\n'
+        'echo "fl: 5 bills checked | fetched=3 skipped=2 archived=3 fetch_errors=0 blocked=0 extract_errors=0 '
+        'conflicts=0 concurrent_writes=0 s3_verified=3 s3_unverified=0 persist_errors=0"\n'
+    )
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    return str(script)
+
+
+def _run_and_read_argv(tmp_path, monkeypatch, main_argv):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open1682")
+    argv_file = tmp_path / "argv.txt"
+    monkeypatch.setenv("OS_TEXT_EXTRACT", _argv_recording_os_text_extract(tmp_path, argv_file))
+    rc = ca.main(main_argv, s3_client=FakeS3Client())
+    return rc, (argv_file.read_text().splitlines() if argv_file.exists() else None)
+
+
+def test_n_and_session_are_passed_as_options(tmp_path, monkeypatch):
+    rc, argv = _run_and_read_argv(tmp_path, monkeypatch, ["fl", "session=2026E", "n=3"])
+    assert rc == 0
+    assert argv == ["archive", "fl", "--session", "2026E", "-n", "3"]
+
+
+def test_no_n_and_no_session_keeps_the_command_exactly_as_before(tmp_path, monkeypatch):
+    rc, argv = _run_and_read_argv(tmp_path, monkeypatch, ["fl"])
+    assert rc == 0
+    assert argv == ["archive", "fl"]
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "abc", "2.5", "", "\u00b2"])  # the last: str.isdigit() is true, int() raises
+def test_a_bad_n_is_refused_before_anything_runs(tmp_path, monkeypatch, bad):
+    rc, argv = _run_and_read_argv(tmp_path, monkeypatch, ["fl", f"n={bad}"])
+    assert rc == 1
+    assert argv is None  # os-text-extract never ran
+
+
+def test_the_options_are_the_ones_core_archive_declares(tmp_path, monkeypatch):
+    """The fake binary cannot notice a wrong spelling (that is how bare `n 3` went unseen); core's own parser can."""
+    text_extract = pytest.importorskip("openstates.cli.text_extract")
+    _, argv = _run_and_read_argv(tmp_path, monkeypatch, ["fl", "session=2026E", "n=3"])
+    ctx = text_extract.archive.make_context("archive", argv[1:], resilient_parsing=False)
+    assert ctx.params == {"state": "fl", "session": "2026E", "n": "3"}
