@@ -1,0 +1,513 @@
+{
+  "state": "ar",
+  "name": "Arkansas",
+  "run_id": "probe-ar-20261213",
+  "run_at": "2026-12-13T23:22:37.826313+00:00",
+  "classification": "yellow",
+  "session": "2027",
+  "active_sessions": [
+    "2026S1",
+    "2027"
+  ],
+  "sample_bills": 3,
+  "max_objects": 60,
+  "sample_files": {
+    "_probe/ar-session-2026S1/bill_17a44536-f74c-11f1-be24-0a58a9feac02.json": "fb3425133295efff16c21bf93ee7e81c5a59db5c972f7ea7c3a3ee594d062103",
+    "_probe/ar-session-2026S1/bill_1e371414-f74c-11f1-be24-0a58a9feac02.json": "72fb7a80595dbd248a80c66551fbb77ebf49f00cfe7f0a5ca1c433f447ac4dc5",
+    "_probe/ar-session-2026S1/bill_1f69faae-f74c-11f1-be24-0a58a9feac02.json": "49d00041e29ff8ce1a9c4ba88b4cadd95402be0a55b5853748848aa9b2b7f3bb",
+    "_probe/ar/bill_17a44536-f74c-11f1-be24-0a58a9feac02.json": "c9aef28f3fab98ceede504d529aeaab279c35aa1179e2b58e37043ae798b8e38",
+    "_probe/ar/bill_1e371414-f74c-11f1-be24-0a58a9feac02.json": "4a1b6b110580c768c746c705b077da6754a957ccaf5bc67d25be55ed83c30bbc",
+    "_probe/ar/bill_1f69faae-f74c-11f1-be24-0a58a9feac02.json": "6f561a358befe2057086470df7b5ee31ed9cf09c9485bd01a23750d3c85b76f5"
+  },
+  "gates": [
+    {
+      "gate": "A",
+      "blocking": true,
+      "status": "pass",
+      "summary": "63 scraped session(s), 2 active",
+      "details": [
+        "active: 2026S1, 2027",
+        "site lists, our scraper's list lacks: none",
+        "our list has, the site does not list: Regular Session, 2014"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "B",
+      "blocking": true,
+      "status": "pass",
+      "summary": "module shape recorded",
+      "details": [
+        "votes scraper registered: False",
+        "bills scraper accepts start=: False",
+        "WAF resilience profile: none",
+        "no module-level RPM override found (AR_SCRAPELIB_RPM not set) -- platform default applies",
+        "no credential env-var references found in scraper source"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "C",
+      "blocking": true,
+      "status": "pass",
+      "summary": "all 1 media_type(s) seen have an extractor entry: application/pdf",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "D",
+      "blocking": true,
+      "status": "pass",
+      "summary": "dry scrape OK: 3 bill(s) in 55.2s",
+      "details": [
+        "wall clock: 55.2s, paced at 60 requests a minute",
+        "objects written: 3",
+        "sample: 3 bill(s) and 0 vote event(s) (3 objects); stopped by: bill limit (limits: 3 bills, 60 objects)",
+        "avg per-bill latency: 18.39s",
+        "bill-pages: 50 GET(s) made for 25 URL(s) asked for, 25 saved, 0 skipped as over 5 MB; headers from the scraper's own module: none (the client defaults); allowed hosts: www.arkleg.state.ar.us (sampled bill, declared site)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1001: status 200, size 76480 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1001.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1001&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1051: status 200, size 68158 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1051.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1051&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1101: status 200, size 77103 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1101.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1101&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1151: status 200, size 69360 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1151.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1151&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1201: status 200, size 69320 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1201.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1201&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1251: status 200, size 69865 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1251.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1251&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1301: status 200, size 85318 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1301.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1301&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1351: status 200, size 59004 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1351.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1351&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1401: status 200, size 55249 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1401.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1401&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1451: status 200, size 78746 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1451.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1451&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1501: status 200, size 60338 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1501.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1501&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1551: status 200, size 85949 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1551.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1551&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1601: status 200, size 79933 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1601.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1601&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB5: status 200, size 75099 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB5.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB5&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB45: status 200, size 85571 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB45.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB45&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB85: status 200, size 55606 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB85.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB85&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB125: status 200, size 71535 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB125.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB125&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB165: status 200, size 68777 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB165.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB165&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB205: status 200, size 69290 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB205.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB205&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB245: status 200, size 69282 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB245.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB245&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB285: status 200, size 67357 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB285.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB285&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB325: status 200, size 77911 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB325.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB325&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB365: status 200, size 73381 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB365.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB365&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB405: status 200, size 68700 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB405.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB405&ddBienniumSession=2025%2F2025R)",
+        "bill-pages: https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB445: status 200, size 76170 bytes, saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB445.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB445&ddBienniumSession=2025%2F2025R)"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "E",
+      "blocking": false,
+      "status": "pass",
+      "summary": "motion_classification.yaml has a 'ar' block",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "F",
+      "blocking": false,
+      "status": "skip",
+      "summary": "walk direction (informational only, NOT written to the manifest per OPEN-34's 2026-08-07 correction): unknown (0 classifiable multi-version bill(s) in this dry scrape's sample)",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "G",
+      "blocking": false,
+      "status": "skip",
+      "summary": "not run on Fargate: it needs the people checkout and the dev database",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "H",
+      "blocking": true,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    },
+    {
+      "gate": "I",
+      "blocking": true,
+      "status": "warn",
+      "summary": "no vote events in the sample, so no keys were compared",
+      "details": [
+        "probed session 2027: 0 vote event file(s)",
+        "session 2026S1: dry scrape pass, 0 vote event file(s)"
+      ],
+      "block_signature": false
+    },
+    {
+      "gate": "J",
+      "blocking": false,
+      "status": "skip",
+      "summary": "no database on Fargate -- finish with --from-dir on the Mac",
+      "details": [],
+      "block_signature": false
+    }
+  ],
+  "save_bill_pages": 25,
+  "bill_pages": {
+    "requested": 25,
+    "gets": 50,
+    "saved": [
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1001.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1001",
+        "bytes": 76480
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1051.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1051",
+        "bytes": 68158
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1101.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1101",
+        "bytes": 77103
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1151.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1151",
+        "bytes": 69360
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1201.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1201",
+        "bytes": 69320
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1251.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1251",
+        "bytes": 69865
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1301.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1301",
+        "bytes": 85318
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1351.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1351",
+        "bytes": 59004
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1401.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1401",
+        "bytes": 55249
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1451.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1451",
+        "bytes": 78746
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1501.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1501",
+        "bytes": 60338
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1551.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1551",
+        "bytes": 85949
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1601.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1601",
+        "bytes": 79933
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB5.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB5",
+        "bytes": 75099
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB45.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB45",
+        "bytes": 85571
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB85.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB85",
+        "bytes": 55606
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB125.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB125",
+        "bytes": 71535
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB165.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB165",
+        "bytes": 68777
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB205.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB205",
+        "bytes": 69290
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB245.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB245",
+        "bytes": 69282
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB285.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB285",
+        "bytes": 67357
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB325.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB325",
+        "bytes": 77911
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB365.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB365",
+        "bytes": 73381
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB405.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB405",
+        "bytes": 68700
+      },
+      {
+        "file": "page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB445.html",
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB445",
+        "bytes": 76170
+      }
+    ],
+    "skipped_oversize": 0,
+    "stopped": null,
+    "pages": [
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1001",
+        "status": 200,
+        "bytes": 76480,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1001.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1001&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1001&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1051",
+        "status": 200,
+        "bytes": 68158,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1051.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1051&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1051&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1101",
+        "status": 200,
+        "bytes": 77103,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1101.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1101&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1101&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1151",
+        "status": 200,
+        "bytes": 69360,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1151.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1151&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1151&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1201",
+        "status": 200,
+        "bytes": 69320,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1201.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1201&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1201&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1251",
+        "status": 200,
+        "bytes": 69865,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1251.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1251&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1251&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1301",
+        "status": 200,
+        "bytes": 85318,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1301.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1301&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1301&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1351",
+        "status": 200,
+        "bytes": 59004,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1351.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1351&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1351&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1401",
+        "status": 200,
+        "bytes": 55249,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1401.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1401&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1401&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1451",
+        "status": 200,
+        "bytes": 78746,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1451.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1451&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1451&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1501",
+        "status": 200,
+        "bytes": 60338,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1501.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1501&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1501&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1551",
+        "status": 200,
+        "bytes": 85949,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1551.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1551&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1551&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=HB1601",
+        "status": 200,
+        "bytes": 79933,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-HB1601.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1601&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=HB1601&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB5",
+        "status": 200,
+        "bytes": 75099,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB5.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB5&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB5&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB45",
+        "status": 200,
+        "bytes": 85571,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB45.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB45&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB45&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB85",
+        "status": 200,
+        "bytes": 55606,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB85.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB85&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB85&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB125",
+        "status": 200,
+        "bytes": 71535,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB125.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB125&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB125&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB165",
+        "status": 200,
+        "bytes": 68777,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB165.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB165&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB165&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB205",
+        "status": 200,
+        "bytes": 69290,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB205.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB205&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB205&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB245",
+        "status": 200,
+        "bytes": 69282,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB245.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB245&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB245&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB285",
+        "status": 200,
+        "bytes": 67357,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB285.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB285&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB285&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB325",
+        "status": 200,
+        "bytes": 77911,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB325.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB325&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB325&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB365",
+        "status": 200,
+        "bytes": 73381,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB365.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB365&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB365&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB405",
+        "status": 200,
+        "bytes": 68700,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB405.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB405&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB405&ddBienniumSession=2025%2F2025R"
+        ]
+      },
+      {
+        "url": "https://www.arkleg.state.ar.us/assembly/2025/2025R/Pages/BillInformation.aspx?measureno=SB445",
+        "status": 200,
+        "bytes": 76170,
+        "outcome": "saved as page_assembly-2025-2025R-Pages-BillInformation-aspx-measureno-SB445.html (after 1 redirect(s) to https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB445&ddBienniumSession=2025%2F2025R)",
+        "redirected_to": [
+          "https://www.arkleg.state.ar.us/Bills/Detail?measureno=SB445&ddBienniumSession=2025%2F2025R"
+        ]
+      }
+    ],
+    "allowed_hosts": {
+      "www.arkleg.state.ar.us": "sampled bill, declared site"
+    },
+    "max_mb": 5
+  }
+}
