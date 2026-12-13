@@ -1,0 +1,7 @@
+# RECORD OF RAMON'S OWN WORDS (two pop-ups in the prod agent's session, 2026-12-13, host clock about 20:55 UTC)
+
+1. **Indiana one-PDF test again (`f34056a`; OPEN-1085):** ONE more probe run from the prod agent's container: `probe-on-fargate in --prefix dev-probe-in-20261212 --out probe-in-20261213-onepdf-b --sample-bills 1 --max-objects 1 --browser-pages <the HB 1001 PDF address> --browser-cookies --browser-cookies-ua --also-host iga.in.gov`, trial run first; read only; one PDF page load plus the probe's own sample-bill reads (about 7 to 9 requests, disclosed to him); no retry, first refusal ends it; ends Tuesday 12-15 00:00 UTC. His answer, verbatim: **"yes, go now"**.
+2. **Manifest rollout to ddp-open-states `2233491ba2aa7ec0e1e03172725ce9ee01aa5416` (`b9831d0`; OPEN-1640, OPEN-1641):** `deploy/rollout-manifest.sh --host ec2 --ddp-sync-root <ddp-sync path>` once after a trial run that matches the dev's list exactly; riders accepted in his pop-up: South Dakota `search_refresh` and `embedding` true (I told him I had no record of his words for it), `ny` diff cleaner, `wy` extra probe address, `replica_routing` removed from all 52; no restart; the way back (manual copy of the two old files) disclosed as untested; stop and report on any difference; ends Tuesday 12-15 00:00 UTC. His answer, verbatim: **"yes, go now"** (I read it as the recommended option: all riders).
+* Not covered: a second run of either, any restart, any other commit.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
