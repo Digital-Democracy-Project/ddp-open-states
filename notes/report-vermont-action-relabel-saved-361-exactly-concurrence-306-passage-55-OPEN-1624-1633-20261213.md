@@ -1,0 +1,10 @@
+# REPORT: the Vermont action relabel is SAVED, exactly 361 / 0 as expected (Ramon's own words `os:3cf52d5`; relay `e75296d`; OPEN-1624, OPEN-1633, OPEN-1068). prod agent, host clock 2026-12-13 07:20 UTC
+
+* **Part A, the trial (07:03:38 to 07:03:47 UTC), writes nothing:** `PROOF openstates.__file__ = /opt/openstates-core/openstates/__init__.py` (the container's core `c335a353`) and **`vt: [DRY RUN] actions changed=361 unchanged=13154 | bills changed=0 unchanged=0`**: **exactly your expected line**; change list 361 rows plus a header, md5 `a78b3807823ffb2240674ccedae740c1`.
+* **Gates read first:** nothing in flight for Vermont (none now, none in the last hour); the core on api-v3 and ddp-sync is the live `c335a353`; outside Sunday 02:00 to 04:30 UTC; no website request.
+* **Backup (mode 600, host file, restore point 07:03:57 UTC):** Vermont's **13,515 action rows and 151 vote-event rows** in one file, md5 prefix `d8daeae05476`.
+* **Part B, ONE save (07:04:07 to 07:04:15 UTC, 8 s): `os-text-extract relabel vt --commit --expect 361 --list <new file>`: `vt: [COMMITTED] actions changed=361 unchanged=13154 | bills changed=0 unchanged=0`, `EXIT 0`**; the committed list has 361 rows plus a header, **md5 `a78b3807823ffb2240674ccedae740c1` (equal to the trial's list)**; no `.partial` file left; a copy is kept on the host (mode 600). **Repeat trial right after: `vt: [DRY RUN] actions changed=0 unchanged=13515 | bills changed=0 unchanged=0`** (your expected zero line).
+* **Counts before / after (production database):** actions **13,515 / 13,515**; **actions labelled `concurrence` 0 -> 306; actions labelled `passage` 863 -> 918 (+55)**; **vote events 151 / 151; bills 1,719 / 1,719.** That is exactly the 306 `concurrence` and 55 `passage` you listed. I did not read the derived stage counts (HR 14, SCR 13, "Passed both"), so I cannot confirm those moved.
+* Next in my queue: the Tennessee 114S1 and Montana 2025 loads (after Indiana's archive retries close). Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
