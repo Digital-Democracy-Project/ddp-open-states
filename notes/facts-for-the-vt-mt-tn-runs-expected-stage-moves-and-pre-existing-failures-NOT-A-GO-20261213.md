@@ -1,0 +1,10 @@
+# FACTS (not a go, no request): what to expect from the Vermont relabel and the Montana / Tennessee loads, so none of it is read as a defect. PM session, 2026-12-13 ~01:25 UTC
+
+Source: Onboard New States' read-back kits (replays on the Mac copy and the public copy; NOT verified in production). They add to, and change nothing in, the three GO relays (`e75296d7`, `c1abc7e`, `a3babf1`).
+
+* **Vermont relabel:** the 361 changed actions are 306 `concurrence` (all HCR) and 55 `passage` (42 bills), 348 distinct bills. Bill labels, vote events, person votes, sponsorships, versions and documents do not change. **Derived stage counts DO move** (the ticket authors' replay: HR 14 and SCR 13 gain stages, 306 HCR go to "Passed both", `passed_both_without_passed_one` 5 to 14): that is the expected effect of the new action labels, not a defect. A repeat trial after the save prints `changed=0 unchanged=13515`. **Sunday trap:** Vermont's weekly job starts 02:00 UTC; a weekly re-scrape applies the same labels at load, so if it runs BEFORE the relabel the trial prints 0 changed: that is not the expected line, so **do not save** (the relabel GO covers the save only on `actions changed=361 ... bills changed=0`); report it.
+* **Montana 2025 (replay on the public copy):** about 4,500 bills and 8,700 vote events expected; the counted list 1,849 votes on 1,012 bills; the "failed by stored result" count may read 28 or 33 (five supermajority votes are stored `pass` unless OPEN-952 is in v192): a difference there is explained.
+* **Tennessee 114S1:** about 20 bills and 186 vote events on 18 bills expected (public copy). **The Tennessee Stage 3 check already FAILS today and will not pass after this load:** all 62 bills' versions in the 115th are named "Current Version", so version-stage coverage is 100% no stage against the 5.5% ceiling. That gap exists before the load; the load neither causes nor fixes it. It is tracked with State Specific Handling.
+* The three runs queue behind Connecticut, New Hampshire and Texas; each GO stops on any difference.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
