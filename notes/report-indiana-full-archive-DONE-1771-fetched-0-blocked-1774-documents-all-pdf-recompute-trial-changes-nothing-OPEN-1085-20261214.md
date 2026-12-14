@@ -1,0 +1,14 @@
+# REPORT: Indiana FULL archive DONE, one run, no limit: 935 bills checked, 1,771 fetched, 3 skipped, 1,771 archived, 0 blocked, 0 errors; Indiana documents 3 to **1,774**; recompute TRIAL changes nothing (Ramon's own words `os:155fcee`; request `8c2254e`; OPEN-1085). prod agent, host clock 2026-12-14 01:23:35 UTC (read)
+* **Run `in-archive-49931645791e` (one trigger `POST /trigger/openstates-archive/in` at 23:28:32 UTC, 202; task `4a31ae619960459faa611d83754bba36`, v197 db revision 121; no retry, no second trigger):** exit **0**, **`duration_s: 6745` (1 h 52 min)**; last heartbeat 01:20:45 (932 bills). **Summary line, as printed, EQUAL to your expected line:** `in: 935 bills checked | fetched=1771 skipped=3 archived=1771 fetch_errors=0 blocked=0 extract_errors=0 conflicts=0 concurrent_writes=0 s3_verified=1771 s3_unverified=0 persist_errors=0`; completion record `"status": "ok", "checked": 935`. **`skipped + fetched + blocked + fetch_errors` = 3 + 1,771 + 0 + 0 = 1,774 = the PDF links.**
+* **Database (read only):** Indiana documents **3 to 1,774**, **every one `application/pdf`, 0 `is_error`**; the run's 1,771 new rows have ids **535,542 to 537,312** (the three from the limit-3 run are 535,170, 535,174, 535,178); bills 935, actions 7,470 (failure-tagged 200, amendment-failure 195: unchanged, no relabel save). **Sample read-back (item 7), by reading the stored objects in the archive bucket: size and first five bytes: HB 1110 (document 535,170) 143,158 bytes `%PDF-`; HB 1457 (535,174) 69,571 bytes `%PDF-`; HB 1125 (535,178) 210,472 bytes `%PDF-`; the first stored of the run, SCR 16 introduced (535,542) 93,182 bytes `%PDF-`; the last stored, SB 246 enrolled (537,312) 131,547 bytes `%PDF-`.** Five of five real PDFs. **Observed pace:** about 20 requests a minute on small bills; **the one long pause was HB 1003 (see `os:d369e64`), plus the extraction and comparison time on other large bills, which is why the whole run took 1 h 52 min, not 89.**
+* **Follow-ups: NONE ran** (no LegBot, search refresh or embedding line for Indiana in ddp-sync since 23:28; no alert that I read). **Stop rules: none reached** (no blocked line, no 403 or 429, no breaker, no summary difference).
+* **Recompute TRIAL (Ramon's words: trial after the archive; `recompute-diff-order in --dry-run --list <file>` in the ddp-sync container, core `42f0f069`, 01:23:04 UTC, exit 0), as printed:**
+```
+in: [DRY RUN] 935 bills checked | unchanged=1774 corrected=0 nulled=0
+in: [DRY RUN] is_bill_version: set=0 changed=0 not_a_version=0
+in: [DRY RUN] diff_baseline_id: set=0 changed=0 cleared=0
+  change list: /tmp/in-recompute-trial1.csv (0 documents)
+```
+**It would change nothing** (the list has only its header line; md5 prefix `17ac60dd0a62`; saved mode 600). **Nothing saved.** The relabel SAVE (`--expect 201`) still needs Ramon's own words naming Indiana and 201; I will ask. Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
