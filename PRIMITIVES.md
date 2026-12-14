@@ -2445,8 +2445,7 @@ scope line was deliberate, not an oversight.
   script and no manifest roll. The key is **absent (not null)** when core has no metadata for a place (an old manifest, an unknown key,
   a future local government), and the route never fails for it. Consumers: the broker's serializer on `GET /api/openstates-jurisdictions/`
   (Broker Upgrades), then the website (NEXT-403). Release order: api-v3 first (api-v3 PR #90), then the broker. **Do not** add a second
-  time-zone source or a manifest `timezone` unless a place exists that core has no metadata for; then an OPTIONAL manifest `timezone`,
-  validated as an IANA name, is the add-on.
+  time-zone source or a manifest `timezone`; a place that core has no metadata for needs its own ticket and contract decision first.
 - **Per-state values moved out of code (OPEN-555, PLAN-state-specific-handling Phase 4, 2026-11-18).** Required on
   every entry: `scraper_module` and `ocd_id`; `waf.requests_per_minute`, `max_consecutive_blocks`, `max_attempts`,
   `cooldown_after_failures`, `cooldown_s` (null without a WAF profile; the first two required with one);
