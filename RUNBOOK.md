@@ -1092,6 +1092,8 @@ or registered. The family is registered with the others but launched by nobody u
 (SYNC-217). `deploy-california-trial.sh` below remains the way to make a one-off trial image (family `ddp-scrapers-ca-trial`); it shares the
 same checks. Rollback lines for all three families are printed at the end of the release. The release is gated, not transactional: every check (the shared image's and California's) completes before the first push, and the registrations come last, California's first; after a failed push nothing is registered, and after a failed registration the printed rollback lines undo the earlier ones. Re-running is safe: the next run takes the next free tag.
 
+California's database load picks its file from the run's session (OPEN-1689): `session=20252026` loads `pubinfo_2025.zip` (the whole 2025-26 session), no session loads only the newest daily file. The task log's `TRIAL download_args=` line says which.
+
 **Not yet done (needs Ramon's go on OPEN-1017):** every step below that pushes, registers or launches. `BUILD_ONLY=1` builds and
 checks the image on the test Docker VM and pushes and registers nothing.
 
