@@ -125,6 +125,13 @@
 #
 # Every value below was pulled from the real running config on 2026-08-30, not guessed:
 #   - scrape.timeout_s / archive.timeout_s: ddp-sync's SCRAPE_TIMEOUT_S / ARCHIVE_TIMEOUT_S dicts
+#     (OPEN-1698, 2026-12-14: `scrape.timeout_s` is the OLD LOCAL-RUN ceiling (the Mac's scrape_timeout_s in ddp-sync's
+#     openstates_scrape.py), NOT enforced for cloud (Fargate) runs: those are stopped only after ddp-sync's `stall_seconds`
+#     (2700 s = 45 min with no new log line); its 12 h `max_wait_seconds` only sends a 'still running' alert. A run longer
+#     than timeout_s is normal (South Carolina's first took 7 h 18 min against 21600 s). The "SCRAPE_TIMEOUT_S default"
+#     comments on the entries below name ddp-sync's old per-state table (deleted in SYNC-157; ddp-sync now reads
+#     this manifest value, for the local-run ceiling only); read them with this note. (`archive.timeout_s` is not
+#     covered here.))
 #     (src/ddp_sync/pipelines/openstates_scrape.py, openstates_archive.py)
 #   - archive.enabled: activate.sh's ARCHIVE_ENABLED_STATES; since OPEN-521 also "this state's scrape is
 #     followed by its archive" in ddp-sync's pipeline (required from `scraping` on)
@@ -1719,7 +1726,7 @@ ms:
 # written by new-jurisdiction from notes/probe-all-20261031/mt/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 mt:
   name: Montana
-  status: scraping
+  status: live   # OPEN-670: switch-on (HELD DRAFT, Ramon's own go naming Montana); was scraping
   scraper_module: mt      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:mt/government"
   scrape:
@@ -1783,7 +1790,7 @@ sc:
   scrape:
     probe_urls: [https://www.scstatehouse.gov]   # OPEN-887: the host the scraper reads (SCBillScraper and SCEventScraper use https://www.scstatehouse.gov for the session pages, billsearch.php and every bill page; prod note b0c116b names the saved pages); the start-of-task connect test. The v112 30-bill probe made 65 requests with no 403, 429 or challenge (prod note 27afd83)
     allow_duplicates: false
-    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no sc-specific entry in ddp-sync yet; NOT a measured value (no probe has completed a full session)
+    timeout_s: 21600               # OPEN-1698: old local-run ceiling, NOT enforced for cloud (Fargate) runs (a cloud run is stopped only after ddp-sync's stall_seconds 2700 = 45 min with no new log line); not a measured value. SC's first full run took 7 h 18 min
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # false: South Carolina registers NO separate votes scraper (scrapers/sc/__init__.py: scrapers = {bills, events}); `true` would fail the run ("no such scraper", cloud_collector.scraper_has_votes). Votes come from the bills scraper's scrape_vote_history (sc/bills.py): 2 vote events on the v107 100-bill probe (prod note 747779e), 0 on the v112 30-bill probe (27afd83). The vote reader and motion fixes (scrapers #390, #401, #404) are merged and in image v117 by ancestry (OPEN-976 pass 3); no probe on an image with them has been read yet, so the vote rate and motion wordings beyond 'Passage of Bill' and '2nd Reading' are unmeasured
     start_filter: false            # false: SCBillScraper.scrape(self, chamber=None, session=None) has no start= argument (scrapers/sc/bills.py), so every run walks everything
@@ -2022,7 +2029,7 @@ ia:
 # Illinois (OPEN-1303, go-live OPEN-1027): entry only, nothing enrolled, NO timing, NO cloud-list entry. PARKED on named votes (Ramon 2026-12-02: "Wait for named votes", OPEN-1135): this entry does NOT make Illinois scrapable or approved. A first scrape or any rollout stays held until named roll-call data exists and Ramon gives a go naming Illinois. Made from `new-jurisdiction il --from-probe` on the 2026-10-31 probe (notes/probe-all-20261031/il on notes/ops-handoff; RED), placed here by hand, then the fields it flags checked against the scraper on openstates-scrapers origin/main be2b2d74 (scrapers/il, repository reader OPEN-1138). The v112 (dev-probe-il-20261201-v112-small) and v119 (dev-probe-il-20261202-v119-100) probe reads are NOT answered by prod on ops-handoff, so nothing here comes from them
 il:
   name: Illinois
-  status: scraping
+  status: live   # OPEN-1027: switch-on (HELD DRAFT, Ramon's own go naming Illinois); was scraping
   scraper_module: il      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:il/government"
   scrape:
@@ -2050,7 +2057,7 @@ il:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true   # OPEN-1027: Ramon 2026-12-14 'Turn LegBot on with the switch-on'; was false
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1303: none, from probe gate B ("WAF resilience profile: none"). The refusal at ilga.gov is a deliberate block of automated clients, not a cookie or rate rule we can meet; the repository (ftp.ilga.gov) is the route the legislature names and answered 200 to every probe save (v110 saves 1 to 3). No fetch limits set: none measured
@@ -2180,7 +2187,7 @@ ks:
     cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
@@ -2238,7 +2245,7 @@ ak:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1167: none. No refusal, 403, 429 or challenge in the v111 100-bill probe (487 requests, prod note 52bd3b6), none in the 10-31 probe (gate B WAF resilience profile: none). Note: akleg.gov answered Cloudflare 526 to a Mac GET on 11-29 (OPEN-980/978 comments); that was not seen from Fargate. Revisit if a scrape is refused
@@ -2695,7 +2702,7 @@ nh:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW (OPEN-1300): from the 10-31 probe gate B ("WAF resilience profile: none"); the site does ban scraping from 06:00 to 21:00 Eastern (the scraper warns) and answered 403 then closed the connection in the 10-31 and 11-30 probes, so this is NOT a measured no-WAF result: re-check from the v117 probe read
@@ -2987,7 +2994,7 @@ co:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1178: none. No block, 403, 429 or challenge in the v106 30-bill probe (gate B WAF profile). The scraper needs its own HEADERS (Chrome UA and Accept) or the site answers 406: anything that reads Colorado must use the scraper's own client
@@ -3050,7 +3057,7 @@ tx:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1230: no challenge seen on capitol.texas.gov, the journal sites or the FTP host in the Fargate probes (v107 ftp, v129 journal files and plain client; prod reads 0a58f96, da966e2, a73a6b8); the journal index 403 is an IIS directory refusal, not a block. Revisit if a later run sees a challenge.
@@ -3107,7 +3114,7 @@ ny:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1084: none. The scraper reads the NY Senate open legislation API with a key (legislation.nysenate.gov/api/3), no cookie, no scraped page; no WAF profile recorded. v110 probe (12-01, prod note 5417ca9) got data back with no refusal logged
@@ -3196,7 +3203,7 @@ ca:
 # Vermont (OPEN-1236, go-live OPEN-1068): entry only, nothing enrolled. Facts from the v110 and v117 Fargate probes (prod reads d3f5211 and the 12-02 60-bill reply: 60 bills in 370 s, gates A-D F I pass, no 403/429) and scrapers/vt on origin/main 33d16e74f
 vt:
   name: Vermont
-  status: scraping
+  status: live   # OPEN-1068: switch-on (HELD DRAFT, Ramon's own go naming Vermont); was scraping
   scraper_module: vt      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:vt/government"
   scrape:
@@ -3224,7 +3231,7 @@ vt:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1236: none. No 403, 429 or challenge in the v110 and v117 Fargate probes (0 refusals saved); the site throttles, so the scraper paces itself (20 requests a minute)

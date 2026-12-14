@@ -201,6 +201,13 @@ ENROLLMENT_FIELDS = {
     "broker_bill_event_signal": bool,  # SYNC-157: ddp-sync asks the broker to check bill events after a scrape (SYNC-128)
 }
 
+# SYNC-267: optional. The sessions ddp-sync's knowledge-base embedding is limited to for this state (identifiers as the ledger
+# stores them, e.g. ["2027"]). Absent = every stored session (today's behaviour). Only meaningful with `embedding: true`.
+# Read ONLY by ddp-sync's embedding pass; nothing in this repo's ETL reads it (same standing as `embedding` itself).
+ENROLLMENT_OPTIONAL_FIELDS = {
+    "embedding_sessions": (list, type(None)),
+}
+
 WAF_FIELDS = {
     "profile": str,
     # OPEN-464: a separate question from profile -- whether this jurisdiction's WAF cookie can be
@@ -529,7 +536,15 @@ def validate(data):
                 errors.append(f"{code}.archive.timeout_s: must be positive, got {timeout}")
 
         if isinstance(entry.get("enrollment"), dict):
-            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors)
+            _check_block(entry["enrollment"], ENROLLMENT_FIELDS, f"{code}.enrollment", errors,
+                         optional=ENROLLMENT_OPTIONAL_FIELDS)
+            sessions = entry["enrollment"].get("embedding_sessions")
+            if isinstance(sessions, list):
+                if not sessions or not all(isinstance(x, str) and x.strip() for x in sessions):
+                    errors.append(f"{code}.enrollment.embedding_sessions: must be null (every session) or a non-empty list "
+                                  f"of session identifiers (non-empty strings), got {sessions!r}")
+                elif entry["enrollment"].get("embedding") is not True:
+                    errors.append(f"{code}.enrollment.embedding_sessions: only meaningful with embedding: true")
 
         status = entry.get("status")
         if isinstance(status, str) and status in STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE:
