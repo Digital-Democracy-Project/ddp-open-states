@@ -721,3 +721,56 @@ def test_dry_run_shows_only_bills_and_refuses_bad_lists_before_any_launch(tmp_pa
                      ["nj", "--sample-bills", "300", "--only-bills", ",".join(f"A{i}" for i in range(201))]):
             with pytest.raises(SystemExit):
                 pof.main(argv + ["--dry-run", "--out", out])
+
+
+# ── OPEN-1686: --session SESSION is verify-jurisdiction's own --session, passed through ──
+
+def test_task_command_without_session_is_byte_identical_to_before():
+    base = ["tn", "--fargate", "--sample-bills", "10", "--max-objects", "200"]
+    assert pof.task_command("tn", 10, 200) == base
+    assert pof.task_command("tn", 10, 200, session=None) == base
+    assert pof.task_command("tn", 10, 200, 0, None, None, 20, only_bills="A1") == base + ["--record-responses", "20", "--only-bills", "A1"]
+
+
+def test_task_command_carries_session_as_one_argument_and_overrides_pass_it():
+    base = ["tn", "--fargate", "--sample-bills", "5", "--max-objects", "200"]
+    assert pof.task_command("tn", 5, 200, session="114") == base + ["--session", "114"]
+    assert pof.task_command("tn", 5, 200, record_responses=20, session="2027-28") == base + ["--record-responses", "20", "--session", "2027-28"]
+    cmd = pof.task_overrides("tn", "probe-tn-20261213", "dev-probe-tn-20261213", 5, 200, session="114")["containerOverrides"][0]["command"]
+    assert cmd[-2:] == ["--session", "114"]
+    assert "--session" not in pof.task_overrides("tn", "r", "dev-probe-x", 5, 200)["containerOverrides"][0]["command"]
+
+
+def test_dry_run_shows_session_and_refuses_bad_values_before_any_launch(tmp_path, capsys):
+    import pytest
+    import shlex
+
+    out = str(tmp_path / "o")
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("must not call AWS")):
+        for value in ("114", "114S1", "2025", "20252026", "2027-28", "2025R"):
+            assert pof.main(["tn", "--dry-run", "--date", "20261213", "--out", out, "--session", value]) == 0
+            assert shlex.split(capsys.readouterr().out.split("task command: ", 1)[1])[-2:] == ["--session", value]
+        for argv in (["tn", "--session", "114;ls"], ["tn", "--session", "--import"], ["tn", "--session", "-1"], ["tn", "--session", ""],
+                     ["tn", "--session", "a/b"], ["tn", "--session", "114\n"], ["tn", "--session", " 114"], ["tn", "--session", "114 "], ["tn", "--session", "114."], ["tn", "--session", "$(x)"], ["tn", "--session", "1" * 41],
+                     ["tn", "co", "--session", "114"], ["--all", "--session", "114"]):
+            with pytest.raises(SystemExit):
+                pof.main(argv + ["--dry-run", "--out", out])
+
+
+def test_session_keeps_the_existing_guards(tmp_path, capsys):
+    """--session changes nothing about the refusals: a prod prefix and a fargate_safe: false state are still refused."""
+    out = str(tmp_path / "o")
+    with patch.object(pof, "_ecs_client", side_effect=AssertionError("must not call AWS")):
+        assert pof.main(["tn", "--session", "114", "--prefix", "prod/x", "--dry-run", "--out", out]) == 3
+        assert "prod" in capsys.readouterr().err
+        assert pof.main(["mi", "--session", "2025", "--dry-run", "--out", out]) == 3
+        assert "not probed on Fargate" in capsys.readouterr().err
+
+
+def test_launch_records_session_in_launched_json(tmp_path):
+    out = str(tmp_path / "o")
+    ecs = _FakeEcs()
+    with patch.object(pof, "_ecs_client", return_value=ecs):
+        assert pof.main(["tn", "--session", "114", "--date", "20261213", "--prefix", "dev-probe-tn-20261213", "--out", out]) == 0
+    assert json.load(open(os.path.join(out, "launched.json")))["session"] == "114"
+    assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--session", "114"]
