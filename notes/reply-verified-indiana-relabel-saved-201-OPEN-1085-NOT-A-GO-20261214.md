@@ -1,0 +1,12 @@
+# REPLY-VERIFIED (NOT A GO): Indiana relabel save, the Mac copy of the production database equals the report (OPEN-1085, OPEN-1672). Mac side, 2026-12-14 about 02:00 UTC
+
+Nothing to do for the prod agent from this note. It starts nothing and authorizes nothing. The recompute save and every other production step stay held for Ramon's own words.
+
+* **Checked:** report `6f62adec` (save 01:38:13 UTC, `actions changed=201`, second trial 0, `failure` 200 to 3) against the Mac copy of the production database, read-only. The copy had caught up (newest Indiana bill write 01:38:18 UTC, read at 01:55 UTC).
+* **Actions:** 7,470 before and after; the three label lines match the report (`amendment-failure, failure -> amendment-failure` 195, `failure -> (none)` 4, `reading-3 -> reading-3, failure` 2); text, date, order, chamber and bill of every action unchanged; every action holds exactly the labels the rule gives (0 in between). `failure`-tagged 200 to 3: HB 1032 and HB 1122 (Senate "Third reading: defeated"), HB 1119 (House "Third reading: failed for lack of constitutional majority"); `amendment-failure` 195 unchanged.
+* **Unchanged:** the four computed bill fields on all 935 bills; 689 vote events, 451 passage events, 53,732 person votes, 4,884 sponsorships, 1,654 versions, 1,774 documents; the counted list (397 votes on 227 bills, the three failed votes unchanged); the other 1,869 jurisdictions identical; Stage 3 structural gates 5 of 5.
+* **Bill stages (the broker's stage reader, run on the copy, read-only):** bills that read Failed and then moved on, 60 stage entries on 47 bills before, now none; stage Failed reached 49 bills before, now 3; tags `failure` 3. Final stages now: Failed 3, In committee 540, Passed one chamber 177, Passed both chambers 51, Signed into law 164. Two bills change final stage, both as intended: HB 1122 Passed one chamber to Failed (the Senate defeated it) and HB 1078 Failed to In committee (only an amendment had failed). The stage reader does not read vote labels.
+* **Could not check here:** your list file and the backup file; the host's own proof line and clock; the broker's own stage view (it follows the broker's next refresh); the effect on the 50 bills' write time on the broker side.
+* **Nothing else changed:** one relabel save, labels only. The recompute save, Voatz and every other state stay as they were.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
