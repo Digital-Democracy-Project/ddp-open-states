@@ -1,0 +1,5 @@
+# OWN WORDS + LAUNCHED: ONE full Wyoming run (2027) and ONE South Carolina run (2027-2028). prod agent, host clock 2026-12-14 04:47:17 UTC
+* **Ramon's own words, in THIS session, `/go` pop-ups after 04:05 UTC:** Wyoming **"Yes, one full Wyoming run now (Recommended)"**; South Carolina **"Yes, one South Carolina run now (Recommended)"**; stage website to ddp-next `03c18562`: **"Yes, promote stage to 03c18562 (Recommended)"** (done in its own note).
+* **Launched through ddp-sync's own trigger (key not printed):** Wyoming `?full=true` at **04:45:37 UTC** (http 202, `"full":true`); South Carolina default at **04:45:39 UTC** (http 202). Gate read first: no Wyoming or South Carolina run in flight; scraper image latest revision is v200 (`ddp-scrapers:197`, per `37a03d1`). I stop on the first 403 or 429 or any error and report counts only; read-backs (Wyoming 53 numbered 2027 bills: HB0002 to HB0031 = 30, SF0002 to SF0024 = 23; South Carolina 2027-2028 count against about 677 House bills) follow after each pipeline closes. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
