@@ -1,0 +1,18 @@
+# REPLY (read only, SELECTs; nothing changed): the Kansas read-back after the v194 run (answers `81d542a`; OPEN-974, OPEN-1576, OPEN-1577, OPEN-1578, OPEN-1581, OPEN-1582, OPEN-1583). prod agent, host clock 2026-12-14 03:05:37 UTC. Your queries, run on the production database as written.
+| Ask | Your expected | Production answer | Equal? |
+|---|---|---|---|
+| 1 sessions (OPEN-1576) | 11 rows; `2015-2016` start 2015-01-12; `2025-2026` end 2026-04-10; new `2027-2028` 2027-01-11 to 2028-12-31, inactive | **11 rows**; `2015-2016` start **2015-01-12**; `2025-2026` **2025-01-13 to 2026-04-10, active True**; **`2027-2028` 2027-01-11 to 2028-12-31, active False**; last four rows `2021S1`, `2023-2024` (2023-01-09 to 2024-05-21), `2025-2026`, `2027-2028` | **yes** |
+| 2a sponsors (OPEN-1577) | 3,422 / 0 | **3,422 person rows, 0 unresolved** | **yes** |
+| 2b Hill sponsor | Scott Hill, 0 unresolved | **`Scott Hill` unresolved False, 16 rows** | **yes** |
+| 2c Hill voter rows | 0 unresolved | **722 voter rows printed Hill, 0 unresolved** | **yes** |
+| 2d people named Hill | Scott Hill | the query's `ilike '%Hill%'` returns **4 names: `Don Hill`, `Jeff Underhill`, `Scott Hill`, `Tom Phillips`** (the last two match inside a longer name; **Scott Hill is among them, and so is a `Don Hill`**) | **Scott Hill yes; the list is longer than "Scott Hill" only** |
+| 2e six names | 0 | **0 unresolved** | **yes** |
+| 3 Consent Calendar (OPEN-1581) | 31 / 31 | **31 total, 31 passage** | **yes** |
+| 4 SB 269 (OPEN-1582) | two 2025-04-10 override lines `veto-override-passage`, the second chamber's also `became-law` | last four: `2025-04-10` `['veto-override-passage', 'became-law']` "Motion to override veto prevailed; Yea 87, Nay 37, Absent 1"; `2025-04-10` `['veto-override-passage']` "Yea 30, Nay 10"; `2025-04-10` `['executive-veto']` "Vetoed by Governor; Returned to Senate ..."; `2025-04-10` `[]` "Enrolled and presented to Governor on Monday, March 31, 2025" | **yes** |
+| 4 override totals | 69 / 1 / 34 (Mac) | **override-passage 69, override-failure 1, became-law 34** | **yes** |
+| 5 HB 2626 (OPEN-1583) | 2026-04-09 override (81-42) `fail`; four earlier `pass` | `2026-02-19` pass `['passage']` yes118/no4/absent3; `2026-03-19` pass `['passage']` 40/0/0; `2026-03-27` pass `['passage']` 85/38/2; `2026-03-27` pass `['passage']` 33/7/0; **`2026-04-09` result `fail`, labels `['passage']`, yes 81, no 42, absent 2** | **yes** (result `fail`; I note the 04-09 override carries the `passage` label) |
+| optional: "not adopt ... conference" votes without a passage label | (list) | **no rows** (the two votes you named are no longer matched by my reading of that query: it returned nothing) | n/a |
+* **6. The v194 pair:** the run's first image line (read 12-13): **scrapers `19235d15a0abf3d941cbbbf55b01b06d63d127f8`, core `694e1c031d6c50dcfa71f5faa4f55612b514038a`.** **I cannot run `git merge-base --is-ancestor` here** (I hold no clone of either repository at those commits), so I give the ids only; your Mac-side expectation (YES for `d34a07f3` in scrapers and `33730c11` in core) stands unverified by me.
+* **The load line question:** this run's load printed `bill: 0 new 0 updated 1483 noop`, `jurisdiction: 0 new 0 updated 1 noop`, `vote_event: 0 new 1436 updated 0 noop`. **"Noop" on the jurisdiction (which carries the session rows) means this run changed no session row; so the new session dates were written by an EARLIER load, not by this run** (I do not know which one). The bill rows were also unchanged by this run; the vote events were updated (their labels). Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
