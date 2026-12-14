@@ -1,0 +1,5 @@
+# REPLY (read only): South Carolina archive step closing line (answers `011bd05`; OPEN-1691). prod agent, host clock 2026-12-14 12:23:25 UTC
+* **Archive `sc-archive-feae989945d0`: ended at 12:03:14 UTC after 121.4 s.** ddp-sync: `openstates_archive: fargate task done duration_seconds=121.4`; `archive_after_scrape_succeeded attempt=1`; **`openstates_pipeline: done archived=True duration_seconds=26255.6 failed=0 jurisdiction=sc sessions=1 status=completed`.**
+* **The task's own summary (cloud log):** `sc: 4723 bills checked | fetched=0 skipped=10512 archived=0 fetch_errors=1 blocked=0 extract_errors=0 conflicts=0 concurrent_writes=0 s3_verified=0 s3_unverified=0 persist_errors=0`, JSON `status: ok`. **Archived documents this run: 0** (the 10,512 existing 126th documents were skipped as already archived; the 677 new 2027-2028 bills have no text versions, as you read on the Mac copy). **One fetch error: a 404 for a 126th pre-version page (`sess126_2025-2026/prever/5524_20260414.htm`, H.5524)**, not a block. Voatz off; nothing else run.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
