@@ -663,13 +663,13 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
 
 def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
     """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot,
-    embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
+    search, the QA sweep and the smoke test stay off, and it is not live. OPEN-1695 (held draft) adds knowledge-base embedding."""
     ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
     assert ca["status"] == "scraping"
     assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
     assert ca["archive"]["enabled"] is True
     on = {k for k, v in ca["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
+    assert on == {"people_refresh", "cloud_path", "embedding"}
 
 
 def test_connecticut_is_a_scraping_entry_and_nothing_further():
