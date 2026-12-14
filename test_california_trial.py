@@ -179,6 +179,25 @@ def test_entrypoint_starts_the_database_then_loads_then_runs_the_normal_entrypoi
     assert "base-entrypoint ca session=20252026" in calls                # RUNNER_SCRIPT and its arguments work as before
 
 
+# OPEN-1689: the year the downloader is asked for comes from the session argument
+def _download_calls(calls):
+    return [c for c in calls if c.startswith("python3 -m scrapers.ca.download")]
+
+
+def test_session_20252026_loads_the_2025_file(sandbox):
+    p, calls = _run(sandbox, "ca", "session=20252026", "full=true")
+    assert p.returncode == 0, p.stderr
+    assert _download_calls(calls) == ["python3 -m scrapers.ca.download --year 2025"]
+    assert "base-entrypoint ca session=20252026 full=true" in calls
+
+
+@pytest.mark.parametrize("args", [("ca",), ("ca", "session="), ("ca", "session=2025S2"), ("ca", "session=2025-2026"), ("ca", "session=202520261"), ("ca", "full=true")])
+def test_no_or_unrecognised_session_keeps_the_no_year_command(sandbox, args):
+    p, calls = _run(sandbox, *args)
+    assert p.returncode == 0, p.stderr
+    assert _download_calls(calls) == ["python3 -m scrapers.ca.download"]
+
+
 def test_entrypoint_prints_one_trial_line_per_measurement(sandbox):
     p, _ = _run(sandbox, "ca")
     lines = [l for l in p.stdout.splitlines() if l.startswith("TRIAL ")]
