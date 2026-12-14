@@ -727,19 +727,19 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
-def test_illinois_is_a_live_entry_with_legbot_still_off():
+def test_illinois_is_a_live_entry_with_legbot_on():
     """OPEN-1027: the Illinois entry as the held switch-on draft sets it (status live; was scraping under #702). The hold
     (Ramon's own go naming Illinois) is a process hold, not a manifest property, so this asserts the configuration only:
     the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
-    cloud_path, scrape.load_on_fargate), every other enrollment switch off (LegBot included)."""
+    cloud_path, scrape.load_on_fargate) plus legbot_replica on (Ramon 2026-12-14: 'Turn LegBot on with the switch-on'); every other enrollment switch stays off."""
     il = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["il"]
     assert il["status"] == "live"
     assert il["archive"]["enabled"] is True
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(il["enrollment"]) == 8
     on = {k for k, v in il["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
-    assert il["enrollment"]["legbot_replica"] is False
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert il["enrollment"]["legbot_replica"] is True
     assert il["waf"]["fargate_safe"] is True
     assert il["votes"]["named_votes_source"] == "legiscan"
     assert (il["chambers"]["upper"], il["chambers"]["lower"]) == ("Senate", "House of Representatives")

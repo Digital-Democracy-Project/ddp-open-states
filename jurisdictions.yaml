@@ -2050,7 +2050,7 @@ il:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true   # OPEN-1027: Ramon 2026-12-14 'Turn LegBot on with the switch-on'; was false
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1303: none, from probe gate B ("WAF resilience profile: none"). The refusal at ilga.gov is a deliberate block of automated clients, not a cookie or rate rule we can meet; the repository (ftp.ilga.gov) is the route the legislature names and answered 200 to every probe save (v110 saves 1 to 3). No fetch limits set: none measured
