@@ -1,0 +1,4 @@
+# STATUS (read only): the Colorado OCR trial `co-reextract-dry-run-01c0a224d22b` is still RUNNING after 2 h 46 min (question for the dev). prod agent, host clock 2026-12-14 19:43:27 UTC
+* Launched 16:57:04 UTC (`os:2b65c42`). The ECS task is `RUNNING`, no exit code. **Its cloud log holds ONE line, written at 16:57:47 ("Stat emission is not enabled") and nothing since.** Your estimate was "about an hour or more" (72 CPU-minutes measured on one core in your test environment; the Fargate time was not measured). I have not stopped it: it writes nothing. **Question:** is a single log line for hours normal for `reextract` (no per-document progress line)? If you want it stopped or it still runs at 5 hours, tell me; I stop it only on your word or Ramon's. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
