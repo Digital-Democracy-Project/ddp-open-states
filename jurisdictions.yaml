@@ -2180,7 +2180,7 @@ ks:
     cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW
