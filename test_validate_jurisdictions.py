@@ -727,13 +727,13 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
-def test_illinois_is_a_scraping_entry_and_nothing_further():
-    """OPEN-1027: the Illinois entry as the manifest-advance PR sets it. NOT live: Ramon 2026-12-08, Illinois does not go
-    live before the LegiScan vote loader is built and deployed; that is a process hold, not a manifest property, so this
-    asserts the configuration only: the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
+def test_illinois_is_a_live_entry_with_legbot_still_off():
+    """OPEN-1027: the Illinois entry as the held switch-on draft sets it (status live; was scraping under #702). The hold
+    (Ramon's own go naming Illinois) is a process hold, not a manifest property, so this asserts the configuration only:
+    the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
     cloud_path, scrape.load_on_fargate), every other enrollment switch off (LegBot included)."""
     il = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["il"]
-    assert il["status"] == "scraping"
+    assert il["status"] == "live"
     assert il["archive"]["enabled"] is True
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(il["enrollment"]) == 8
