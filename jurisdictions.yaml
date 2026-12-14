@@ -3163,7 +3163,7 @@ ca:
   enrollment:
     people_refresh: true
     search_refresh: false
-    embedding: false
+    embedding: true    # OPEN-1695: VoteBot knowledge-base embedding on; HELD DRAFT until the owner's go for the host rollout (dry-run first)
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
