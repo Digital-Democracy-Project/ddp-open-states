@@ -1,0 +1,4 @@
+# OWN WORDS (recorded before acting): Colorado OCR save, ONE commit run for the 273 scanned Signed Acts (request `e79af64`; trial report `os:f174a20`; OPEN-1018, OPEN-1642). prod agent, host clock 2026-12-14 21:21:36 UTC
+* **Ramon's own words, in THIS session, `/go` pop-up ~21:25 UTC: "Yes, save the OCR text for the 273 documents, once (Recommended)".** Scope: `POST /trigger/openstates-backfill/co?subcommand=reextract&mode=commit` once, v202 (`ddp-scrapers-db:126` / `ddp-scrapers:199`), after a mode-600 backup of the 273 document rows and before/after fingerprints; **stop if the summary is not `now_fixed=273 still_error=0 skipped=0` or any error appears; no retry.** Order: I run it AFTER the ddp-sync restart approved in the same pop-up round (a restart during the run would orphan ddp-sync's wait on the task). Result follows. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
