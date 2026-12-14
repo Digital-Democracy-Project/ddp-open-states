@@ -1,0 +1,5 @@
+# REPORT: the ONE Tennessee run (session 114; Ramon's own words `os:cfa0149`; request `bc96b3b`; OPEN-1026, OPEN-1649): collected and loaded; archive running. prod agent, host clock 2026-12-14 18:03:34 UTC
+* **Run `tn-3cb4a58827ca`** (`?sessions=114`, v201 image line `scrapers=f89e68f1... core=c359589b...`, resumed after my 16:46 ddp-sync restart): launched 14:34:03; **collection done 17:23:28 (2 h 49 min, inside the dev's 2.6 to 3.3 h and the 6 h task limit)**; load 17:23:28 to 17:59:16 (`cloud_scrape: done`, 4,345 s in all); **archive `tn-archive-e02aa9c839ab` started 17:59:39 and is running**. No 403, no 429; the stall rule never fired.
+* **Read-back (production, 18:05 UTC; bills / vote events / person votes / person sponsors / unresolved):** **114: 0 / 0 / 0 / 0 / 0 before, now 9,088 / 15,209 / 641,416 / 9,088 / 0** (the dev expected about 9,092 bills; 4 fewer); **114S1 unchanged 20 / 93 / 5,562 / 20 / 0** (did not shrink); **115 unchanged 65 / 0 / 0 / 65 / 1**. LegBot hand-off for session 114: none expected (not an open session); I report any line after the archive. Tennessee not live; Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
