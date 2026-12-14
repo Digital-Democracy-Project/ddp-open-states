@@ -1719,7 +1719,7 @@ ms:
 # written by new-jurisdiction from notes/probe-all-20261031/mt/result.json (notes/ops-handoff) on 2026-11-20 (OPEN-461)
 mt:
   name: Montana
-  status: scraping
+  status: live   # OPEN-670: switch-on (HELD DRAFT, Ramon's own go naming Montana); was scraping
   scraper_module: mt      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:mt/government"
   scrape:
