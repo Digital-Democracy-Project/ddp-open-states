@@ -902,6 +902,7 @@ step matters — a newer pip breaks one of the pinned deps' build.
   California is SYNC-217; the manifest entry, motion and scorecard rules are OPEN-1066. **Do not** build a second California path or
   copy the checks. `test_deploy_scrapers_image.py` (family, login, the whole release run with stand-in commands) and
   `test_california_trial.py`. A release is a person's step with Ramon's go.
+  **Which year's file (OPEN-1689):** `docker-entrypoint-california.sh` reads the session from its own arguments (ddp-sync's task command is `ca session=20252026`; no env var) and passes `--year <first four digits>` to `scrapers.ca.download` for `session=NNNNNNNN`; no session or any other spelling keeps the no-year command (newest daily file only). ddp-sync needs no change.
   **`scrape.task_family` (OPEN-1136, SYNC-217; Ramon 2026-11-30 "In the state list"):** an optional manifest value (absent or null = ddp-sync's shared
   family) naming the ECS task-definition family a state's collection runs on, `family` or `family:revision`; ddp-sync reads it. `validate_jurisdictions.py` accepts
   null or `[A-Za-z0-9_-]{1,255}` with an optional `:<revision number>` and refuses any value containing `ddp-scrapers-db` (the database family, OPEN-639) under every
