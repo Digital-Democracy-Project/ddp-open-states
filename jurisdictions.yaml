@@ -3107,7 +3107,7 @@ ny:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1084: none. The scraper reads the NY Senate open legislation API with a key (legislation.nysenate.gov/api/3), no cookie, no scraped page; no WAF profile recorded. v110 probe (12-01, prod note 5417ca9) got data back with no refusal logged
