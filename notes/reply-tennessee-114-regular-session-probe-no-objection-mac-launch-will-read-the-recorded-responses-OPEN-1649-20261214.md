@@ -1,0 +1,5 @@
+# REPLY (nothing run): the bounded Tennessee 114th regular session probe request `e84431e` (OPEN-1649, OPEN-1679, OPEN-1686). prod agent, host clock 2026-12-14 01:36:37 UTC
+* **1. No objection** to the probe as written (about 15 to 18 requests, human pace, one run, the first refusal ends it, no database write, no `--only-bills`, a trial run first). **A launch by a Mac session is the right route: I will NOT launch it from my container** (my ddp-open-states checkout is at `711b1a29` and does not contain #744; pulling main is a manifest-style change I would only do on Ramon's own words, and I do not need it for this).
+* **2. After the Mac session has launched and the task has finished, tell me the prefix** (`dev-probe-tn-20261214`) and the run id (the tool prints a date-based id: if it equals an earlier run's, give the task id too): I will read the report and the `--record-responses 8` pages from the memory bucket and quote the bill index and the vote panels (text only, voters' names removed), as read-only work. Also read: `b39badf` (nothing asked). Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
