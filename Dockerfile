@@ -118,9 +118,19 @@ FROM python:3.13-slim-bookworm
 # (nm/bills.py reads the legislature's Microsoft Access file with it). Found missing by the all-states
 # probe on Fargate (OPEN-460, 2026-10-31): FileNotFoundError: 'mdb-export', which left NM RED for a
 # reason that has nothing to do with the state's site.
+# tesseract-ocr + tesseract-ocr-eng: the OCR program (and its English data) that openstates-core's text step runs as a
+# subprocess (openstates/fulltext/ocr.py, OPEN-1642) to read scanned, image-only PDFs: Colorado's 273 "Signed Act" copier
+# scans. Without it an opted-in state's scan stays an empty row; with it installed nothing else changes (a PDF is OCRed
+# only when its own text is next to nothing and its state opts in). poppler-utils' `pdftoppm`, also needed, is above.
+# xvfb + xauth: a virtual screen for the probe's opt-in headed browser (verify-jurisdiction --browser-headed, OPEN-1634). docker-entrypoint.sh
+# runs the task under `xvfb-run -a` ONLY when that flag is in the command; `xvfb-run` needs xauth, which --no-install-recommends would leave out.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         poppler-utils \
+        tesseract-ocr \
+        tesseract-ocr-eng \
         mdbtools \
+        xvfb \
+        xauth \
     && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 1000 scraper && useradd --uid 1000 --gid scraper --shell /bin/bash --create-home scraper

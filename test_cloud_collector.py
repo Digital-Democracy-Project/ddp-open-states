@@ -1844,3 +1844,12 @@ def test_every_start_filter_state_gets_the_margin_in_the_start_its_scraper_compa
     client.objects[f"dev-open201/{source}/{key}/{key}.ts"] = b"2026-08-28T00:00:00"
     cc.main([source, "session=2026"], s3_client=client)
     assert "start=2026-08-20T23:00:00" in argv_file.read_text().splitlines()
+
+
+def test_wyoming_probes_the_bill_list_service_host_as_well_as_the_site():
+    """OPEN-1657: the scraper reads lsoservice.wyoleg.gov (the bill list and every bill), so a failed run's PROBE line must
+    show that host, not only wyoleg.gov. Both are bare origins (the validator checks the shape)."""
+    from validate_jurisdictions import load_and_validate
+    manifest, problems = load_and_validate(str(cc.REPO_ROOT / "jurisdictions.yaml"))
+    assert problems == []
+    assert manifest["wy"]["scrape"]["probe_urls"] == ["https://wyoleg.gov", "https://lsoservice.wyoleg.gov"]

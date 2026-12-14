@@ -15,4 +15,13 @@
 # directly against the API, not assumed) -- so this is the only override-compatible way to
 # choose which script this same task definition/image actually runs.
 set -euo pipefail
+#
+# OPEN-1634: the probe's opt-in headed browser (verify-jurisdiction --browser-headed) needs a screen; the image has none, so run that one
+# command under a virtual one (xvfb-run -a picks a free display number). Only when the flag is among the arguments: every other command,
+# and every existing probe, is exec'd exactly as before. `exec` still replaces this shell, so SIGTERM reaches xvfb-run (which stops Xvfb).
+for arg in "$@"; do
+    if [ "$arg" = "--browser-headed" ]; then
+        exec xvfb-run -a python3 "/app/${RUNNER_SCRIPT:-cloud_collector.py}" "$@"
+    fi
+done
 exec python3 "/app/${RUNNER_SCRIPT:-cloud_collector.py}" "$@"

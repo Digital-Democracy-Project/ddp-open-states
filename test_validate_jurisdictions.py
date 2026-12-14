@@ -376,6 +376,7 @@ def test_real_manifest_matches_known_live_config_values():
     assert data["ma"]["quality"]["diff_cleaner"] == "clean_massachusetts_text"  # was "none"; the code already cleaned MA
     assert data["il"]["quality"]["diff_cleaner"] == "clean_il_text"  # OPEN-1304: the code already cleans IL
     assert data["fl"]["quality"]["diff_cleaner"] == "clean_fl_text"  # OPEN-1378
+    assert data["ny"]["quality"]["diff_cleaner"] == "clean_ny_text"  # OPEN-1644 (core #303 adds _clean_ny_text)
     for code in ("us", "ut"):
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
@@ -721,24 +722,24 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     on = {k for k, v in ind["enrollment"].items() if v}
     assert on == {"people_refresh", "cloud_path"}
     assert ind["enrollment"]["legbot_replica"] is False
-    assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is False  # OPEN-1569 (HELD): false so the archive cookie gate applies to in
-    assert ind["quality"]["diff_cleaner"] == "none"
+    assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1681: true so the archive does not require a published cookie file (Florida shape)
+    assert ind["quality"]["diff_cleaner"] == "clean_in_text"  # OPEN-1687: core main has _clean_in_text (OPEN-1674); was none
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
-def test_illinois_is_a_scraping_entry_and_nothing_further():
-    """OPEN-1027: the Illinois entry as the manifest-advance PR sets it. NOT live: Ramon 2026-12-08, Illinois does not go
-    live before the LegiScan vote loader is built and deployed; that is a process hold, not a manifest property, so this
-    asserts the configuration only: the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
-    cloud_path, scrape.load_on_fargate), every other enrollment switch off (LegBot included)."""
+def test_illinois_is_a_live_entry_with_legbot_on():
+    """OPEN-1027: the Illinois entry as the held switch-on draft sets it (status live; was scraping under #702). The hold
+    (Ramon's own go naming Illinois) is a process hold, not a manifest property, so this asserts the configuration only:
+    the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh,
+    cloud_path, scrape.load_on_fargate) plus legbot_replica on (Ramon 2026-12-14: 'Turn LegBot on with the switch-on'); every other enrollment switch stays off."""
     il = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["il"]
-    assert il["status"] == "scraping"
+    assert il["status"] == "live"
     assert il["archive"]["enabled"] is True
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(il["enrollment"]) == 8
     on = {k for k, v in il["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
-    assert il["enrollment"]["legbot_replica"] is False
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert il["enrollment"]["legbot_replica"] is True
     assert il["waf"]["fargate_safe"] is True
     assert il["votes"]["named_votes_source"] == "legiscan"
     assert (il["chambers"]["upper"], il["chambers"]["lower"]) == ("Senate", "House of Representatives")
@@ -1193,3 +1194,98 @@ def test_open1505_the_real_manifest_holds_no_city_entry():
     """Phase 1(a) adds the shape only; a real city waits for its own ticket and the owner's go. The ticket that adds the first real
     city entry removes this guard in the same PR."""
     assert not [k for k in load_and_validate(DEFAULT_MANIFEST_PATH)[0] if "-" in k]
+
+
+# --- OPEN-1640: a jurisdiction's map layers and seat names are data (`layers:`) --------------------------------------
+
+def _dc_layers():
+    return [{"id": "council", "label": "Council wards", "id_pattern": r"^DC000(?P<n>[1-8])C$",
+             "drawn": [f"DC000{n}C" for n in range(1, 9)], "seat_label": "Ward {n}",
+             "shared_seat": {"id": "DC0000C", "label": "At-large"}}]
+
+
+def _with_layers(layers, unicameral=True):
+    entry = _valid_entry()
+    entry["chambers"] = ({"unicameral": True, "upper": "Council", "lower": None} if unicameral else entry["chambers"])
+    entry["layers"] = layers
+    return {"xx": entry}
+
+
+def test_open1640_a_jurisdiction_without_layers_is_unchanged_and_dc_shape_validates():
+    assert validate({"xx": _valid_entry()}) == []
+    assert validate(_with_layers(_dc_layers())) == []
+
+
+def _break(mutate):
+    layers = _dc_layers()
+    mutate(layers[0])
+    return validate(_with_layers(layers))
+
+
+@pytest.mark.parametrize("mutate,fragment", [
+    (lambda l: l.pop("label"), "xx.layers[0].label: missing required field"),
+    (lambda l: l.update(drawn="DC0001C"), "xx.layers[0].drawn: expected list"),
+    (lambda l: l.update(extra=1), "xx.layers[0].extra: unknown field"),
+    (lambda l: l.update(id="wards"), "is not a layer name"),
+    (lambda l: l.update(label=" "), "xx.layers[0].label: must not be empty"),
+    (lambda l: l.update(id_pattern="^DC(["), "not a regular expression"),
+    (lambda l: l.update(id_pattern=r"^DC000[1-8]C$"), "must have a named group (?P<n>"),
+    (lambda l: l.update(drawn=["DC0001C", "DC0001C"]), "lists a district id twice"),
+    (lambda l: l.update(drawn=[]), "drawn: must list at least one"),
+    (lambda l: l.update(drawn=["DC0001C", "DC0009C"]), "'DC0009C' is not a string matching id_pattern"),
+    (lambda l: l.update(id_pattern=r"DC000(?P<n>[1-8])C", drawn=["DC0001CX"]), "'DC0001CX' is not a string matching"),
+    (lambda l: l.update(drawn=["DC0001C", 5]), "5 is not a string matching id_pattern"),
+    (lambda l: l.update(id_pattern=r"^DC000(?P<n>[1-8A])C$", drawn=["DC000AC"]), "the group n must be the seat number"),
+    (lambda l: l.update(seat_label="Ward"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {x}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n} {x}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {{n}}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n:03d}"), "must hold the plain field {n}"),
+    (lambda l: l.update(seat_label="Ward {n"), "must hold the plain field {n}"),
+    (lambda l: l["shared_seat"].update(id="DC0003C"), "matches id_pattern; the shared seat"),
+    (lambda l: l["shared_seat"].update(label=""), "shared_seat.label: must not be empty"),
+    (lambda l: l["shared_seat"].pop("id"), "shared_seat.id: missing required field"),
+])
+def test_open1640_layer_rules(mutate, fragment):
+    assert any(fragment in e for e in _break(mutate)), _break(mutate)
+
+
+def test_open1640_layers_must_be_a_nonempty_list_with_unique_ids_and_a_council_needs_a_one_house_legislature():
+    assert any("must list at least one layer" in e for e in validate(_with_layers([])))
+    assert any("expected list" in e for e in validate(_with_layers("council")))
+    assert any("expected a mapping" in e for e in validate(_with_layers(["council"])))
+    assert any("is listed twice" in e for e in validate(_with_layers(_dc_layers() * 2)))
+    assert any("needs xx.chambers.unicameral: true" in e for e in validate(_with_layers(_dc_layers(), unicameral=False)))
+
+
+def test_open1640_a_layer_needs_the_chambers_block_whatever_its_kind():
+    entry = _with_layers([dict(_dc_layers()[0], id="state_house")])["xx"]
+    del entry["chambers"]   # chambers is a required field of every entry; the layers rules do not replace that
+    assert "xx.chambers: missing required field" in validate({"xx": entry})
+
+
+def test_open1640_the_real_manifest_gives_dc_its_ward_layer_and_no_other_jurisdiction_has_layers():
+    with open(DEFAULT_MANIFEST_PATH) as fh:
+        data = yaml.safe_load(fh)
+    assert [c for c, e in data.items() if "layers" in e] == ["dc"]
+    (layer,) = data["dc"]["layers"]
+    assert (layer["id"], layer["label"], layer["seat_label"]) == ("council", "Council wards", "Ward {n}")
+    assert layer["drawn"] == [f"DC000{n}C" for n in range(1, 9)]          # the wards, in order
+    assert layer["shared_seat"] == {"id": "DC0000C", "label": "At-large"}  # not drawn: its outline is the whole District
+    assert "DC0000C" not in layer["drawn"]
+
+
+def test_enrollment_embedding_sessions_is_optional_and_a_non_empty_list_of_identifiers():
+    # SYNC-267: absent or null = every session (today); a list names the only sessions ddp-sync embeds.
+    entry = _valid_entry()
+    assert validate({"ts": entry}) == []
+    entry["enrollment"]["embedding"] = True
+    for ok in (None, ["2027"], ["2027", "2025"]):
+        entry["enrollment"]["embedding_sessions"] = ok
+        assert validate({"ts": entry}) == [], ok
+    for bad in ("2027", [], [""], [2027], ["2027", " "]):
+        entry["enrollment"]["embedding_sessions"] = bad
+        assert any("ts.enrollment.embedding_sessions" in e for e in validate({"ts": entry})), bad
+    entry["enrollment"]["embedding"] = False
+    entry["enrollment"]["embedding_sessions"] = ["2027"]
+    assert any("only meaningful with embedding: true" in e for e in validate({"ts": entry}))

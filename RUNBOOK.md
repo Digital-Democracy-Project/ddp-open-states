@@ -847,6 +847,18 @@ run the same day), run the probe itself as a task instead. It uses the **same ta
 `--sample-bills N` (stop after N bills, with their votes) and `--max-objects M` (a cap on everything returned) are
 the limits (the collector has no cap, so do not run a state through it to "probe" it).
 
+**Work out the request count from the scraper's own walk BEFORE a probe is approved** (OPEN-1648, 2026-12-12): not from the
+number of bills named. Without `--only-bills`, `--sample-bills` and `--max-objects` stop the walk once N bills (or M objects) have
+been kept. With `--only-bills`, bills that are not listed count toward neither cap, so the scraper keeps walking until every listed
+bill has gone by: it is an output filter, and the scraper makes every request it normally makes up to the last listed bill.
+The one narrowing (OPEN-1652): when exactly ONE id is listed and the bills scraper has its own `bill_no` argument (New York),
+the probe passes `bill_no=<id>`, so no detail or Assembly request is made for any other bill; the scraper still pages the bill list
+(1000 bills a page) until it reaches the bill, so a run costs (list pages up to the bill) + 1 detail + 1 Assembly page. For several
+bills run one probe per bill. New York's 2026-12-12 probe, approved as about 30 requests, paged its whole 2025 list and made a
+detail request plus an Assembly page request per bill: several thousand requests in 41 minutes before it was stopped.
+Read the scraper's list paging and per-item requests, write the expected count in the request, and give a stop condition
+(a request count read from the request log).
+
 ```bash
 # AWS keys are loaded from the dev .env in a subshell; the subnets and security group are ddp-sync's cloud_path values.
 ( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; \
@@ -897,6 +909,14 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `<!doctype html>` for a JavaScript shell) and the three request headers the browser sent (recorded, never set). A PDF answer is saved as
   `_probe/<st>/browser/page_*.pdf`. **A host the declared site does not list needs `--also-host <host>`** (for example `--also-host iga.in.gov`
   for Indiana's bill-text PDFs): without it the URL is refused before any load. Needs an image built after OPEN-1559.
+* **A headed browser and the cookie names it was given (`--browser-headed`, OPEN-1634).** Only with `--browser-pages`. Opens the same pages in a
+  headed Chromium on a virtual screen (the image's entrypoint runs the task under `xvfb-run -a` when the flag is in the command) instead of the
+  headless one, to see whether a site's WAF (Michigan's Barracuda: `x-bni-fpc`, `x-bni-rncf`, OPEN-1082) issues its cookies to it. Every
+  `--browser-pages` page (headed or not) now also gets a `browser-pages: <url>: cookies in the browser after the load: <names or none or not read>;
+  failed sub-resource requests: N` line: names only, never a value; the list is the whole browser's, cumulative over the pages loaded so far. Same stop rules, same limits, no click, no stealth. Like `--browser-cookies` it is allowed for a `waf.fargate_safe: false` state such as Michigan (the cookie there is minted on the Mac): that is the test. Needs an image built after
+  OPEN-1634 (the `Dockerfile` adds `xvfb` and `xauth`; an older image exits 2 on the unknown option). Example, dry first (rule 18, ONE page):
+  `probe-on-fargate mi --prefix dev-probe-mi-<date>-headed --sample-bills 1 --max-objects 20 --browser-pages https://www.legislature.mi.gov/
+  --browser-headed --dry-run`; the real run is the same line without `--dry-run`, after the House-rules approval for a live request to that host.
 * **Loading a published cookie into that browser (`--browser-cookies`, OPEN-1238).** For Kansas's Michigan-style route (a Mac browser mints the Cloudflare cookie, ddp-sync publishes it,
   the Fargate run loads it; the Mac runs no scrape). `--browser-cookies` (only with `--browser-pages`) makes the task read
   `<MEMORY_PREFIX>/<st>/_cache/<st>_waf_cookies.json` from the memory store (the same `{name: {value, expires}, "_meta": {user_agent}}` file core's CookieProvider
@@ -958,6 +978,11 @@ the limits (the collector has no cap, so do not run a state through it to "probe
   `--save-pages`. **Needs an image built after this change** (older image: exit 2). Mac command (Ramon runs it):
   `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate <st> --sample-bills 10 --max-objects 400
   --save-bill-pages <list file> --prefix dev-probe-<st>-billpages-<date> --out probe-<st>-billpages-<date> )`.
+* **A past or given session (`--session SESSION`, OPEN-1686).** `probe-on-fargate <st> --session 114 ...` dry-scrapes that session
+  instead of the one `verify-jurisdiction` picks (it is that tool's own `--session`, passed through; one state, a plain identifier
+  such as `114`, `2025R`, `2027-28`; anything else is refused before launch). All limits are unchanged and `--dry-run` shows the
+  command. Work out the request count from the scraper's own walk for that session before asking for a go (see the probe
+  request-count paragraph above). Gate I is NOT narrowed by it: it still dry-scrapes up to two OTHER active sessions (every active session but the one named) with the same bounded sample, so count those requests too (the Arkansas ticket's gate-I skip is a separate piece).
 * **The bodies the scraper itself was given, GET and POST (`--record-responses N`, OPEN-1107).** For a form-driven site where
   no URL addresses a bill (Rhode Island's status.rilegislature.gov: the scraper reaches each bill with a POST):
   `probe-on-fargate <st> --record-responses N` (N 1 to 40; default 0 = nothing changes; N above 40 is refused before launch).
@@ -1066,6 +1091,8 @@ size, 2 vCPU / 8 GiB / 50 GiB temporary disk; never the database login). If Cali
 or registered. The family is registered with the others but launched by nobody until ddp-sync is told to use it for California
 (SYNC-217). `deploy-california-trial.sh` below remains the way to make a one-off trial image (family `ddp-scrapers-ca-trial`); it shares the
 same checks. Rollback lines for all three families are printed at the end of the release. The release is gated, not transactional: every check (the shared image's and California's) completes before the first push, and the registrations come last, California's first; after a failed push nothing is registered, and after a failed registration the printed rollback lines undo the earlier ones. Re-running is safe: the next run takes the next free tag.
+
+California's database load picks its file from the run's session (OPEN-1689): `session=20252026` loads `pubinfo_2025.zip` (the whole 2025-26 session), no session loads only the newest daily file. The task log's `TRIAL download_args=` line says which.
 
 **Not yet done (needs Ramon's go on OPEN-1017):** every step below that pushes, registers or launches. `BUILD_ONLY=1` builds and
 checks the image on the test Docker VM and pushes and registers nothing.
