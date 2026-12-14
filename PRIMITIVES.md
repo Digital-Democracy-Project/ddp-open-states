@@ -2398,7 +2398,7 @@ scope line was deliberate, not an oversight.
   **OPEN-633 adds an eighth, `scrape.load_on_fargate`** (false everywhere at first; **`az` was the canary, true from 2026-11-24**; **stage 1 (prepared 2026-11-29, live from its manifest rollout): also `ut`, `nm`, `wy`, `ri`, `id`, `ne`, `nc`, `la`, `mo`, `ms`**, each with a measured load of 10 minutes or less; the rest follow in stages, OPEN-633; **OPEN-1250, HELD draft: every other `scraping`/`live` state in one batch, only `probing` states stay false, on Ramon's go after the plan's gate**): true makes ddp-sync run that
   state's load as a Fargate task of the scrapers image instead of locally; flipped one state at a time, and removed with
   the local path once every state is on Fargate (ddp-infra `PLAN-cloud-load-on-fargate.md`).
-  ddp-sync also reads `scrape.timeout_s` / `archive.timeout_s` here now (it deleted `SCRAPE_TIMEOUT_S` / `ARCHIVE_TIMEOUT_S`),
+  ddp-sync also reads `scrape.timeout_s` / `archive.timeout_s` here now (it deleted `SCRAPE_TIMEOUT_S` / `ARCHIVE_TIMEOUT_S`), **`scrape.timeout_s` is only the old local-run ceiling and is NOT enforced for cloud (Fargate) runs: a cloud run is stopped after ddp-sync's `stall_seconds` (2700 s, 45 min with no new log line); `max_wait_seconds` (12 h) only alerts (OPEN-1698).**
   and the `cloud_path`, `embedding`, `search_refresh` and `legbot_replica` enrollments with no copy of its own.
   `new-jurisdiction` writes the opt-ins false, `cadence_escalation: true` and a null wait. The drift check compares these
   with ddp-sync's old lists while ddp-sync main still has them and skips each once deleted. **Release order: this file

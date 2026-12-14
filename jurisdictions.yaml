@@ -125,6 +125,13 @@
 #
 # Every value below was pulled from the real running config on 2026-08-30, not guessed:
 #   - scrape.timeout_s / archive.timeout_s: ddp-sync's SCRAPE_TIMEOUT_S / ARCHIVE_TIMEOUT_S dicts
+#     (OPEN-1698, 2026-12-14: `scrape.timeout_s` is the OLD LOCAL-RUN ceiling (the Mac's scrape_timeout_s in ddp-sync's
+#     openstates_scrape.py), NOT enforced for cloud (Fargate) runs: those are stopped only after ddp-sync's `stall_seconds`
+#     (2700 s = 45 min with no new log line); its 12 h `max_wait_seconds` only sends a 'still running' alert. A run longer
+#     than timeout_s is normal (South Carolina's first took 7 h 18 min against 21600 s). The "SCRAPE_TIMEOUT_S default"
+#     comments on the entries below name ddp-sync's old per-state table (deleted in SYNC-157; ddp-sync now reads
+#     this manifest value, for the local-run ceiling only); read them with this note. (`archive.timeout_s` is not
+#     covered here.))
 #     (src/ddp_sync/pipelines/openstates_scrape.py, openstates_archive.py)
 #   - archive.enabled: activate.sh's ARCHIVE_ENABLED_STATES; since OPEN-521 also "this state's scrape is
 #     followed by its archive" in ddp-sync's pipeline (required from `scraping` on)
@@ -1783,7 +1790,7 @@ sc:
   scrape:
     probe_urls: [https://www.scstatehouse.gov]   # OPEN-887: the host the scraper reads (SCBillScraper and SCEventScraper use https://www.scstatehouse.gov for the session pages, billsearch.php and every bill page; prod note b0c116b names the saved pages); the start-of-task connect test. The v112 30-bill probe made 65 requests with no 403, 429 or challenge (prod note 27afd83)
     allow_duplicates: false
-    timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no sc-specific entry in ddp-sync yet; NOT a measured value (no probe has completed a full session)
+    timeout_s: 21600               # OPEN-1698: old local-run ceiling, NOT enforced for cloud (Fargate) runs (a cloud run is stopped only after ddp-sync's stall_seconds 2700 = 45 min with no new log line); not a measured value. SC's first full run took 7 h 18 min
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: false           # false: South Carolina registers NO separate votes scraper (scrapers/sc/__init__.py: scrapers = {bills, events}); `true` would fail the run ("no such scraper", cloud_collector.scraper_has_votes). Votes come from the bills scraper's scrape_vote_history (sc/bills.py): 2 vote events on the v107 100-bill probe (prod note 747779e), 0 on the v112 30-bill probe (27afd83). The vote reader and motion fixes (scrapers #390, #401, #404) are merged and in image v117 by ancestry (OPEN-976 pass 3); no probe on an image with them has been read yet, so the vote rate and motion wordings beyond 'Passage of Bill' and '2nd Reading' are unmeasured
     start_filter: false            # false: SCBillScraper.scrape(self, chamber=None, session=None) has no start= argument (scrapers/sc/bills.py), so every run walks everything
