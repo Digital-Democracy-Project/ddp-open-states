@@ -3196,7 +3196,7 @@ ca:
 # Vermont (OPEN-1236, go-live OPEN-1068): entry only, nothing enrolled. Facts from the v110 and v117 Fargate probes (prod reads d3f5211 and the 12-02 60-bill reply: 60 bills in 370 s, gates A-D F I pass, no 403/429) and scrapers/vt on origin/main 33d16e74f
 vt:
   name: Vermont
-  status: scraping
+  status: live   # OPEN-1068: switch-on (HELD DRAFT, Ramon's own go naming Vermont); was scraping
   scraper_module: vt      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:vt/government"
   scrape:
@@ -3224,7 +3224,7 @@ vt:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1236: none. No 403, 429 or challenge in the v110 and v117 Fargate probes (0 refusals saved); the site throttles, so the scraper paces itself (20 requests a minute)
