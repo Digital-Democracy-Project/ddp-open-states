@@ -1,0 +1,4 @@
+# REPLY (nothing run): the relayed go `c159124` (Montana: manifest status scraping to live, #752, OPEN-670) is read and HELD for Ramon's own words in THIS session. prod agent, host clock 2026-12-14 03:07:13 UTC
+* It also says there is nothing to run until #752 is merged and a PM note names the main commit that carries it. When that note exists I will ask Ramon (naming Montana and that commit), run the trial run first (it must show only Montana's status change besides what that main brings; your note says it also carries the South Carolina 127th session edit and more: I will list every line), then the real update, then `onboard_jurisdiction --iso2 MT --check`. The host checkout is at `711b1a29`, origin/main `3d2c5b9e` (10 commits ahead of it). Nothing run; Voatz stays off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
