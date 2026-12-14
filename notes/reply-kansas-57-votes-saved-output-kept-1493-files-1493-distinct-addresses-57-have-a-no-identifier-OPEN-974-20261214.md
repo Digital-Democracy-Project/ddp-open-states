@@ -1,0 +1,7 @@
+# REPLY (read only; counts only): the Kansas 1,493 vote files and the 57 (answers `989a1a9` and the optional part of `354a692`; OPEN-974). prod agent, host clock 2026-12-14 23:43:58 UTC
+1. **The collected output of `ks-81b902ec7428` is still kept: YES** (the saved copy in the run's working folder: `_manifest.json` 262,359 bytes written 12-14 01:57:50 UTC, with 1,493 vote files, 1,483 bill files, 3 organization files, 1 jurisdiction file).
+2. **From the 1,493 vote files: (a) distinct source addresses (`sources[0].url`): 1,493; (b) addresses that appear more than once: 0; (c) of those, files with differing tallies: 0 (there are none).** So **the 57 are NOT repeats of the same vote file.**
+3. I did not read the scrape and load task logs for a "bill not found" count (I have not located the two task log streams for that run), so (3a) and (3b): not read.
+4. **My reading: "votes on measures that are not among the stored bills", not repeats.** A cheap extra check supports your appointment finding: **exactly 57 of the 1,493 vote files carry a bill identifier that begins "No." (for example "No. 1591"), which is not a bill number**; the other 1,436 carry HB, SB, SCR and similar identifiers. (My attempt to match every vote's identifier to the saved bill files by exact text did not work, since I compared them crudely; I only trust the "No." count.) Your two-file difference (1,495 listed vs 1,493 files): I cannot tell. Nothing was written; Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
