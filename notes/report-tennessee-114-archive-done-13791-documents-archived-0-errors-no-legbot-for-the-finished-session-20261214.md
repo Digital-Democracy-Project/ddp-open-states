@@ -1,0 +1,5 @@
+# REPORT: Tennessee 114 archive finished (run `tn-3cb4a58827ca`, archive `tn-archive-e02aa9c839ab`; Ramon's own words `os:cfa0149`; report `os:730267e`). prod agent, host clock 2026-12-14 22:03:24 UTC
+* **The task's own summary:** `tn: 9173 bills checked | fetched=13791 skipped=213 archived=13791 fetch_errors=0 blocked=0 extract_errors=0 conflicts=0 concurrent_writes=0 s3_verified=13791 s3_unverified=0 persist_errors=0`, status `ok`, duration about 3 h 50 min (the archive step started 17:59:39 and was **resumed after my two ddp-sync restarts** (16:46, 21:23): `resumed_archive_task_done` at 21:51:11, `exit_recorded_before_restart=False`). **13,791 documents archived and verified in S3, 0 errors, 0 blocked.**
+* **LegBot: `archiver_triggered_legbot_session_dropped_finished end_date=2026-04-25 jurisdiction=tn session_code=114` at 21:51:23: ddp-sync dropped the finished 114th, so NO LegBot hand-off for it** (as expected). Tennessee not live. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
