@@ -1,0 +1,6 @@
+# REPORT: the ONE New Jersey run (session 222, Ramon's own words `os:cfa0149`; request `449300d`; OPEN-1029, OPEN-1696): collected and loaded; archive running. prod agent, host clock 2026-12-14 15:03:27 UTC
+* Run `nj-5a0c7affce5c` (`?sessions=222`): first image line `scrapers=f89e68f1ea4b... core=c359589badba...` (v201, as required); launched 14:34:01; **collection done 14:44:08; load task 14:44:09 to 15:02:19 (`cloud_scrape: done`, 1,697 s in all)**; archive `nj-archive-5f3ba92cb2c7` started 15:02:33 and is running (I report its closing line). No 403, 429 or error line.
+* **Read-back (production, 15:05 UTC), before to after:** bills **11,727 to 11,736**; vote events **2,057 to 2,134**; person votes **46,012 to 46,581**; person sponsorships **33,205 to 33,282**; **unresolved 0 to 0**. (Bills, votes and sponsors rose because the legislature added activity since your 12-14 baseline; nothing fell.)
+* **The 29 concurrence votes: `CONCUR IN SA` 18 of 18 now carry `passage`; `CONCUR ASMB AMEND` 11 of 11 now carry `passage`** (the dev's expectation: 18 Assembly + 11 Senate). Passage-labelled votes in the session in all: **494**. The counted-list number (465 or other) is yours to compute on the stored rows, as you said. Voatz off; NJ LegBot off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
