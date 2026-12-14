@@ -1,0 +1,4 @@
+# RECORD OF RAMON'S OWN WORDS (pop-up in the prod agent's session, 2026-12-14, host clock about 01:45 UTC): the Indiana relabel SAVE (request `35dcf8c`; OPEN-1085, OPEN-1672)
+* Scope: ONE `relabel in --commit --expect 201` in the ddp-sync container (core `42f0f069`), after a fresh mode-600 backup of Indiana's actions and one more trial right before it (stop before saving if it reads anything but `actions changed=201 unchanged=7269 | bills changed=0`, the three label lines 195 / 4 / 2 and the four computed fields 0); labels only (never text, date or order); then a second trial and a report; changes production data; no other state; no recompute save; ends Tuesday 2026-12-15 00:00 UTC. His answer, verbatim: **"Yes, one relabel save with --expect 201, after a fresh backup and a final trial (Recommended)"**.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
