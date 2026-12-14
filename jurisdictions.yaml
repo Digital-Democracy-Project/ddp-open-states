@@ -1805,7 +1805,7 @@ sc:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1302: none, from the probe's gate B ("WAF resilience profile: none", 10-31) and the v107 and v112 probes, which reached the site with no 403, 429 or challenge. Not re-tested here; a full session has not been scraped
