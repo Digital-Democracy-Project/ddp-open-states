@@ -3057,7 +3057,7 @@ tx:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1230: no challenge seen on capitol.texas.gov, the journal sites or the FTP host in the Fargate probes (v107 ftp, v129 journal files and plain client; prod reads 0a58f96, da966e2, a73a6b8); the journal index 403 is an IIS directory refusal, not a block. Revisit if a later run sees a challenge.
