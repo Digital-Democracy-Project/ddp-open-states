@@ -2159,7 +2159,7 @@ md:
 # written by new-jurisdiction ks --from-probe notes/probe-all-20261031/ks/ on 2026-11-29 (OPEN-461, OPEN-980; held draft). Advanced to scraping by OPEN-1540 (HELD draft)
 ks:
   name: Kansas
-  status: scraping   # OPEN-1540 (HELD draft): advanced from probing for ONE first normal scrape; ddp-sync request cf11aa7. Prod's read of the Fargate probe (ddp-sync 47fef98): Cloudflare looks relaxed (YELLOW, gates A/D pass). The cookie route (core #230, ddp-open-states #606) stays held
+  status: live   # OPEN-974: switch-on (HELD DRAFT, Ramon's own go naming Kansas); was scraping (OPEN-1540). 'LegBot ON with the switch-on' (Ramon 2026-12-14, as relayed by the PM) is already in place here: legbot_replica true since #755
   scraper_module: ks      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ks/government"
   scrape:
