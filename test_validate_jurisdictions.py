@@ -672,18 +672,18 @@ def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
     assert on == {"people_refresh", "cloud_path"}
 
 
-def test_connecticut_is_a_scraping_entry_and_nothing_further():
+def test_connecticut_is_a_live_entry_with_legbot_on():
     """OPEN-1031 (entry OPEN-1347): the Connecticut entry as the held-draft PR #675 sets it. The hold (no rollout before the
     people load and Ramon's go naming Connecticut) is a process hold, NOT a manifest property: this asserts the configuration
-    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate), that the other enrollment switches (LegBot, embedding,
-    search, QA sweep, smoke test) stay off, and the inputs Ramon accepted 2026-12-08."""
+    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate), that the other enrollment switches (embedding,
+    search, QA sweep, smoke test) stay off, legbot_replica on (the later held draft: Ramon's own go naming Connecticut), and the inputs Ramon accepted 2026-12-08."""
     ct = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ct"]
-    assert ct["status"] == "scraping"
+    assert ct["status"] == "live"   # OPEN-1031: the switch-on draft; was scraping
     assert ct["archive"]["enabled"] is True
     assert ct["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ct["enrollment"]) == 8
     on = {k for k, v in ct["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
     assert ct["waf"]["profile"] == "none" and ct["waf"]["fargate_safe"] is True
     assert ct["quality"]["diff_cleaner"] == "none"
     assert (ct["chambers"]["upper"], ct["chambers"]["lower"]) == ("Senate", "House")
