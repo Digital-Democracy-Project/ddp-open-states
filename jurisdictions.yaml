@@ -1797,7 +1797,7 @@ sc:
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
-    cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
+    cadence_escalation: false      # OPEN-1701: pinned weekly (Friday, SYNC-266); with true, dynamic cadence raised SC to nightly after its first run loaded 677 new bills. Turn back to true if daily is wanted
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
     load_on_fargate: true        # OPEN-633: false = ddp-sync's local load | flipped OPEN-1250
     session_list_attempts: null    # OPEN-555: only ut retries its session list
