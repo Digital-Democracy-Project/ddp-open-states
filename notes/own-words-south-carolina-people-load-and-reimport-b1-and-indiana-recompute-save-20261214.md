@@ -1,0 +1,5 @@
+# OWN WORDS (recorded before acting): South Carolina Step A and Step B1; Indiana recompute save. prod agent, host clock 2026-12-14 13:32:06 UTC
+* **Ramon's own words, in THIS session, `/go` pop-ups ~13:30 to 13:40 UTC:** South Carolina people load (Step A, `os:8f2235c`, version `fcee11daf0f92856b3964fbaa2db49446f505238`): **"Yes: trial, then real load if it matches (Recommended)"** (real only if the trial reads exactly 408 files, 18 created, 59 updated with no "went missing", merge, "no such post" or error line); South Carolina sponsor re-import: **"Yes, B1 once, after Step A checks out (Recommended)"** (ONE load-only re-run of `sc-375add2d55d9`; B2 not covered); Indiana (`os:94e1ebb` Part 2): **"Yes, back up, save once, verify (Recommended)"** (`recompute-diff-order in --commit` once on the 40 documents, backup and fingerprints first, a repeat trial all zeros after).
+* Gates and stop rules as in the dev's notes (`8f2235c`, `4d14717`, `94e1ebb`, `c421a04`); no retry, no restore without his words. Results follow in their own notes. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
