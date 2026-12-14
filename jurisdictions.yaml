@@ -2674,7 +2674,7 @@ nj:
 # written by new-jurisdiction from the 10-31 probe result (notes/probe-all-20261031/nh/result.json on notes/ops-handoff; RED: gate D connection closed) on 2026-12-04 (OPEN-461, OPEN-1300); the v117 probe (dev-probe-nh-20261202-v117) is unread, so nothing from it is in this entry. No timing entry: the first scrape must start inside 21:00 to 06:00 Eastern (a later production go)
 nh:
   name: New Hampshire
-  status: scraping
+  status: live   # OPEN-1030: switch-on (HELD DRAFT, Ramon's own go naming New Hampshire); was scraping. 'LegBot ON with the switch-on' (Ramon 2026-12-14, as relayed by the PM) is already in place here: legbot_replica true since #749
   scraper_module: nh      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nh/government"
   scrape:
