@@ -1273,3 +1273,19 @@ def test_open1640_the_real_manifest_gives_dc_its_ward_layer_and_no_other_jurisdi
     assert layer["drawn"] == [f"DC000{n}C" for n in range(1, 9)]          # the wards, in order
     assert layer["shared_seat"] == {"id": "DC0000C", "label": "At-large"}  # not drawn: its outline is the whole District
     assert "DC0000C" not in layer["drawn"]
+
+
+def test_enrollment_embedding_sessions_is_optional_and_a_non_empty_list_of_identifiers():
+    # SYNC-267: absent or null = every session (today); a list names the only sessions ddp-sync embeds.
+    entry = _valid_entry()
+    assert validate({"ts": entry}) == []
+    entry["enrollment"]["embedding"] = True
+    for ok in (None, ["2027"], ["2027", "2025"]):
+        entry["enrollment"]["embedding_sessions"] = ok
+        assert validate({"ts": entry}) == [], ok
+    for bad in ("2027", [], [""], [2027], ["2027", " "]):
+        entry["enrollment"]["embedding_sessions"] = bad
+        assert any("ts.enrollment.embedding_sessions" in e for e in validate({"ts": entry})), bad
+    entry["enrollment"]["embedding"] = False
+    entry["enrollment"]["embedding_sessions"] = ["2027"]
+    assert any("only meaningful with embedding: true" in e for e in validate({"ts": entry}))
