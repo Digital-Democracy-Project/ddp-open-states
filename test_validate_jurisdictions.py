@@ -723,7 +723,7 @@ def test_indiana_is_a_scraping_entry_and_nothing_further():
     assert on == {"people_refresh", "cloud_path"}
     assert ind["enrollment"]["legbot_replica"] is False
     assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1681: true so the archive does not require a published cookie file (Florida shape)
-    assert ind["quality"]["diff_cleaner"] == "none"
+    assert ind["quality"]["diff_cleaner"] == "clean_in_text"  # OPEN-1687: core main has _clean_in_text (OPEN-1674); was none
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
