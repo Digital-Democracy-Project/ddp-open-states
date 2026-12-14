@@ -2478,7 +2478,7 @@ in:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go), diff_cleaner not measured (Indiana bill text is PDF through the API, noise unmeasured until data is stored)
+    diff_cleaner: clean_in_text  # OPEN-1687: core main has _clean_in_text (ddp_states/in.py, OPEN-1674, core 70df6f10): the Digest, committee reports, page footers and page numbers dropped, spaces collapsed, blank lines dropped; was none (set 12-08, before the cleaner existed); the drift check reads the name from core
   chambers:  # OPEN-556: Senate and House of Representatives, the value accepted by Ramon 12-08 pop-up (relayed by the PM; the value only, NOT a rollout go); display only; the lower name follows the scraper and the roll-call PDFs, openstates-core says 'House'; no session has read the legislature page that names them (sources cited on OPEN-1085)
     unicameral: false
     upper: Senate
