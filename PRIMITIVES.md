@@ -2439,6 +2439,13 @@ scope line was deliberate, not an oversight.
   api-v3; a rollback goes the other way, api-v3 first** (a rebuilt api-v3 answers 503 to a manifest without the block). Display names only: no stored data changes, and the consumers (ddp-next, ddp-sync, which print
   "House"/"Senate" today) move to it in their own tickets. No other list here to compare it with, so the drift check
   does not read it.
+- **`timezone` on `GET /ddp/enrollment` is not a manifest key (OPEN-1688, NEXT-403, 2026-12-14).** api-v3 serves an optional per-place
+  `timezone` string: openstates-core's own `capital_tz` (the capital's IANA zone, which is the legislature's zone; a two-zone state
+  gets the capital's), read with `openstates.metadata.lookup(abbr=<manifest key>)`. There is no manifest key, no validator rule, no value
+  script and no manifest roll. The key is **absent (not null)** when core has no metadata for a place (an old manifest, an unknown key,
+  a future local government), and the route never fails for it. Consumers: the broker's serializer on `GET /api/openstates-jurisdictions/`
+  (Broker Upgrades), then the website (NEXT-403). Release order: api-v3 first (api-v3 PR #90), then the broker. **Do not** add a second
+  time-zone source or a manifest `timezone`; a place that core has no metadata for needs its own ticket and contract decision first.
 - **Per-state values moved out of code (OPEN-555, PLAN-state-specific-handling Phase 4, 2026-11-18).** Required on
   every entry: `scraper_module` and `ocd_id`; `waf.requests_per_minute`, `max_consecutive_blocks`, `max_attempts`,
   `cooldown_after_failures`, `cooldown_s` (null without a WAF profile; the first two required with one);
