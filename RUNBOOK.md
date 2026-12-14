@@ -978,6 +978,11 @@ Read the scraper's list paging and per-item requests, write the expected count i
   `--save-pages`. **Needs an image built after this change** (older image: exit 2). Mac command (Ramon runs it):
   `( set -a; source ~/Developer/repos/ddp-open-states-dev/.env; set +a; probe-on-fargate <st> --sample-bills 10 --max-objects 400
   --save-bill-pages <list file> --prefix dev-probe-<st>-billpages-<date> --out probe-<st>-billpages-<date> )`.
+* **A past or given session (`--session SESSION`, OPEN-1686).** `probe-on-fargate <st> --session 114 ...` dry-scrapes that session
+  instead of the one `verify-jurisdiction` picks (it is that tool's own `--session`, passed through; one state, a plain identifier
+  such as `114`, `2025R`, `2027-28`; anything else is refused before launch). All limits are unchanged and `--dry-run` shows the
+  command. Work out the request count from the scraper's own walk for that session before asking for a go (see the probe
+  request-count paragraph above). Gate I is NOT narrowed by it: it still dry-scrapes up to two OTHER active sessions (every active session but the one named) with the same bounded sample, so count those requests too (the Arkansas ticket's gate-I skip is a separate piece).
 * **The bodies the scraper itself was given, GET and POST (`--record-responses N`, OPEN-1107).** For a form-driven site where
   no URL addresses a bill (Rhode Island's status.rilegislature.gov: the scraper reaches each bill with a POST):
   `probe-on-fargate <st> --record-responses N` (N 1 to 40; default 0 = nothing changes; N above 40 is refused before launch).
