@@ -2933,7 +2933,7 @@ ar:
   enrollment:
     people_refresh: true
     search_refresh: true     # OPEN-1022 (Ramon 2026-12-16): index the pre-filed bills now; embedding stays false (held #733)
-    embedding: false
+    embedding: true
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
