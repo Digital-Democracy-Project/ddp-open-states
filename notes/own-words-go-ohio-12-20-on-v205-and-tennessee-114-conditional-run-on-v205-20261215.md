@@ -1,0 +1,5 @@
+# OWN WORDS (recorded before acting; `/go` pop-ups at this host, 2026-12-15 05:05:08 UTC)
+* **Ohio 12-20 scrape on v205:** **"Yes, run the 12-20 Ohio scrape on v205 (Recommended)"**. The rest of his 12-14 words (`75fb42a8`: ONE `?sessions=136`, Sunday 12-20 from 12:00 UTC, no `full`, no `skip_people_check`, no retry, LegBot off, stop at 8 h) stands as written. Image: v205 (`ddp-scrapers:202`, scrapers `a0502459`, core `7cb0a21e`). Not covered: the Ohio 137th session ROW in the broker (its own go later), a second run, any recompute.
+* **Tennessee 114, conditional:** **"Yes: one run on v205, only if the nightly skips 114 (Recommended)"**. Condition: today's (12-15) 12:00 UTC nightly's closing line shows it did NOT read session 114 (found far below about 9,092; or a "not the General Assembly 114 page" pattern). Then ONE `?sessions=114` on v205, no `full`, no retry, started after the nightly has closed and not inside another job's start; a saved copy of the 114 vote rows first. **Ends when used or on 12-31.** If the nightly covered 114: nothing runs. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
