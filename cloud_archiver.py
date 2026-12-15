@@ -217,6 +217,13 @@ def main(argv, s3_client=None):
 
     session = params.get("session")
 
+    # OPEN-1682: `n` caps the run at that many bills (os-text-extract's -n, "for testing"); refused before anything runs
+    # when it is not a positive whole number, never passed on to fail inside the subprocess.
+    if "n" in params and not (params["n"].isascii() and params["n"].isdigit() and int(params["n"]) > 0):
+        print(f"ERROR: n must be a positive whole number, got {params['n']!r}", file=sys.stderr)
+        emit_completion_record(status="failed", source=state, run_id=run_id, session=session)
+        return 1
+
     # OPEN-633 (D2): when ddp-sync passes no DATABASE_URL, the database login comes from the task definition's secret;
     # os-text-extract (Django) reads the DATABASE_URL this sets (archive_env copies
     # os.environ).
@@ -331,10 +338,11 @@ def _archive(state, session, params, run_id, started, memory):
 
 def _run_archive_command(state, session, params, run_id, started, archive_env):
     cmd = [os.environ.get("OS_TEXT_EXTRACT", "os-text-extract"), "archive", state]
+    # OPEN-1682: core's `archive` takes click OPTIONS (--session, -n); bare words `session X` / `n N` were refused with exit 2
     if session:
-        cmd += ["session", session]
+        cmd += ["--session", session]
     if "n" in params:
-        cmd += ["n", params["n"]]
+        cmd += ["-n", params["n"]]
 
     # Streamed to stderr as it's produced, not buffered -- same reasoning as
     # cloud_collector.py's identical choice: a task killed mid-run (`ecs stop-task`) has no

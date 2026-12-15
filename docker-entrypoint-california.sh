@@ -2,7 +2,7 @@
 # OPEN-1017: the entrypoint of Dockerfile.california (the California trial image). It does four things and times each:
 #   1. starts a throwaway MariaDB inside this container (data in the task's temporary disk, localhost only);
 #   2. checks the Legislature's downloads server answers from this network (one HEAD request);
-#   3. downloads and loads the PUBINFO dump into the `capublic` database (scrapers.ca.download, upstream's own loader);
+#   3. downloads and loads the PUBINFO dump into the `capublic` database (scrapers.ca.download, upstream's own loader; --year from a session=NNNNNNNN argument, OPEN-1689);
 #   4. runs the normal image entrypoint (docker-entrypoint.sh: RUNNER_SCRIPT and its arguments, as for every other state).
 # Every measurement is one line starting `TRIAL ` in the task's log, so the prod agent can read them all with one grep.
 #
@@ -52,7 +52,17 @@ trial "downloads_status=${status:-none}"
 # 3. Download and load the dump (drops and recreates capublic, then loads the newest pubinfo_daily_<day>.zip)
 t=$(date +%s)
 cd "$WORK/download"
-PYTHONPATH="/opt/openstates-scrapers:${PYTHONPATH:-}" python3 -m scrapers.ca.download || fail download_load
+# OPEN-1689: with no year the loader takes only the newest daily file (the current session's); `--year Y` takes pubinfo_Y.zip, the
+# whole session that started in Y. The session reaches this script as an argument (ddp-sync's command is `ca session=20252026`),
+# so session=NNNNNNNN (start year, end year) loads that start year's file. No session, or any other spelling: no --year, as before.
+year_arg=()
+for a in "$@"; do
+    case "$a" in
+        session=[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) y="${a#session=}"; year_arg=(--year "${y:0:4}"); break ;;
+    esac
+done
+trial "download_args=${year_arg[*]:-none}"
+PYTHONPATH="/opt/openstates-scrapers:${PYTHONPATH:-}" python3 -m scrapers.ca.download ${year_arg[@]+"${year_arg[@]}"} || fail download_load
 trial "step=download_load seconds=$(since "$t")"
 trial "disk download=$(du -sm "$WORK/download" | cut -f1)MB database=$(du -sm "$DATADIR" | cut -f1)MB free=$(df -m "$WORK" | awk 'NR==2 {print $4}')MB"
 trial "memory_peak_bytes=$(mem_peak) after=download_load"
