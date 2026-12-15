@@ -665,7 +665,7 @@ def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
     """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot,
     embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
     ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
-    assert ca["status"] == "scraping"
+    assert ca["status"] == "live"   # OPEN-1066: the held switch-on draft sets live (the test name and docstring still say scraping: left unchanged so this draft and #767 merge cleanly)
     assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
     assert ca["archive"]["enabled"] is True
     on = {k for k, v in ca["enrollment"].items() if v}

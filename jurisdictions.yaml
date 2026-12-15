@@ -3145,7 +3145,7 @@ ny:
 # written by new-jurisdiction from /private/tmp/claude-502/-Users-agentsmith-Developer-repos-ddp-open-states/0eba40dc-d59f-431b-8712-c7104d68b45b/scratchpad/ca/probe/result.json on 2026-12-02 (OPEN-461)
 ca:
   name: California
-  status: scraping
+  status: live   # OPEN-1066: switch-on (HELD DRAFT, Ramon's own go naming California); was scraping
   scraper_module: ca      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ca/government"
   scrape:
