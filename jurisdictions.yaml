@@ -3145,7 +3145,7 @@ ny:
 # written by new-jurisdiction from /private/tmp/claude-502/-Users-agentsmith-Developer-repos-ddp-open-states/0eba40dc-d59f-431b-8712-c7104d68b45b/scratchpad/ca/probe/result.json on 2026-12-02 (OPEN-461)
 ca:
   name: California
-  status: live   # OPEN-1066: switch-on (HELD DRAFT, Ramon's own go naming California); was scraping
+  status: live   # OPEN-1066: switch-on (Ramon said "California" 2026-12-16); was scraping
   scraper_module: ca      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ca/government"
   scrape:
@@ -3169,7 +3169,7 @@ ca:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ca-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: California goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false

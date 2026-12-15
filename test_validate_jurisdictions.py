@@ -686,13 +686,13 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
 
 def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
     """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot (legbot_replica) is the one
-    later addition (HELD draft, Ramon's own go naming California); embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
+    later addition (HELD draft, Ramon's own go naming California); search_refresh is on with the switch-on (Ramon said "California" 2026-12-16; SQL fill, no embedding); embedding, the QA sweep and the smoke test stay off."""
     ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
-    assert ca["status"] == "live"   # OPEN-1066: the held switch-on draft sets live (the test name and docstring still say scraping: left unchanged so this draft and #767 merge cleanly)
+    assert ca["status"] == "live"   # OPEN-1066: the switch-on draft sets live (Ramon said "California" 2026-12-16) (the test name and docstring still say scraping: left unchanged so this draft and #767 merge cleanly)
     assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
     assert ca["archive"]["enabled"] is True
     on = {k for k, v in ca["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # Ramon 2026-12-16: search fill on with the switch-on
 
 
 def test_connecticut_is_a_live_entry_with_legbot_on():
