@@ -1067,13 +1067,19 @@ never removed. Alaska 34: 20 of 856 bills held 1 to 5 extra copies (33 in all) a
 "local is MISSING votes vs live". Our ETL drops nothing: `scrapers/ak/bills.py` makes one VoteEvent per journal-linked
 action row, and 11 live akleg.gov bill pages (HB 25, HB 193, SB 174 and 8 more, checked 2026-12-06) hold exactly the
 roll calls we store. `collapse_superseded_govbot_votes(events)` (used by `run_govbot_coverage_check()` only for states
-in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak", "fl", "sc"}`) leaves the copies out: an event from a newer govbot scrape
+in `GOVBOT_SUPERSEDED_COPY_STATES`, now `{"ak", "fl", "sc", "pa"}`) leaves the copies out: an event from a newer govbot scrape
 (`_batch` = the vote_event's `bill` id, `_first_seen` = the line's `first_seen`) that has the same chamber, tally and
 amendment numbers as an unused older-scrape event, with wording within `SUPERSEDED_COPY_MIN_TEXT_RATIO` (0.85) and the
 same day or identical text, is that vote's copy. The journal page is deliberately not used (the stale copy was 1, 2
 and 7 pages off), and two events of ONE scrape are never merged (HB 289 #1911 / #1912 are two real votes). Add a state
 to `GOVBOT_SUPERSEDED_COPY_STATES` only after showing its extras are superseded copies the same way; do not build a
 second dedup of govbot's votes, and do not change the scraper or the vote key for this.
+**Pennsylvania (OPEN-1727):** PA's re-scraped copy can also hold MORE than the old one, so `GOVBOT_ADDED_DETAIL_COPY_STATES`
+(`{"pa"}`) turns on `added_detail=True` in `_is_superseded_twin`: yes and no equal and the newer `other` count at least the
+older's (49-0-0 then 49-0-1, HB 1176), every number token the older text has (A01141 included) is in the newer text, and the
+wording is identical once the numbers are out (a ratio is not used: a long committee prefix let "Report Bill As Amended" pass
+for "Adopt Amendment A01974", HB 1924). Offline on govbot `pa-legislation` against the Mac copy: `--coverage pa 2025-2026`
+"local is MISSING votes" 581 bills to 0, 765 old copies left out. Alaska, Florida and South Carolina keep the exact test.
 
 **govbot's 0-0 placeholder vote events are not votes (OPEN-1375).** govbot writes a `vote_event_logs.jsonl` event with an
 all-zero tally and no voters for bill actions that only mention a vote ("Laid on Clerk's Desk", "Prefiled and laid on

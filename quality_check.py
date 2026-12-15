@@ -828,7 +828,14 @@ def build_govbot_bill_index(jurisdiction_code, session, repo_path):
 # its own copies are shown to be superseded ones, never by assumption.
 # OPEN-1364: Florida added (197 of its 198 "missing votes" bills were such copies).
 # OPEN-1366: South Carolina added (govbot stores each roll call 2 or 3 times, one line per rescrape).
-GOVBOT_SUPERSEDED_COPY_STATES = {"ak", "fl", "sc"}
+# OPEN-1727: Pennsylvania added (581 "missing votes" bills; govbot keeps the old copy next to a
+# re-scraped one that gained an amendment number or an "other" count, see GOVBOT_ADDED_DETAIL_COPY_STATES).
+GOVBOT_SUPERSEDED_COPY_STATES = {"ak", "fl", "sc", "pa"}
+
+# States whose re-published copy may ALSO carry more than the old one: an amendment number in the
+# text ("Adopt Amendment" -> "Adopt Amendment A01141") and a larger "other" count (49-0-0 -> 49-0-1).
+# Only these states get the looser twin test; Alaska, Florida and South Carolina keep the exact one.
+GOVBOT_ADDED_DETAIL_COPY_STATES = {"pa"}
 
 # States where a re-published copy may carry a different date (Alaska HB 193 AM NO 8, seven
 # weeks off), so identical wording alone makes a twin. NOT Florida: its Senate committees
@@ -859,29 +866,69 @@ def _vote_tally(vote):
     return sorted((c.get("option"), c.get("value")) for c in (vote.get("counts") or []))
 
 
-def _is_superseded_twin(older, newer, date_may_move=True):
+def _tally_with_added_other(older, newer):
+    """OPEN-1727: yes, no and every other option equal; only `other` may be larger in `newer`."""
+    def split(vote):
+        counts = {c.get("option"): c.get("value") or 0 for c in (vote.get("counts") or [])}
+        other = counts.pop("other", 0)
+        return sorted(counts.items()), other
+    (old_rest, old_other), (new_rest, new_other) = split(older), split(newer)
+    return old_rest == new_rest and new_other >= old_other
+
+
+_NUMBER_TOKEN = re.compile(r"\b[A-Z]?\d+\b", re.I)
+
+
+def _number_tokens(motion_text):
+    """Every number token of a motion text, amendment letter included ("A01141", "2"), upper-cased (OPEN-1727).
+    _vote_text_numbers() drops "A01141" as if it were an abstain count ("A1"), so it cannot tell two PA amendments apart."""
+    return _NUMBER_TOKEN.findall((motion_text or "").upper())
+
+
+def _is_subsequence(small, big):
+    """True when every item of `small` is in `big`, in the same order, extra items of `big` allowed."""
+    rest = iter(big)
+    return all(item in rest for item in small)
+
+
+def _is_superseded_twin(older, newer, date_may_move=True, added_detail=False):
     """True when `newer` is govbot's re-published copy of the vote `older` holds.
 
     Same chamber and tally, the same amendment/bill numbers, wording within
     SUPERSEDED_COPY_MIN_TEXT_RATIO, and the same day or (only when date_may_move) the identical
     text (HB 193's re-published AM NO 8 carries a date seven weeks off). The journal page is NOT used:
-    the stale copy's page was 1, 2 and 7 pages off in Alaska (HB 25, SB 200, HB 302)."""
+    the stale copy's page was 1, 2 and 7 pages off in Alaska (HB 25, SB 200, HB 302).
+
+    added_detail=True (Pennsylvania, OPEN-1727) lets the newer copy hold more: an "other" count
+    above the older's (yes and no still equal) and amendment numbers the older text lacked (the older text's numbers must
+    all still be in the newer one, in order, extra ones allowed); the wording must then be identical once the numbers are taken out."""
     if older.get("organization") != newer.get("organization"):
         return False
-    if _vote_tally(older) != _vote_tally(newer):
-        return False
     a, b = older.get("motion_text"), newer.get("motion_text")
-    if _vote_text_numbers(a) != _vote_text_numbers(b):
-        return False
+    if added_detail:
+        if not _tally_with_added_other(older, newer):
+            return False
+        if not _is_subsequence(_number_tokens(a), _number_tokens(b)):
+            return False
+        a, b = _NUMBER_TOKEN.sub("", a or ""), _NUMBER_TOKEN.sub("", b or "")
+    else:
+        if _vote_tally(older) != _vote_tally(newer):
+            return False
+        if _vote_text_numbers(a) != _vote_text_numbers(b):
+            return False
     same_day = (older.get("start_date") or "")[:10] == (newer.get("start_date") or "")[:10]
     same_text = " ".join((a or "").split()) == " ".join((b or "").split())
     if not (same_day or (date_may_move and same_text)):
         return False
+    if added_detail:
+        # the wording is the same once the numbers are out: a ratio would let a long committee prefix
+        # carry two different motions ("Report Bill As Amended" / "Adopt Amendment", HB 1924) over it
+        return _vote_text_core(a) == _vote_text_core(b)
     return difflib.SequenceMatcher(None, _vote_text_core(a), _vote_text_core(b)).ratio() \
         >= SUPERSEDED_COPY_MIN_TEXT_RATIO
 
 
-def collapse_superseded_govbot_votes(events, date_may_move=True):
+def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=False):
     """govbot's vote events for one bill with the superseded copies removed (OPEN-1340).
 
     When the legislature edits a journal entry, govbot rescrapes the bill and writes the
@@ -897,7 +944,8 @@ def collapse_superseded_govbot_votes(events, date_may_move=True):
     older scrape, and events of the same batch are never merged: Alaska records genuine same-day, same-tally votes one page apart in a
     single scrape (HB 289 #1911 / #1912), and only the batch tells those from a
     re-published copy. Events without batch information (the old logs/ layout) are
-    returned unchanged. date_may_move=False (Florida, OPEN-1364) lets only a same-day event be a twin."""
+    returned unchanged. date_may_move=False (Florida, OPEN-1364) lets only a same-day event be a twin;
+    added_detail=True (Pennsylvania, OPEN-1727) see _is_superseded_twin."""
     if not any(e.get("_batch") for e in events):
         return list(events)
     first_seen = {}
@@ -918,7 +966,7 @@ def collapse_superseded_govbot_votes(events, date_may_move=True):
         for j, older in enumerate(events):
             if (j in claimed or j in dropped or j == i or not older.get("_batch")
                     or first_seen[older["_batch"]] >= first_seen[newer["_batch"]]
-                    or not _is_superseded_twin(older, newer, date_may_move)):
+                    or not _is_superseded_twin(older, newer, date_may_move, added_detail)):
                 continue
             ratio = difflib.SequenceMatcher(None, _vote_text_core(older["motion_text"]),
                                             _vote_text_core(newer["motion_text"])).ratio()
@@ -1070,7 +1118,8 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         if live and jurisdiction in GOVBOT_SUPERSEDED_COPY_STATES:
             before = len(live.get("votes") or [])
             live = {**live, "votes": collapse_superseded_govbot_votes(
-                live.get("votes") or [], date_may_move=jurisdiction in GOVBOT_DATE_MOVED_COPY_STATES)}
+                live.get("votes") or [], date_may_move=jurisdiction in GOVBOT_DATE_MOVED_COPY_STATES,
+                added_detail=jurisdiction in GOVBOT_ADDED_DETAIL_COPY_STATES)}
             superseded_dropped += before - len(live["votes"])
         if local and local.get("votes"):
             ours_with_votes += 1

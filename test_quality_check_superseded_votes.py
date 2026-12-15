@@ -297,3 +297,137 @@ def test_the_same_two_govbot_events_for_an_unlisted_state_are_still_compared_raw
     report, result = _sc_run("ky")
     assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks)
     assert result["superseded_vote_copies_dropped"] == 0
+
+
+# ── Pennsylvania (OPEN-1727) ────────────────────────────────────────────────────
+# govbot's PA log keeps the old copy next to a re-scraped one that gained an amendment number
+# (HB 102, 2025-06-17 Judiciary, RCS#783) or an "other" count (HB 1176, 2025-11-18 FINAL PASSAGE, RC#277).
+
+PA_OLD, PA_NEW = "2025-11-27T08:38:16+00:00", "2026-10-24T08:58:40+00:00"
+
+
+def _pa(text, y, n, other, new, date, chamber="lower"):
+    return _ev(text, y, n, other, date=date, chamber=chamber, batch="pa-new" if new else "pa-old",
+               first_seen=PA_NEW if new else PA_OLD)
+
+
+HB102_OLD = _pa("Committee vote (Judiciary): Adopt Amendment", 25, 1, 0, False, "2025-06-17T04:00:00+00:00")
+HB102_NEW = _pa("Committee vote (Judiciary): Adopt Amendment A01141", 25, 1, 0, True, "2025-06-17T04:00:00+00:00")
+HB1176_OLD = _pa("FINAL PASSAGE", 49, 0, 0, False, "2025-11-18T20:54:00+00:00", "upper")
+HB1176_NEW = _pa("FINAL PASSAGE", 49, 0, 1, True, "2025-11-18T20:54:00+00:00", "upper")
+
+
+def _pa_collapse(events):
+    return collapse_superseded_govbot_votes(events, date_may_move=False, added_detail=True)
+
+
+def test_pennsylvania_hb102_an_added_amendment_number_makes_the_old_copy_a_twin():
+    for order in ([HB102_OLD, HB102_NEW], [HB102_NEW, HB102_OLD]):
+        kept = _pa_collapse(list(order))
+        assert [e["motion_text"] for e in kept] == [HB102_NEW["motion_text"]]
+
+
+def test_pennsylvania_hb1176_an_added_other_count_makes_the_old_copy_a_twin():
+    kept = _pa_collapse([HB1176_OLD, HB1176_NEW])
+    assert [_vote_other(e) for e in kept] == [1]
+
+
+def _vote_other(e):
+    return next(c["value"] for c in e["counts"] if c["option"] == "other")
+
+
+def test_pennsylvania_still_keeps_votes_that_differ_in_yes_no_or_a_shrunk_other_count():
+    other_yes = _pa("FINAL PASSAGE", 48, 0, 1, True, "2025-11-18T20:54:00+00:00", "upper")
+    assert len(_pa_collapse([HB1176_OLD, other_yes])) == 2
+    # the newer copy may not LOSE an other count
+    had_other = _pa("FINAL PASSAGE", 49, 0, 1, False, "2025-11-18T20:54:00+00:00", "upper")
+    fewer = _pa("FINAL PASSAGE", 49, 0, 0, True, "2025-11-18T20:54:00+00:00", "upper")
+    assert len(_pa_collapse([had_other, fewer])) == 2
+
+
+def test_pennsylvania_an_older_amendment_number_must_not_change():
+    old = _pa("Committee vote (Judiciary): Adopt Amendment A01141", 25, 1, 0, False, "2025-06-17T04:00:00+00:00")
+    new = _pa("Committee vote (Judiciary): Adopt Amendment A01142", 25, 1, 0, True, "2025-06-17T04:00:00+00:00")
+    assert len(_pa_collapse([old, new])) == 2
+
+
+def test_pennsylvania_another_motion_or_another_day_is_not_a_twin_even_with_the_looser_test():
+    other_motion = _pa("Committee vote (Judiciary): Report Bill As Amended", 25, 1, 0, True, "2025-06-17T04:00:00+00:00")
+    assert len(_pa_collapse([HB102_OLD, other_motion])) == 2
+    other_day = _pa("Committee vote (Judiciary): Adopt Amendment A01141", 25, 1, 0, True, "2025-06-18T04:00:00+00:00")
+    assert len(_pa_collapse([HB102_OLD, other_day])) == 2
+
+
+def test_pennsylvania_a_short_text_that_gained_an_amendment_number_is_a_twin_but_not_by_the_default_test():
+    # "Adopt Amendment" vs "Adopt Amendment A01141" scores 0.82 on the wording ratio (< 0.85): the numbers are
+    # taken out before comparing, only for the states that ask for it
+    old = _pa("Adopt Amendment", 25, 1, 0, False, "2025-06-17T04:00:00+00:00")
+    new = _pa("Adopt Amendment A01141", 25, 1, 0, True, "2025-06-17T04:00:00+00:00")
+    assert len(_pa_collapse([old, new])) == 1
+    assert len(collapse_superseded_govbot_votes([old, new], date_may_move=False)) == 2
+
+
+def test_pennsylvania_a_number_repeated_in_the_newer_text_is_still_a_twin():
+    # HB 1540: "Constitutionality of A01113" was re-scraped as "Constitutionality of A01113 A01113"
+    old = _pa("Committee vote (Labor & Industry): Constitutionality of A01113", 12, 14, 0, False, "2025-06-17T04:00:00+00:00")
+    new = _pa("Committee vote (Labor & Industry): Constitutionality of A01113 A01113", 12, 14, 0, True,
+              "2025-06-17T04:00:00+00:00")
+    assert len(_pa_collapse([old, new])) == 1
+
+
+def test_the_default_twin_test_still_rejects_an_added_other_count():
+    # what Alaska, Florida and South Carolina run: a changed tally is not a twin
+    assert len(collapse_superseded_govbot_votes([HB1176_OLD, HB1176_NEW])) == 2
+    assert len(collapse_superseded_govbot_votes([HB1176_OLD, HB1176_NEW], date_may_move=False)) == 2
+
+
+def _pa_run(state):
+    ours = [_our_vote(HB102_NEW["motion_text"], 25, 1, date="2025-06-17T04:00:00+00:00"),
+            _our_vote("FINAL PASSAGE", 49, 0, date="2025-11-18T20:54:00+00:00", chamber="upper")]
+    ours[1]["counts"].append({"option": "other", "value": 1})
+    local = {"identifier": "HB 102", "session": "2025-2026", "title": "t", "versions": [], "actions": [],
+             "sponsorships": [], "votes": ours}
+    govbot = {"HB 102": {"identifier": "HB 102", "title": "t", "latest_action_description": "", "sponsorships": [],
+                         "votes": [HB102_OLD, HB102_NEW, HB1176_OLD, HB1176_NEW]}}
+
+    class Api:
+        def identifiers(self, session): return {"HB 102"}
+        def bill(self, session, identifier): return local
+        def shared_date_count(self, session): return lambda *a: 0
+
+    report = Report()
+    return report, run_govbot_coverage_check(report, None, state, "2025-2026", govbot, api_bills=Api())
+
+
+def test_the_pennsylvania_check_drops_both_kinds_of_old_copy_and_reports_no_missing_vote():
+    report, result = _pa_run("pa")
+    assert result["superseded_vote_copies_dropped"] == 2
+    assert not any(s == FAIL for s, _, _ in report.checks)
+
+
+def test_alaska_florida_and_south_carolina_results_on_the_same_events_do_not_change():
+    # the HB 102 wording copy collapsed for them before this ticket (ratio 0.92); the HB 1176 other-count
+    # copy did not, so it still shows as a missing vote there
+    for state in ("ak", "fl", "sc"):
+        report, result = _pa_run(state)
+        assert result["superseded_vote_copies_dropped"] == 1, state
+        assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks), state
+
+
+def test_pennsylvania_hb1924_a_different_motion_under_the_same_committee_prefix_is_not_a_twin():
+    # old "Report Bill As Amended" 26-0 must not be taken for a copy of the new "Adopt Amendment A01974" 26-0:
+    # the long shared committee name makes the wording ratio high, so the PA test asks for identical wording
+    prefix = "Committee vote (Consumer Protection, Technology & Utilities): "
+    old = _pa(prefix + "Report Bill As Amended", 26, 0, 0, False, "2025-10-29T04:00:00+00:00")
+    new = _pa(prefix + "Adopt Amendment A01974", 26, 0, 0, True, "2025-10-29T04:00:00+00:00")
+    assert len(_pa_collapse([old, new])) == 2
+
+
+def test_pennsylvania_the_older_numbers_must_stay_in_order_and_count():
+    prefix = "Committee vote (Rules): "
+    mk = lambda text, new: _pa(prefix + text, 20, 5, 0, new, "2025-06-17T04:00:00+00:00")
+    # a repeated number that disappears, or numbers that swap places, is not "only added"
+    assert len(_pa_collapse([mk("Table Amendment A01634 to SB 160 A01634", False), mk("Table Amendment A01634 to SB 160", True)])) == 2
+    assert len(_pa_collapse([mk("Amendment A01 to A02", False), mk("Amendment A02 to A01", True)])) == 2
+    # lowercase numbers behave like uppercase ones
+    assert len(_pa_collapse([mk("Adopt Amendment", False), mk("Adopt Amendment a01141", True)])) == 1
