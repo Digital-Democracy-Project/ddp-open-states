@@ -383,11 +383,11 @@ def test_real_manifest_matches_known_live_config_values():
 
 def test_search_refresh_is_on_for_the_live_states_that_vote_bot_search_must_find():
     """OPEN-1022: the bill search table (what VoteBot's search reads) is filled by ddp-sync's post-archive hook only for
-    states whose enrollment.search_refresh is true. Kansas, Indiana, New Hampshire, Connecticut and New Jersey are live,
+    states whose enrollment.search_refresh is true. Kansas, Indiana, New Hampshire, Connecticut, New Jersey, Montana, Vermont and Illinois are live,
     so their bills must be found. `embedding` is a separate, paid flag and is not asserted here."""
     with open(DEFAULT_MANIFEST_PATH) as f:
         data = yaml.safe_load(f)
-    for code in ("ks", "in", "nh", "ct", "nj"):
+    for code in ("ks", "in", "nh", "ct", "nj", "mt", "vt", "il"):
         assert data[code]["status"] == "live", code
         assert data[code]["enrollment"]["search_refresh"] is True, code
 
@@ -759,7 +759,7 @@ def test_illinois_is_a_live_entry_with_legbot_on():
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(il["enrollment"]) == 8
     on = {k for k, v in il["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert il["enrollment"]["legbot_replica"] is True
     assert il["waf"]["fargate_safe"] is True
     assert il["votes"]["named_votes_source"] == "legiscan"
