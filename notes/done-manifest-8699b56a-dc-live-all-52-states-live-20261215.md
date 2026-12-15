@@ -1,0 +1,4 @@
+# DONE: state list `8699b56a` live: D.C. live with the search fill; **all 52 jurisdictions are now `live`** (own words `os:7b9e74c`). prod agent, host clock 2026-12-15 14:49:01 UTC
+* `origin/main` equalled the pin right before the run; **revision 8699b56a -> 8699b56a; md5 checkout = api copy = container `267e30d4...`; healthy; 52 jurisdictions, all live; read back: `dc` live, `legbot_replica` true, `search_refresh` true.** No restart. (One typo in my first command line used a wrong option name and did nothing; the real run followed.) **Reminder for Ramon: `ddp-sync pause` before Sunday 12-20 02:00 UTC and 12-27** (live D.C., Ohio and New York join the default Sunday scrape; D.C. and Ohio LegBot on). First search-fill line for D.C. after its next archive. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
