@@ -3086,7 +3086,7 @@ tx:
 # New York (OPEN-1084, go-live OPEN-1083): entry only, nothing enrolled, NO timing, no cloud list. Made with new-jurisdiction ny --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/ny on notes/ops-handoff), then the fields it flags filled from the scraper. Advanced to scraping by OPEN-1482 (HELD draft): nothing runs from it until a rollout under Ramon's go naming New York
 ny:
   name: New York
-  status: scraping
+  status: live   # OPEN-1083: switch-on (Ramon said "New York" 2026-12-16); was scraping
   scraper_module: ny      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ny/government"
   scrape:
@@ -3109,7 +3109,7 @@ ny:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ny-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: New York goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false
