@@ -1,0 +1,5 @@
+# OWN WORDS (recorded before acting; `/go` pop-ups at this host, 2026-12-15 23:42:20 UTC): New Hampshire night re-run and Minnesota full scrape (dev notes `5168181`, `c7ec22f`)
+1. **New Hampshire 2026:** first answer "yes, run it now"; after I said now (18:40 Eastern) is inside the legislature's scraping ban and the run would very probably fail, his own answer: **"Wait: launch the one run at 03:00 UTC tonight (Recommended)".** ONE full NH 2026 scrape on v209 with load and archive, launched at 03:00 UTC on 12-16 (window 02:00 to 10:59 UTC), no retry; stop and report on a failure. The weekly Wednesday 12:00 UTC NH run (inside the ban) stays as scheduled until the dev's schedule fix (SYNC-250) is merged and approved; not asked here.
+2. **Minnesota 2025-2026: "Yes: one full Minnesota 2025-2026 scrape on v209 now, no retry (Recommended)".** `?sessions=2025-2026&full=true` with load and archive, about 4 hours; goal: HF 1 and SF 1 stored; no retry; report closing line and whether HF 1 and SF 1 are stored. Not covered: any other state, recompute, a second attempt. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
