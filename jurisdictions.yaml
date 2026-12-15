@@ -2731,7 +2731,7 @@ nh:
 # Connecticut (OPEN-1347, go-live OPEN-1031): entry only, nothing enrolled, NO timing, NO cloud-list entry. Written by hand in the shape of the new-jurisdiction output (nj, OPEN-1295) from the 2026-10-31 probe (notes/probe-all-20261031/ct on notes/ops-handoff; RED, gate D FTPError on ftp://ftp.cga.ct.gov/pub/data/committee.csv) and the scraper on openstates-scrapers origin/main (scrapers/ct). The 12-05 prod read (notes/reply-ct-ftp-rule-shapes-and-listing-probe-read-20261205.md, probe v114 RED, same gate D failure) says the scrapers task's FTP rule covers a different address than ftp.cga.ct.gov, so a first scrape would fail at the FTP read until Ramon adds the rule (OPEN-1041). This entry does NOT make Connecticut scrapable or approved
 ct:
   name: Connecticut
-  status: scraping
+  status: live   # OPEN-1031: switch-on (HELD DRAFT, Ramon's own go naming Connecticut); was scraping. Also sets legbot_replica true below, the same line as held draft #766: 'LegBot ON with the switch-on' (Ramon 2026-12-14, as relayed by the PM)
   scraper_module: ct      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ct/government"
   scrape:
@@ -2759,7 +2759,7 @@ ct:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1347: none, from probe gate B ("WAF resilience profile: none", 10-31) and the scraper source (no cookie, no credentials). Not re-tested here. Both dry scrapes failed at the FTP read, not at a block; the 12-01 v114 save of https://www.cga.ct.gov/asp/menu/legdownload.asp got status 200
