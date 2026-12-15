@@ -388,10 +388,7 @@ def test_search_refresh_is_on_for_every_live_state():
     separate, paid flag and is not asserted here."""
     with open(DEFAULT_MANIFEST_PATH) as f:
         data = yaml.safe_load(f)
-    # Arkansas is live but its search flag rides held PR #733 (Ramon's public date 2026-12-20). Delete this one-entry
-    # exemption when #733 merges; the flag may be true before then (nothing here asserts it false).
-    held_for_their_own_pr = {"ar"}
-    live = [c for c, e in data.items() if e["status"] == "live" and c not in held_for_their_own_pr]
+    live = [c for c, e in data.items() if e["status"] == "live"]
     assert len(live) > 20, live  # guards against a loader or filter that returns nothing
     missing = [c for c in live if data[c]["enrollment"]["search_refresh"] is not True]
     assert not missing, f"live states without search_refresh true: {missing}"

@@ -2932,7 +2932,7 @@ ar:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ar-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true     # OPEN-1022 (Ramon 2026-12-16): index the pre-filed bills now; embedding stays false (held #733)
     embedding: true
     cloud_path: true
     api_smoke_test: false
