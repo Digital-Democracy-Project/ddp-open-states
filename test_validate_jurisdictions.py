@@ -689,20 +689,20 @@ def test_connecticut_is_a_live_entry_with_legbot_on():
     assert (ct["chambers"]["upper"], ct["chambers"]["lower"]) == ("Senate", "House")
 
 
-def test_new_jersey_is_a_scraping_entry_and_nothing_further():
-    """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held-draft PR #672 sets it. The hold (no rollout before the
+def test_new_jersey_is_a_live_entry_with_legbot_on():
+    """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held switch-on draft sets it (status live, legbot_replica true; no replica_routing key since OPEN-1328). The hold (no rollout before the
     people load and Ramon's go naming New Jersey) is a process hold, NOT a manifest property: this asserts the configuration
-    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot
-    (legbot_replica) included (Ramon 2026-12-08: New Jersey LegBot stays OFF until 2027 bills), plus
+    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off;
+    legbot_replica is on (Ramon 2026-12-12, OPEN-1029 comment 32345: "Switch it on with Minnesota"; supersedes his 12-08 LegBot-off), plus
     the inputs Ramon accepted 2026-12-08."""
     nj = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["nj"]
-    assert nj["status"] == "scraping"
+    assert nj["status"] == "live"
     assert nj["archive"]["enabled"] is True
     assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nj["enrollment"]) == 8
     on = {k for k, v in nj["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
-    assert nj["enrollment"]["legbot_replica"] is False
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert "replica_routing" not in nj["enrollment"]
     assert nj["waf"]["profile"] == "none" and nj["waf"]["fargate_safe"] is True
     assert nj["quality"]["diff_cleaner"] == "none"
     assert (nj["chambers"]["upper"], nj["chambers"]["lower"]) == ("Senate", "Assembly")
