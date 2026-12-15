@@ -2788,7 +2788,7 @@ ct:
 # hand-written from the Fargate probes (10-31 RED: key missing; v110 and v112 YELLOW: gates A, C, D, I pass; prod notes 5417ca9 and 27afd83) on 2026-12-01 (OPEN-1176). new-jurisdiction could not be used: the only saved result.json is the 10-31 RED one (gate A failed at import, so gate B recorded nothing); values below are checked against the scraper code at scrapers main.
 dc:
   name: District of Columbia
-  status: live   # OPEN-1070: switch-on (HELD DRAFT, Ramon's own go naming District of Columbia); was scraping
+  status: live   # OPEN-1070: switch-on (Ramon said "DC" 2026-12-15: live after broker release 2 and the Ward 4 row ended); was scraping
   scraper_module: dc      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/district:dc/government"
   scrape:
@@ -2811,7 +2811,7 @@ dc:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no dc-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: D.C. goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false
