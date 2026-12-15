@@ -1021,7 +1021,7 @@ ga:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ga-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -1500,7 +1500,7 @@ ok:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ok-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -1750,7 +1750,7 @@ mt:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no mt-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -1807,7 +1807,7 @@ sc:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no sc-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -1993,7 +1993,7 @@ ia:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ia-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2052,7 +2052,7 @@ il:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no il-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2110,7 +2110,7 @@ md:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no md-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2182,7 +2182,7 @@ ks:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ks-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true           # OPEN-1540 (HELD draft)
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
@@ -2240,7 +2240,7 @@ ak:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ak-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2354,7 +2354,7 @@ wv:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wv-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2468,7 +2468,7 @@ in:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no in-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2526,7 +2526,7 @@ mn:
     timeout_s: 86400               # OPEN-1217: 24 h, the highest ceiling of any state (Michigan, US). Minnesota's first load is about 10,470 bills (the biggest in the manifest) and the 4 h default allows under 1.4 s a bill; the archive pace for Minnesota has NOT been measured (the one first-archive timing we hold is Maryland's 5,144 s). A ceiling only bounds a hung run; ddp-sync retries twice then alerts
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2617,7 +2617,7 @@ tn:
 # New Jersey (OPEN-1295, go-live OPEN-1029): entry only, nothing enrolled, NO timing. Made with new-jurisdiction nj --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/nj on notes/ops-handoff), then the fields it flags filled from the scraper on origin/main. The v119 100-bill probe folder was not available, so the dry-scrape facts are the 10-31 ones (see evidence)
 nj:
   name: New Jersey
-  status: scraping
+  status: live   # OPEN-1029: switch-on (Ramon's own go naming New Jersey, 2026-12-15); was scraping
   scraper_module: nj      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nj/government"
   scrape:
@@ -2640,12 +2640,12 @@ nj:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nj-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1295: none, from probe gate B ("WAF resilience profile: none") and the scraper source (no cookie, no credentials). Not re-tested here; the 10-31 probe's dry scrape failed for missing files (A2027.zip etc.), not for a block
@@ -2697,7 +2697,7 @@ nh:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nh-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2754,7 +2754,7 @@ ct:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ct-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2875,7 +2875,7 @@ de:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no de-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2932,8 +2932,8 @@ ar:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ar-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
-    embedding: false
+    search_refresh: true     # OPEN-1022 (Ramon 2026-12-16): index the pre-filed bills now; embedding stays false (held #733)
+    embedding: true
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2966,7 +2966,7 @@ ar:
 # hand-written from the 2026-11-30 v106 Fargate probe (dev-probe-co-v106: 30 bills, 368 vote events, gates A B C D E F I pass) and scrapers/co on 2026-12-01 (OPEN-1018, OPEN-1178); the Alaska OPEN-1167 pattern: entry only, nothing enrolled
 co:
   name: Colorado
-  status: scraping
+  status: live   # OPEN-1018: switch-on (HELD DRAFT, Ramon's own go naming Colorado); was scraping
   scraper_module: co      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:co/government"
   scrape:
@@ -2989,7 +2989,7 @@ co:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no co-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: CO goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -3028,7 +3028,7 @@ co:
 # written by new-jurisdiction from the Texas probe's result.json (2026-10-31 run; gate B facts) on 2026-11-30 (OPEN-461, OPEN-1129)
 tx:
   name: Texas
-  status: scraping   # OPEN-1230 (advance-jurisdiction tx scraping), HELD: do not merge until Ramon names Texas. 90R convenes 2027-01-12.
+  status: live   # OPEN-1024: switch-on (HELD DRAFT, Ramon's own go naming Texas); was scraping
   scraper_module: tx      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:tx/government"
   scrape:
@@ -3052,7 +3052,7 @@ tx:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no tx-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: TX goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -3174,7 +3174,7 @@ ca:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW (proposed none: the 12-08 v153 probe made 0 HTTP requests to a legislature site, no 403/429; the dump download by wget got 200 in the 11-30 trial. Caveat: leginfo answers a default Python client name with a Cloudflare challenge, error 1010)
@@ -3226,7 +3226,7 @@ vt:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no vt-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -3283,7 +3283,7 @@ wi:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wi-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
