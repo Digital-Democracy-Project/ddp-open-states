@@ -662,14 +662,14 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
 
 
 def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
-    """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot,
-    embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
+    """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot (legbot_replica) is the one
+    later addition (HELD draft, Ramon's own go naming California); embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
     ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
     assert ca["status"] == "scraping"
     assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
     assert ca["archive"]["enabled"] is True
     on = {k for k, v in ca["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
 
 
 def test_connecticut_is_a_live_entry_with_legbot_on():
@@ -689,20 +689,20 @@ def test_connecticut_is_a_live_entry_with_legbot_on():
     assert (ct["chambers"]["upper"], ct["chambers"]["lower"]) == ("Senate", "House")
 
 
-def test_new_jersey_is_a_scraping_entry_and_nothing_further():
-    """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held-draft PR #672 sets it. The hold (no rollout before the
+def test_new_jersey_is_a_live_entry_with_legbot_on():
+    """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held switch-on draft sets it (status live, legbot_replica true; no replica_routing key since OPEN-1328). The hold (no rollout before the
     people load and Ramon's go naming New Jersey) is a process hold, NOT a manifest property: this asserts the configuration
-    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot
-    (legbot_replica) included (Ramon 2026-12-08: New Jersey LegBot stays OFF until 2027 bills), plus
+    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off;
+    legbot_replica is on (Ramon 2026-12-12, OPEN-1029 comment 32345: "Switch it on with Minnesota"; supersedes his 12-08 LegBot-off), plus
     the inputs Ramon accepted 2026-12-08."""
     nj = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["nj"]
-    assert nj["status"] == "scraping"
+    assert nj["status"] == "live"
     assert nj["archive"]["enabled"] is True
     assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nj["enrollment"]) == 8
     on = {k for k, v in nj["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
-    assert nj["enrollment"]["legbot_replica"] is False
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert "replica_routing" not in nj["enrollment"]
     assert nj["waf"]["profile"] == "none" and nj["waf"]["fargate_safe"] is True
     assert nj["quality"]["diff_cleaner"] == "none"
     assert (nj["chambers"]["upper"], nj["chambers"]["lower"]) == ("Senate", "Assembly")
