@@ -2445,7 +2445,7 @@ oh:
 # OPEN-1085: Indiana, status probing (HOLD: nothing enrolled; a draft for review, no go given). Hand-written on the new-jurisdiction shape because the v111 probe's result.json is on the production host.
 in:
   name: Indiana
-  status: scraping
+  status: live   # OPEN-1085: switch-on (HELD DRAFT, Ramon's own go naming Indiana); was scraping
   scraper_module: in      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:in/government"
   scrape:
@@ -2473,7 +2473,7 @@ in:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true   # OPEN-1085: Ramon 2026-12-14 'Turn it on with the switch-on'; was false
     broker_bill_event_signal: false
   waf:
     profile: cookie_provider  # OPEN-1569 (HELD DRAFT, effective only after a cloud route is proven): the OPEN-1566 pilot got 10/10 roll-call PDFs at 15 s from a Mac browser (human pace, nothing proven from a cloud address); OPEN-1567 adds in to core RESILIENCE_PROFILES and must merge first (the drift check compares both ways). The SCRAPE reads api.iga.in.gov and needs no cookie. Was none (Ramon 12-08 pop-up value; the v111 probe saw no 401, 403, 429 or challenge on the API)

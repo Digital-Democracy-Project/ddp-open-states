@@ -708,20 +708,20 @@ def test_new_jersey_is_a_scraping_entry_and_nothing_further():
     assert (nj["chambers"]["upper"], nj["chambers"]["lower"]) == ("Senate", "Assembly")
 
 
-def test_indiana_is_a_scraping_entry_and_nothing_further():
-    """OPEN-1085: the Indiana entry as the held-draft PR #666 sets it. The hold (no rollout before the people load and
+def test_indiana_is_a_live_entry_with_legbot_on():
+    """OPEN-1085: the Indiana entry as the held switch-on draft sets it (status live; was scraping under #666). The hold (no rollout before the people load and
     Ramon's go naming Indiana) is a process hold, NOT a manifest property: this asserts the configuration only. It checks
-    the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot (legbot_replica)
-    included (Ramon 2026-12-08: Indiana's 2026 short-session bills get no LegBot; only 2027 bills),
+    the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that legbot_replica is on (Ramon 2026-12-14: 'Turn it on with the switch-on'; it only allows
+    hand-started runs on the closed 2026 session and picks up 2027 bills once they exist) and every other enrollment switch stays off,
     plus the inputs Ramon accepted 2026-12-08."""
     ind = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["in"]
-    assert ind["status"] == "scraping"
+    assert ind["status"] == "live"
     assert ind["archive"]["enabled"] is True
     assert ind["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ind["enrollment"]) == 8
     on = {k for k, v in ind["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
-    assert ind["enrollment"]["legbot_replica"] is False
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert ind["enrollment"]["legbot_replica"] is True
     assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1681: true so the archive does not require a published cookie file (Florida shape)
     assert ind["quality"]["diff_cleaner"] == "clean_in_text"  # OPEN-1687: core main has _clean_in_text (OPEN-1674); was none
     assert (ind["chambers"]["upper"], ind["chambers"]["lower"]) == ("Senate", "House of Representatives")
