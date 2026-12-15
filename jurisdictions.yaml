@@ -2182,7 +2182,7 @@ ks:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ks-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true           # OPEN-1540 (HELD draft)
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
@@ -2468,7 +2468,7 @@ in:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no in-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2640,7 +2640,7 @@ nj:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nj-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2697,7 +2697,7 @@ nh:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no nh-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2754,7 +2754,7 @@ ct:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ct-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
