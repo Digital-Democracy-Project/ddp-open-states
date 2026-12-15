@@ -381,15 +381,17 @@ def test_real_manifest_matches_known_live_config_values():
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
 
-def test_search_refresh_is_on_for_the_live_states_that_vote_bot_search_must_find():
-    """OPEN-1022: the bill search table (what VoteBot's search reads) is filled by ddp-sync's post-archive hook only for
-    states whose enrollment.search_refresh is true. Kansas, Indiana, New Hampshire, Connecticut, New Jersey, Montana, Vermont and Illinois are live,
-    so their bills must be found. `embedding` is a separate, paid flag and is not asserted here."""
+def test_search_refresh_is_on_for_every_live_state():
+    """OPEN-1022 (Ramon, 2026-12-16): the bill search table (what VoteBot's search reads) is filled by ddp-sync's post-archive
+    hook only for states whose enrollment.search_refresh is true, and a live state's bills must be found. The rule is derived
+    from the manifest, not a hand list: any state that goes live must set the flag in the same change. `embedding` is a
+    separate, paid flag and is not asserted here."""
     with open(DEFAULT_MANIFEST_PATH) as f:
         data = yaml.safe_load(f)
-    for code in ("ks", "in", "nh", "ct", "nj", "mt", "vt", "il"):
-        assert data[code]["status"] == "live", code
-        assert data[code]["enrollment"]["search_refresh"] is True, code
+    live = [c for c, e in data.items() if e["status"] == "live"]
+    assert len(live) > 20, live  # guards against a loader or filter that returns nothing
+    missing = [c for c in live if data[c]["enrollment"]["search_refresh"] is not True]
+    assert not missing, f"live states without search_refresh true: {missing}"
 
 
 def test_search_refresh_is_never_on_for_a_state_that_is_not_live():

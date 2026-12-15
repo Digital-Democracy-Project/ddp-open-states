@@ -1021,7 +1021,7 @@ ga:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ga-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -1500,7 +1500,7 @@ ok:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ok-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -1807,7 +1807,7 @@ sc:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no sc-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -1993,7 +1993,7 @@ ia:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ia-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2110,7 +2110,7 @@ md:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no md-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2240,7 +2240,7 @@ ak:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ak-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2354,7 +2354,7 @@ wv:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wv-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2526,7 +2526,7 @@ mn:
     timeout_s: 86400               # OPEN-1217: 24 h, the highest ceiling of any state (Michigan, US). Minnesota's first load is about 10,470 bills (the biggest in the manifest) and the 4 h default allows under 1.4 s a bill; the archive pace for Minnesota has NOT been measured (the one first-archive timing we hold is Maryland's 5,144 s). A ceiling only bounds a hung run; ddp-sync retries twice then alerts
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2875,7 +2875,7 @@ de:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no de-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2932,7 +2932,7 @@ ar:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ar-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -3283,7 +3283,7 @@ wi:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no wi-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true
     embedding: false
     cloud_path: true
     api_smoke_test: false
