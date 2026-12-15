@@ -3174,7 +3174,7 @@ ca:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW (proposed none: the 12-08 v153 probe made 0 HTTP requests to a legislature site, no 403/429; the dump download by wget got 200 in the 11-30 trial. Caveat: leginfo answers a default Python client name with a Cloudflare challenge, error 1010)
