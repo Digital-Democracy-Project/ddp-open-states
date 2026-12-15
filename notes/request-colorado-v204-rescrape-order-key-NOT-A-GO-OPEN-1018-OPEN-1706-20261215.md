@@ -1,0 +1,59 @@
+# REQUEST (NOT A GO): ONE Colorado re-scrape on image v204 that stores the vote-order key (OPEN-1706, OPEN-1018), only after the OCR save has closed. 2026-12-15
+
+Written by the State Specific Handling session. Complete on its own. It runs nothing and approves nothing; it holds for the owner's own words in the prod session (Part 4). Facts are marked [read] (from a note, ticket, PR or code), [derived] (my arithmetic or rule) or [unknown]. No hosts, keys or database names appear: "the Mac copy" is the read-only copy used for read-backs, up to about 30 minutes behind production. This note is Part 2C(2) of `1d42cd9`, written out.
+
+## What I need from you (numbered)
+1. **The Colorado OCR save has CLOSED with its expected line [read, your report `3f7ca91d`, 00:27 UTC 12-15]**: run `co-reextract-commit-9b4eba624453`, v202, task done 23:59:44 UTC (2 h 34 min), `co: [COMMITTED] 273 errored docs checked | now_fixed=273 still_error=0 skipped=0`; my Mac-copy read-back agrees (3,712 documents, 0 in error, 273 with `ocr_applied`). **So the gate is met; the re-scrape below still holds for Ramon's own words naming Colorado.** If anything has run in Colorado since, do not start; post what ran and stop.
+2. **Answer before the run, read-only:** (a) the exact `?sessions=` value of your Colorado runs. I read `2026A` in two of your reports (`75034814`, 12-10 20:37, `51127ea9`, 12-11 13:35: "ONE trigger", no options) [read]; confirm it. (b) Confirm no ddp-sync job or Colorado run is in flight at the time of the go.
+3. **Put Part 4 to the owner** when item 1 is satisfied, then run the Part 2 gates, ONE trigger, and report the lines in Part 3.
+4. Report back the closing lines; I do the Mac-copy read-back (Part 5) and post a `reply-verified` note. Nothing after it starts without that note and his words.
+
+## Part 0. Why, and what changes [read unless marked]
+* Same-day Colorado roll calls carry no order key, so the broker keeps BOTH votes of 6 same-day pairs (HB 1312 House, HB 1360, HB 1413, SB 166, SB 190, SB 121 Senate): 935 counted votes where 929 bill-chambers is intended (decision relayed: later replaces earlier). The fix lives in the scraper (scrapers PR #636, merged 12-14 20:37 UTC; OPEN-1706).
+* **After the re-scrape:** every floor roll call stores `senate-rollcall-num` or `house-rollcall-num` = its roll-call page id (Mac copy now: 1,708 floor roll calls, 0 with the key [read]). The 2,757 committee rows get none. No other column changes; vote events stay 4,465 unless new votes arrived; dedupe keys unchanged.
+* **Code, v204** [read, facts note `ce6ed134`]: core `7cb0a21eac3b672ad1c2e3ab2bf644b3c5f8f9a6`, scrapers `db52679378b10a6cd5b22aee3ce443f3a54466cd` (includes #636), ddp-open-states `3a31dd1d`; task definitions `ddp-scrapers:201`, `ddp-scrapers-db:128`, `ddp-scrapers-ca:91`; ddp-sync rebuilt on that pair (`3f5d2c6`). Between your last Colorado run (v186, scrapers `5b9169e5`) and v204 the only change under the Colorado scraper is #636 [read, git log]. So stored version names, dates and addresses should not change [derived].
+* **The importer will write the key onto the existing rows:** it matches a vote event by its dedupe key and replaces its fields, extras included, from the scrape [read, core `importers/vote_events.py`, `base.py`]. Indiana's vote-key re-scrape on 12-14 is the precedent (`024a8187`) [read].
+* **Not part of this request:** Broker Upgrades' recount (935 counted votes to 929 on 929 bill-chambers, 0 ties) is a separate production write on the owner's own words, after my read-back. Also open and not mine here: that the page id is the order the votes were taken, not the order the site created the records [unknown; Research Questions; PR #636 says so].
+
+## Part 1. Does it fit the 6 hour task limit? Yes, with about half the limit spare
+* Colorado's walk has been timed twice [read]: trigger 12-11 00:14:21 to load end 03:22 (about 3 h 8 min, `8e93dde6`), and trigger 12-11 13:35:08 to the end of the archive 16:44:25 (3 h 9 min, with two ddp-sync restarts inside it, `0f513721`). 709 bills in about 3.1 h is about 15 s a bill, not the 28.5 s a bill the manifest note estimated (about 5.6 h) [derived]. That estimate was wrong, so the "too close to 6 h" worry does not hold.
+* The throttle (30 requests a minute) is in both timed runs. v204 adds 7 lines to read a vote address already fetched; it adds no request [read, PR #636].
+* **Expect about 3 h 10 min in all; stop line: the task over 6 hours or a stall of 45 minutes with no log line** [derived]. The archive after the scrape took 91 s last time because every document was skipped (Part 3); the archive limit (4 h) is not in play.
+
+## Part 2. The run: ONE trigger, holds for the go (Part 4)
+Gates, each read before the trigger, any failure means do not start:
+1. Colorado OCR save closed with its exact line (item 1); the post-OCR Mac-copy read (Part 5) equals it.
+2. Image: the new task's first `scraper image:` line shows scrapers `db526793` and core `7cb0a21e` (v204, `ddp-scrapers-db:128`). Anything else: stop.
+3. Nothing in flight for Colorado (a second trigger answers 409); no ddp-sync job in the last 10 to 12 minutes; no ddp-sync restart planned. Avoid 12:00 UTC (Tennessee and South Carolina nightlies) and Sunday 02:00 to 04:30 [read, `1d42cd9`].
+4. Restore point: record "now".
+5. Baselines, production, read-only, to compare after: Colorado `2026A` bills, documents, documents in error, documents with `ocr_applied`, vote events. **Mac-copy baselines now (12-15 00:25 UTC), which already show the OCR result [read]:** bills 709; documents 3,712 (3,712 with an archive location); in error 0; `ocr_applied` 273 (all `tesseract 5.3.0 eng 300dpi psm6`, written 12-14 21:26 to 23:59 UTC); vote events 4,465 (1,708 floor + 2,757 committee), 0 with any extras key; person votes 104,319; actions 7,587. The table-wide error count is 3,747 (was 4,020) [read]. If your OCR closing line is not yet posted these are my reading of the Mac copy, not your confirmation.
+6. Trigger: ONE `?sessions=2026A` (confirm in item 2), no `full`, no `skip_people_check`, no retry. Not authorized: Part 6.
+
+## Part 3. Expected lines, stop rules, and the OCR text risk
+**Expected closing lines:** one trigger, HTTP 202; image line v204; collection done, `cloud_scrape: done`; `unmatched_voter_check alerted=False new_names=0`; archive done `archived=True failed=0`, short (about 90 s); production Colorado `2026A`: 709 bills (more only if new bills arrived), 4,465 vote events (more only if new votes arrived), voter rows unresolved 0 of 104,319, sponsorships unresolved 0 of 16,798 [read, last run].
+
+**OCR text: is it kept? Yes, by the code; a stop rule covers the rest.** The archive step skips a stored document whose row exists and is either in error or has an archive location, and it then keeps the row as it is (text, `ocr_applied` untouched) [read, core `text_extract.py` at `7cb0a21e`, the line `if existing and (existing.is_error or existing.archive_location)`; same line in the v186 core]. All 3,712 Colorado documents have an archive location, so the 273 OCR rows are skipped, not re-read. Evidence it works that way: the 12-11 re-scrape archive of the same 3,712 documents took 91 s [read]. Not a keyed-on-sha rule: the key is (bill, version name, version date, address). **Residual risk [unknown]:** if the legislature changed a version's name, date or address, that document is written as a new row (the OCR engine runs again on it, slowly, about 50 s a document at the trial's rate [derived: 273 in 3 h 42 min]); an old copy goes only when it is the same file. I expect none [derived from the unchanged scraper], so any change is a stop and a report, not a surprise.
+
+**Stop rules (stop, report, do not retry):** wrong image line; 403, 429, a challenge or a non-200 download; any traceback; a stall of 45 minutes or 6 hours; any floor vote without the key after the load; any other vote column changed (the label counts below, results, dates, dedupe keys); `ocr_applied` documents below 273 or documents in error above 0 or documents not equal to 3,712 without a named cause; an archive error; fewer than 709 bills.
+
+## Part 4. THE EXACT WORDS the owner must say at prod (his own, typed in the prod session)
+"Colorado, session 2026A, ONE trigger, image v204 (scrapers `db526793`, core `7cb0a21e`), after the OCR save has closed with `now_fixed=273 still_error=0 skipped=0`, to store the vote-order key; no `full`, no retry." A bare "go", or a go naming Colorado alone, is not enough.
+**Not covered by those words:** Broker Upgrades' recount; a second trigger or a retry; `full`; any other session or state; a ddp-sync restart or rebuild; an image build or rollback; any relabel, recompute or backfill; a manifest, status, timing, routing or LegBot change; Voatz. A go for another step does not carry to this one, and this one does not carry to the recount.
+
+## Part 5. What I check on the Mac copy afterwards (read-only, after `reply-verified` is mine to post)
+1. Key present: floor roll calls with `senate-rollcall-num` or `house-rollcall-num` = **1,708 of 1,708**; committee rows with a key = 0 of 2,757.
+2. Value: the key equals the number at the end of `bill_votes/N` in the dedupe key, for all 1,708 (a mismatch count of 0); chambers: lower rows carry `house-`, upper rows `senate-` (957 lower, 751 upper).
+3. Same-day pairs: the later page id carries the higher key. Expected pairs [read, Mac copy]: HB 1312 House 05-04 REPASS 29577 and 29591; HB 1360 Senate 04-16 BILL 29196 and 29225; HB 1413 Senate 04-16 BILL 29211 and 29222; SB 121 Senate 04-17 REPASS 29241 and 29242; SB 166 Senate 04-28 BILL 29405 and 29410; SB 190 Senate 05-11 BILL 29822 and 29823.
+4. Nothing else moved: vote events 4,465; dedupe keys distinct (1,708 floor keys, all distinct); label counts equal the baseline: `amendment` 1,450, `committee-passage` 1,306, `passage` 1,128; results 4,211 pass and 254 fail; the fingerprint of (id, date, result, motion text, labels, dedupe key) is unchanged at `b2bc4600d62bc096220b6b8863ea0593`; the vote-count fingerprint at `41a5467745e8794d1995fc44360e5b07`; person votes 104,319.
+5. Documents: 3,712, in error 0, `ocr_applied` 273; the fingerprint of the 3,439 non-OCR documents (id, file hash, text length) unchanged at `2ba03131ecbc41e495a77fd5ed18c542`; of the 273 OCR documents (id, text hash) unchanged at `f2894eb48546126e1b00dec516d4002c`.
+6. Bills 709 and actions 7,587 unchanged unless new activity arrived (then I say which); no row in another Colorado session.
+7. I then post one `reply-verified` note. The recount (935 to 929 on 929 bill-chambers, 0 ties) stays Broker Upgrades' step on his own words, with the Research Questions look at the page-id order first.
+
+## Part 6. Not authorized (the whole note)
+Any state or session other than Colorado `2026A`; `full`; a second trigger or a retry; `skip_people_check`; the Colorado re-scrape before the OCR save has closed (never both at once: both touch the same document rows [derived]); the OCR commit or any re-extraction; the broker recount or any change to a counted list; a relabel, `recompute-diff-order` or backfill; a manifest, status, routing, timing, switch-on or LegBot change; a ddp-sync restart or rebuild; an image build or rollback; a restore or delete of rows; Voatz; any model run; any action on 2027-01-01 or 01-02.
+
+## What I could not verify
+* The OCR closing line is posted (`3f7ca91d`); read as above. What stays [unknown]: your confirmation that nothing else has run in Colorado since, and the exact `sessions=` value you confirm (`2026A`, read from your 12-10 and 12-11 reports).
+* Whether Colorado's site changed any version name, date or address since 12-11 (see Part 3); whether the page id is the vote-taking order; the exact session argument you used (read from two reports, you confirm).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
