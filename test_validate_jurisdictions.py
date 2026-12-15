@@ -672,6 +672,24 @@ def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
     assert on == {"people_refresh", "cloud_path"}
 
 
+def test_tennessee_is_a_live_entry():
+    """OPEN-1026 (held switch-on draft): the Tennessee entry with `status: live`. The hold (no rollout before Ramon's own go naming
+    Tennessee and the conditions in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
+    The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding, search,
+    the QA sweep, the smoke test and the broker event signal stay off. The LegBot flag is left as main has it (true)."""
+    e = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["tn"]
+    assert e["status"] == "live"   # OPEN-1026: the switch-on draft; was scraping
+    assert e["archive"]["enabled"] is True
+    assert e["scrape"]["load_on_fargate"] is True
+    assert len(e["enrollment"]) == 8
+    on = {k for k, v in e["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert "replica_routing" not in e["enrollment"]
+    assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
+    assert e["quality"]["diff_cleaner"] == "none"
+    assert (e["chambers"]["upper"], e["chambers"]["lower"]) == ("Senate", "House of Representatives")
+
+
 def test_connecticut_is_a_live_entry_with_legbot_on():
     """OPEN-1031 (entry OPEN-1347): the Connecticut entry as the held-draft PR #675 sets it. The hold (no rollout before the
     people load and Ramon's go naming Connecticut) is a process hold, NOT a manifest property: this asserts the configuration
