@@ -650,12 +650,21 @@ def _govbot_latest_action_description(actions):
     than trusting array order -- govbot's own actions do appear chronological in
     practice, but nothing in the schema guarantees it, and getting this wrong would
     silently corrupt the one field compare_bills() diffs most often.
-    Among actions on the same date the LAST one in file order wins (OPEN-1339): the
-    file is chronological within a day, and plain max() returns the FIRST of equal
-    keys, which made ~700 of Alaska's 856 bills show a false "latest_action differs"."""
+    Among actions on the same date the file's own direction decides. OPEN-1339: Alaska's
+    files are chronological within a day, so the LAST of equal dates is the latest (plain
+    max() returns the FIRST, which made ~700 of Alaska's 856 bills show a false "latest_action
+    differs"). OPEN-1726: Nebraska's files are newest first, so there the FIRST of equal
+    dates is the latest (the last-wins rule made 570 of 1,847 NE bills differ). Direction is
+    read from the file: dates only ever going down => newest first; otherwise (ascending, mixed, or
+    only one date, nothing to read) => the OPEN-1339 last-wins rule."""
     if not actions:
         return ""
-    _, latest = max(enumerate(actions), key=lambda ia: (ia[1].get("date") or "", ia[0]))
+    dates = [a.get("date") or "" for a in actions]
+    newest_first = any(b < a for a, b in zip(dates, dates[1:])) and not any(
+        b > a for a, b in zip(dates, dates[1:])
+    )
+    sign = -1 if newest_first else 1
+    _, latest = max(enumerate(actions), key=lambda ia: (ia[1].get("date") or "", sign * ia[0]))
     return latest.get("description") or ""
 
 

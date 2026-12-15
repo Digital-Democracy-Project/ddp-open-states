@@ -707,14 +707,53 @@ def test_govbot_latest_action_same_day_takes_last_in_file_order():
 
 
 def test_govbot_latest_action_same_day_all_equal_dates_takes_last():
-    """OPEN-1339: SR 3 shape -- every action on one day, plus an out-of-order earlier
-    entry after them in the file must not win over the last same-day one."""
+    """OPEN-1339: SR 3 shape -- every action on one day (a single date, so no direction
+    to read): the file's last one wins."""
     actions = [
         {"date": "2026-07-11T00:00:00+00:00", "description": "Transmitted to Governor"},
         {"date": "2026-07-11T00:00:00+00:00", "description": "PERMANENTLY FILED 7/11 SENATE RESOLVE 3"},
-        {"date": "2026-07-01T00:00:00+00:00", "description": "older, listed last"},
     ]
     assert _govbot_latest_action_description(actions) == "PERMANENTLY FILED 7/11 SENATE RESOLVE 3"
+
+
+def test_govbot_latest_action_single_action():
+    actions = [{"date": "2026-07-11T00:00:00+00:00", "description": "only"}]
+    assert _govbot_latest_action_description(actions) == "only"
+
+
+def test_govbot_latest_action_ascending_file_with_out_of_order_tail_takes_last_of_day():
+    """OPEN-1726: an ascending file (Alaska shape) with one stray older entry at the end
+    still has an ascent, so it is not read as newest-first."""
+    actions = [
+        {"date": "2026-07-11T00:00:00+00:00", "description": "Transmitted to Governor"},
+        {"date": "2026-07-12T00:00:00+00:00", "description": "first of last day"},
+        {"date": "2026-07-12T00:00:00+00:00", "description": "last of last day"},
+        {"date": "2026-07-01T00:00:00+00:00", "description": "older, listed last"},
+    ]
+    assert _govbot_latest_action_description(actions) == "last of last day"
+
+
+def test_govbot_latest_action_newest_first_file_takes_first_of_last_day():
+    """OPEN-1726: Nebraska LB 1000 shape -- the file is newest first, so among the
+    equal-date actions of the last day the FIRST one is the latest."""
+    actions = [
+        {"date": "2026-04-17T00:00:00+00:00", "description": "Provisions amended into LB965 by AM3012"},
+        {"date": "2026-04-17T00:00:00+00:00", "description": "Indefinitely postponed"},
+        {"date": "2026-02-24T00:00:00+00:00", "description": "Notice of hearing"},
+        {"date": "2026-02-24T00:00:00+00:00", "description": "Referred to Committee"},
+        {"date": "2026-01-10T00:00:00+00:00", "description": "Date of introduction"},
+    ]
+    assert _govbot_latest_action_description(actions) == "Provisions amended into LB965 by AM3012"
+
+
+def test_govbot_latest_action_newest_first_resolution_pair():
+    """OPEN-1726: Nebraska LR 502 shape, two actions on two days, newest first."""
+    actions = [
+        {"date": "2026-04-17T00:00:00+00:00", "description": "President/Speaker signed"},
+        {"date": "2026-04-17T00:00:00+00:00", "description": "Adopted"},
+        {"date": "2026-03-01T00:00:00+00:00", "description": "Introduced"},
+    ]
+    assert _govbot_latest_action_description(actions) == "President/Speaker signed"
 
 
 def test_govbot_latest_action_empty_list_returns_empty_string():
