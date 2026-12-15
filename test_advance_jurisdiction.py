@@ -215,7 +215,7 @@ def test_live_on_an_already_live_state_with_the_search_fill_off_repairs_it_and_a
 
 
 def test_live_leaves_a_documented_embedding_exemption_alone(monkeypatch):
-    """OPEN-1724: a state in EMBEDDING_EXEMPT (NC: OPEN-331) keeps embedding as it is; the validator allows it."""
+    """OPEN-1724: a state in EMBEDDING_EXEMPT (a synthetic one here; the real mapping is empty since OPEN-1724) keeps embedding as it is; the validator allows it."""
     monkeypatch.setitem(aj.EMBEDDING_EXEMPT, "pa", "OPEN-0")
     live, changes, _, error = aj.advance(aj.advance(MANIFEST, "pa", "scraping")[0], "pa", "live")
     assert error is None and "enrollment.embedding: False -> True" not in changes

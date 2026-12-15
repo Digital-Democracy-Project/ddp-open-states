@@ -48,7 +48,7 @@ def _manifest():
     us = _entry(people_refresh=True, search_refresh=True, embedding=True, cloud_path=True, api_smoke_test=True, qa_sweep=False)
     us["scrape"]["timeout_s"] = 4 * 3600
     us["archive"]["timeout_s"] = 24 * 3600
-    nc = _entry(people_refresh=True, search_refresh=True, embedding=False, cloud_path=True, api_smoke_test=False, qa_sweep=False)
+    nc = _entry(people_refresh=True, search_refresh=True, embedding=True, cloud_path=True, api_smoke_test=False, qa_sweep=False)
     # OPEN-462: fl/us keep the default "Test State" name (no branch in CORE_TEXT_EXTRACT_PY below, so
     # their expected diff_cleaner is "none"); nc/al get real display names so the fixture dispatch
     # below (keyed on those exact strings, like the real one) has something to match against.
@@ -76,7 +76,7 @@ REPO_FILES = {
 # (it reads the manifest's status and archive.enabled); openstates_scrape.timing says only WHEN, for some states.
 SYNC_YAML = {
     "openstates_archive": {
-        "knowledge_base_embedding": {"jurisdictions": ["fl", "us"]},
+        "knowledge_base_embedding": {"jurisdictions": ["fl", "nc", "us"]},
         "bill_search_refresh": {"jurisdictions": ["us", "fl", "nc"]},
     },
     "openstates_scrape": {
