@@ -2159,7 +2159,7 @@ md:
 # written by new-jurisdiction ks --from-probe notes/probe-all-20261031/ks/ on 2026-11-29 (OPEN-461, OPEN-980; held draft). Advanced to scraping by OPEN-1540 (HELD draft)
 ks:
   name: Kansas
-  status: scraping   # OPEN-1540 (HELD draft): advanced from probing for ONE first normal scrape; ddp-sync request cf11aa7. Prod's read of the Fargate probe (ddp-sync 47fef98): Cloudflare looks relaxed (YELLOW, gates A/D pass). The cookie route (core #230, ddp-open-states #606) stays held
+  status: live   # OPEN-974: switch-on (HELD DRAFT, Ramon's own go naming Kansas); was scraping (OPEN-1540). 'LegBot ON with the switch-on' (Ramon 2026-12-14, as relayed by the PM) is already in place here: legbot_replica true since #755
   scraper_module: ks      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ks/government"
   scrape:
@@ -2445,7 +2445,7 @@ oh:
 # OPEN-1085: Indiana, status probing (HOLD: nothing enrolled; a draft for review, no go given). Hand-written on the new-jurisdiction shape because the v111 probe's result.json is on the production host.
 in:
   name: Indiana
-  status: scraping
+  status: live   # OPEN-1085: switch-on (HELD DRAFT, Ramon's own go naming Indiana); was scraping
   scraper_module: in      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:in/government"
   scrape:
@@ -2473,7 +2473,7 @@ in:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true   # OPEN-1085: Ramon 2026-12-14 'Turn it on with the switch-on'; was false
     broker_bill_event_signal: false
   waf:
     profile: cookie_provider  # OPEN-1569 (HELD DRAFT, effective only after a cloud route is proven): the OPEN-1566 pilot got 10/10 roll-call PDFs at 15 s from a Mac browser (human pace, nothing proven from a cloud address); OPEN-1567 adds in to core RESILIENCE_PROFILES and must merge first (the drift check compares both ways). The SCRAPE reads api.iga.in.gov and needs no cookie. Was none (Ramon 12-08 pop-up value; the v111 probe saw no 401, 403, 429 or challenge on the API)
@@ -2674,7 +2674,7 @@ nj:
 # written by new-jurisdiction from the 10-31 probe result (notes/probe-all-20261031/nh/result.json on notes/ops-handoff; RED: gate D connection closed) on 2026-12-04 (OPEN-461, OPEN-1300); the v117 probe (dev-probe-nh-20261202-v117) is unread, so nothing from it is in this entry. No timing entry: the first scrape must start inside 21:00 to 06:00 Eastern (a later production go)
 nh:
   name: New Hampshire
-  status: scraping
+  status: live   # OPEN-1030: switch-on (HELD DRAFT, Ramon's own go naming New Hampshire); was scraping. 'LegBot ON with the switch-on' (Ramon 2026-12-14, as relayed by the PM) is already in place here: legbot_replica true since #749
   scraper_module: nh      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nh/government"
   scrape:
@@ -2731,7 +2731,7 @@ nh:
 # Connecticut (OPEN-1347, go-live OPEN-1031): entry only, nothing enrolled, NO timing, NO cloud-list entry. Written by hand in the shape of the new-jurisdiction output (nj, OPEN-1295) from the 2026-10-31 probe (notes/probe-all-20261031/ct on notes/ops-handoff; RED, gate D FTPError on ftp://ftp.cga.ct.gov/pub/data/committee.csv) and the scraper on openstates-scrapers origin/main (scrapers/ct). The 12-05 prod read (notes/reply-ct-ftp-rule-shapes-and-listing-probe-read-20261205.md, probe v114 RED, same gate D failure) says the scrapers task's FTP rule covers a different address than ftp.cga.ct.gov, so a first scrape would fail at the FTP read until Ramon adds the rule (OPEN-1041). This entry does NOT make Connecticut scrapable or approved
 ct:
   name: Connecticut
-  status: scraping
+  status: live   # OPEN-1031: switch-on (HELD DRAFT, Ramon's own go naming Connecticut); was scraping. Also sets legbot_replica true below, the same line as held draft #766: 'LegBot ON with the switch-on' (Ramon 2026-12-14, as relayed by the PM)
   scraper_module: ct      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ct/government"
   scrape:
@@ -2759,7 +2759,7 @@ ct:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1347: none, from probe gate B ("WAF resilience profile: none", 10-31) and the scraper source (no cookie, no credentials). Not re-tested here. Both dry scrapes failed at the FTP read, not at a block; the 12-01 v114 save of https://www.cga.ct.gov/asp/menu/legdownload.asp got status 200
