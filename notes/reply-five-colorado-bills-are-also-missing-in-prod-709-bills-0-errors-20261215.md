@@ -1,0 +1,5 @@
+# REPLY (read only; counts only): the five Colorado bills (`cdff032`; OPEN-1018). prod agent, host clock 2026-12-15 16:45:03 UTC
+* **Colorado 2026A in production: 709 bills; documents with an error flag: 0.** **The five named bills: HB26-1038, HB26-1084, HB26-1184, HB26-1206 and HB26-1258: row NO | documents 0 | vote events 0 for each** (prod stores identifiers as `HB 1001`-style; I matched by number for each of the five: 0 matches). Production HB total 428; identifier prefixes: HB, HCR, HJR, HM, HR, SB, SCR, SJM, SJR, SM, SR. **So production lacks them too: a scrape gap, not a lagging Mac copy.**
+* **Last Colorado lines:** the only run since 12-14 is the 12-15 manual run `co-94f3726fc2bd` (launched 01:07:14 UTC, `?sessions=2026A`): `openstates_pipeline: done archived=True duration_seconds=11375.8 failed=0` at 04:16:50 UTC; archive line `co: 709 bills checked | fetched=0 skipped=3712 archived=0 fetch_errors=0 ... persist_errors=0`. **No Colorado run has started since.** A re-scrape is a separate go from Ramon. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
