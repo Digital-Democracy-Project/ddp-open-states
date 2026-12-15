@@ -381,6 +381,32 @@ def test_real_manifest_matches_known_live_config_values():
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
 
+def test_search_refresh_is_on_for_every_live_state():
+    """OPEN-1022 (Ramon, 2026-12-16): the bill search table (what VoteBot's search reads) is filled by ddp-sync's post-archive
+    hook only for states whose enrollment.search_refresh is true, and a live state's bills must be found. The rule is derived
+    from the manifest, not a hand list: any state that goes live must set the flag in the same change. `embedding` is a
+    separate, paid flag and is not asserted here."""
+    with open(DEFAULT_MANIFEST_PATH) as f:
+        data = yaml.safe_load(f)
+    # Arkansas is live but its search flag rides held PR #733 (Ramon's public date 2026-12-20). Delete this one-entry
+    # exemption when #733 merges; the flag may be true before then (nothing here asserts it false).
+    held_for_their_own_pr = {"ar"}
+    live = [c for c, e in data.items() if e["status"] == "live" and c not in held_for_their_own_pr]
+    assert len(live) > 20, live  # guards against a loader or filter that returns nothing
+    missing = [c for c in live if data[c]["enrollment"]["search_refresh"] is not True]
+    assert not missing, f"live states without search_refresh true: {missing}"
+
+
+def test_search_refresh_is_never_on_for_a_state_that_is_not_live():
+    """The search table has no status filter: a row for a scraping, probing or paused state would show that state's bills
+    in VoteBot's search before its go-live. The hook does not check status either, so the manifest is the only gate."""
+    with open(DEFAULT_MANIFEST_PATH) as f:
+        data = yaml.safe_load(f)
+    for code, e in data.items():
+        if e["enrollment"]["search_refresh"]:
+            assert e["status"] == "live", f"{code} has search_refresh true but status {e['status']}"
+
+
 def test_deepcopy_of_valid_entry_is_still_valid():
     # sanity check on the fixture itself
     entry = copy.deepcopy(_valid_entry())
@@ -708,7 +734,7 @@ def test_connecticut_is_a_live_entry_with_legbot_on():
     assert ct["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ct["enrollment"]) == 8
     on = {k for k, v in ct["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert ct["waf"]["profile"] == "none" and ct["waf"]["fargate_safe"] is True
     assert ct["quality"]["diff_cleaner"] == "none"
     assert (ct["chambers"]["upper"], ct["chambers"]["lower"]) == ("Senate", "House")
@@ -726,7 +752,7 @@ def test_new_jersey_is_a_live_entry_with_legbot_on():
     assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nj["enrollment"]) == 8
     on = {k for k, v in nj["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert "replica_routing" not in nj["enrollment"]
     assert nj["waf"]["profile"] == "none" and nj["waf"]["fargate_safe"] is True
     assert nj["quality"]["diff_cleaner"] == "none"
@@ -764,7 +790,7 @@ def test_indiana_is_a_live_entry_with_legbot_on():
     assert ind["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ind["enrollment"]) == 8
     on = {k for k, v in ind["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert ind["enrollment"]["legbot_replica"] is True
     assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1681: true so the archive does not require a published cookie file (Florida shape)
     assert ind["quality"]["diff_cleaner"] == "clean_in_text"  # OPEN-1687: core main has _clean_in_text (OPEN-1674); was none
@@ -782,7 +808,7 @@ def test_illinois_is_a_live_entry_with_legbot_on():
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(il["enrollment"]) == 8
     on = {k for k, v in il["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert il["enrollment"]["legbot_replica"] is True
     assert il["waf"]["fargate_safe"] is True
     assert il["votes"]["named_votes_source"] == "legiscan"
@@ -801,7 +827,7 @@ def test_new_hampshire_is_a_live_entry_with_legbot_on():
     assert nh["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nh["enrollment"]) == 8
     on = {k for k, v in nh["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert nh["enrollment"]["legbot_replica"] is True
     assert nh["waf"]["fargate_safe"] is True
     assert (nh["chambers"]["upper"], nh["chambers"]["lower"]) == ("Senate", "House of Representatives")
@@ -838,7 +864,7 @@ def test_kansas_is_a_live_entry_with_legbot_on():
     assert ks["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ks["enrollment"]) == 8
     on = {k for k, v in ks["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert ks["enrollment"]["legbot_replica"] is True
     assert ks["waf"]["profile"] == "none" and ks["waf"]["fargate_safe"] is True
     assert (ks["chambers"]["upper"], ks["chambers"]["lower"]) == ("Senate", "House of Representatives")
