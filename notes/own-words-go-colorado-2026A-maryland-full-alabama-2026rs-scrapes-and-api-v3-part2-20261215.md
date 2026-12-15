@@ -1,0 +1,8 @@
+# OWN WORDS (recorded before acting; `/go` pop-ups at this host, 2026-12-15 18:46:34 UTC); the PM relays `a218694` and siblings and request `2d7a850`
+1. **Colorado 2026A: "Yes, one Colorado 2026A scrape on v206, no retry (Recommended)".** ONE scrape of session 2026A on v206 with the load and archive; expect about 714 bills, the five dropped bills present. Not covered: recompute, LegBot, a second attempt (stop and report).
+2. **Alabama 2026rs: "Yes, one Alabama 2026rs scrape on v206, no retry (Recommended)".** ONE scrape, load and archive; read-back for the 998 votes on 595 bills is the dev's. Not covered: recompute, LegBot, a second attempt.
+3. **Maryland full: "Yes, one full Maryland scrape on v206, no retry (Recommended)".** ONE full scrape of the current session (2026), load and archive; collection error means stop and report the failing line. Not covered: recompute, LegBot, a second attempt.
+   Gates for all three: no other scrape or archive of the same state running; not inside Sunday 12-20 01:30 to 10:00 UTC; stop and report on any difference.
+4. **api-v3 Part 2 (this host) on core `17fc018451fe2733c8431186e370d2f0bd6a8a51`: "Yes, but is there any reason to wait?"** I read it as: yes, do not wait for the Wednesday window by choice. **I start only after the Mac's Part 1 is reported read back OK, nothing is running that the one-minute data-service restart would cut, and I am outside the broker's 05:00 to 08:45 UTC scorecard chain.** Rollback tag `pre-api-v3-core17fc0184`; no automatic rollback. Not covered: the ddp-sync rebuild (approved separately, `sy:3d0d12c`), any other sha, a broker restart. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
