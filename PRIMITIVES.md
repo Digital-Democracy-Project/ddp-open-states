@@ -2495,7 +2495,7 @@ scope line was deliberate, not an oversight.
   left is `openstates_scrape.timing`, which must name only states the manifest scrapes (a timing entry for a paused,
   probing or unknown state is drift); a ddp-sync with no `timing` map is an error (exit 2), not a pass. Run in CI against
   ddp-sync's `main`. A source it cannot parse is an error (exit 2), never a pass. `--matrix` prints
-  who is enrolled in what. **OPEN-331 (2026-10-21) resolved the gaps it first showed:** NC now refreshes its people, is in the boot smoke test and the QA sweep (it had been missing from all three because the hand-kept lists predated it); MA joined the smoke test. What is still off is **deliberate and written beside the flag in `jurisdictions.yaml`**: NC `embedding` (waits for its knowledge-base backfill), MA `search_refresh` and `embedding` (MA is not routed to the replica yet, BROKER-16), and AL's search, embedding, cloud path and smoke test (paused).
+  who is enrolled in what. **OPEN-331 (2026-10-21) resolved the gaps it first showed:** NC now refreshes its people, is in the boot smoke test and the QA sweep (it had been missing from all three because the hand-kept lists predated it); MA joined the smoke test. What is still off is **deliberate and written beside the flag in `jurisdictions.yaml`** (NC `embedding` was one until OPEN-1724 turned it on, sessions 2025 and 2025E1): MA `search_refresh` and `embedding` (MA is not routed to the replica yet, BROKER-16), and AL's search, embedding, cloud path and smoke test (paused).
   For this repo's own scripts that is no longer a comparison (OPEN-327): `activate.sh`,
   `run-people-refresh.sh`, `start-os-api.sh`, `run-scrape.sh` and `quality_check.py` **derive** their lists
   from the manifest, and the drift check's job for them is to fail (exit 2) if one stops deriving or grows a
@@ -2852,7 +2852,7 @@ without it. Two pieces make that impossible now:
 - **OPEN-1724 (Ramon, 2026-12-15, about the paid knowledge-base embedding: "NO! These never should have been off in the first
   place."; chosen: "On automatically when a state is live"): a live state is always embedded.** The validator refuses
   `status: live` with `enrollment.embedding` false (`STATUSES_THAT_NEED_EMBEDDING`) except a state named in `EMBEDDING_EXEMPT`
-  (state code -> the ticket that holds the written reason: today only `nc`, OPEN-331: its backfill must run before enrolment;
+  (state code -> the ticket that holds the written reason: empty today; NC's, OPEN-331, was lifted because ledger mode, SYNC-95, makes enrolment itself the backfill; the mechanism is kept for a future exception;
   add a state there only with its reason in a ticket, never to silence the check), and `advance-jurisdiction <st> live` sets
   `embedding` true (skipping an exempt state). Production's ledger pass has no cap, so a state's first archive after the flag
   embeds every stored session: set `enrollment.embedding_sessions` (SYNC-267) in the same change to the current sessions

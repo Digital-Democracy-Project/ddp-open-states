@@ -397,15 +397,17 @@ def test_search_refresh_is_on_for_every_live_state():
 def test_embedding_is_on_for_every_live_state_except_the_documented_exemptions():
     """OPEN-1724 (Ramon, 2026-12-15: "NO! These never should have been off in the first place."): the paid knowledge-base
     embedding follows `live`, derived from the manifest like search_refresh above, not a hand list. The one exemption is
-    written in the validator (EMBEDDING_EXEMPT: state -> the ticket that holds the reason), and each exempt state must still
-    be there and still be off: a stale entry would silently allow a future off."""
+    written in the validator (EMBEDDING_EXEMPT: state -> the ticket that holds the reason); today there is none (NC's, OPEN-331,
+    was lifted by OPEN-1724), and an exempt state, if one is ever added, must still be off: a stale entry would silently allow a
+    future off."""
     with open(DEFAULT_MANIFEST_PATH) as f:
         data = yaml.safe_load(f)
     live = [c for c, e in data.items() if e["status"] == "live"]
     assert len(live) > 20, live
     missing = [c for c in live if c not in EMBEDDING_EXEMPT and data[c]["enrollment"]["embedding"] is not True]
     assert not missing, f"live states without embedding true: {missing}"
-    assert EMBEDDING_EXEMPT == {"nc": "OPEN-331"}
+    assert EMBEDDING_EXEMPT == {}
+    assert data["nc"]["enrollment"]["embedding"] is True and data["nc"]["enrollment"]["embedding_sessions"] == ["2025", "2025E1"]
     for code in EMBEDDING_EXEMPT:
         assert data[code]["enrollment"]["embedding"] is False, code
 
@@ -585,7 +587,8 @@ def test_a_live_state_must_have_embedding_on():
     assert validate(_with_embedding("live", True)) == []
 
 
-def test_the_documented_embedding_exemption_may_stay_off_at_live_and_no_other_state_may():
+def test_the_documented_embedding_exemption_may_stay_off_at_live_and_no_other_state_may(monkeypatch):
+    monkeypatch.setitem(EMBEDDING_EXEMPT, "nc", "OPEN-0")  # a synthetic exemption: the real mapping is empty
     assert validate(_with_embedding("live", False, code="nc")) == []
     assert any("tx.enrollment.embedding: must be true" in e for e in validate(_with_embedding("live", False, code="tx")))
 

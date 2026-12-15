@@ -18,8 +18,8 @@
 # sets status plus the flags that status needs (people_refresh, archive.enabled, cloud_path; and, for `live`,
 # enrollment.search_refresh: a live state is always in the search index, OPEN-1721; and enrollment.embedding: a live state is
 # always embedded into the knowledge base, the paid flag, OPEN-1724), and validate_jurisdictions.py refuses a state past
-# `probing` that lacks them (and a `live` state with search_refresh or embedding false; the one documented exception, NC, is
-# EMBEDDING_EXEMPT in the validator). LegBot (legbot_replica) is never set by it: it stays a human decision, and so does
+# `probing` that lacks them (and a `live` state with search_refresh or embedding false; a documented exception would go in
+# EMBEDDING_EXEMPT in the validator, empty today). LegBot (legbot_replica) is never set by it: it stays a human decision, and so does
 # enrollment.embedding_sessions (SYNC-267: the sessions to embed, set in the same change that turns embedding on, so a finished
 # session is not embedded by accident). There is no routing flag: the broker switches a state on from its
 # status (BROKER-715; OPEN-1328 removed enrollment.replica_routing and the validator rejects it).
@@ -704,7 +704,8 @@ nc:
   enrollment:
     people_refresh: true    # OPEN-331: was false only because run-people-refresh.sh's hand-kept list predated NC, so NC's legislators never refreshed
     search_refresh: true
-    embedding: false    # INTENTIONAL (OPEN-331): enroll only after NC's knowledge-base backfill has run (SYNC-95); enrolling first would embed just the bills each later archive touches
+    embedding: true    # OPEN-1724: was false on purpose (OPEN-331: wait for the knowledge-base backfill). That reason is obsolete: in ledger mode (SYNC-95) the first archive after enrolment embeds every missing document, so enrolling NC is itself the backfill (as for MA). Only the sessions below are embedded
+    embedding_sessions: ["2025", "2025E1"]
     cloud_path: true
     api_smoke_test: true    # OPEN-331: GET /jurisdictions/nc?include=legislative_sessions answers 200 on the local api-v3 (checked 2026-10-21)
     qa_sweep: true    # OPEN-331: the pilot's QA was run by hand with quality_check.py; the default sweep now includes NC

@@ -193,9 +193,9 @@ STATUSES_THAT_NEED_SEARCH_REFRESH = {"live"}
 # same reason as above (nothing is embedded for an earlier status that a person has not turned on). A state may stay off only
 # with its reason in writing here: state code -> the ticket that holds the reason. Not a hand list of live states.
 STATUSES_THAT_NEED_EMBEDDING = {"live"}
-EMBEDDING_EXEMPT = {
-    "nc": "OPEN-331",  # enrol only after NC's knowledge-base backfill has run (SYNC-95): enrolling first embeds just the bills each later archive touches
-}
+# Empty today: NC, the one exemption (OPEN-331), was lifted by OPEN-1724 because ledger mode (SYNC-95) makes enrolment itself the backfill.
+# The mechanism stays for a future documented exception.
+EMBEDDING_EXEMPT: dict = {}
 
 # OPEN-318: which per-feature jurisdiction lists this jurisdiction belongs to. Each is the manifest's
 # statement of a list that is otherwise hard-coded somewhere (see check-jurisdiction-drift.py for where),
