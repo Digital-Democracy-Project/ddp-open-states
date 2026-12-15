@@ -2388,7 +2388,7 @@ wv:
 # written by new-jurisdiction oh --from-probe notes/probe-all-20261031/oh/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
 oh:
   name: Ohio
-  status: scraping
+  status: live   # OPEN-992: switch-on (Ramon said "Ohio" 2026-12-16); was scraping
   scraper_module: oh      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:oh/government"
   scrape:
@@ -2411,7 +2411,7 @@ oh:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no oh-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: Ohio goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -2560,7 +2560,7 @@ mn:
 # written by new-jurisdiction from the 10-31 probe result (notes/probe-all-20261031/tn/result.json on notes/ops-handoff; RED: gate D IndexError, fixed by OPEN-1036 / OPEN-1115) on 2026-12-04 (OPEN-461, OPEN-1301); the v113 probe (dev-probe-tn-20261201-v113) is unread, so nothing from it is in this entry. No timing entry
 tn:
   name: Tennessee
-  status: scraping
+  status: live   # OPEN-1026: switch-on (Ramon said "Tennessee" 2026-12-16); was scraping
   scraper_module: tn      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:tn/government"
   scrape:
@@ -2583,7 +2583,7 @@ tn:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no tn-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: Tennessee goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false
@@ -3145,7 +3145,7 @@ ny:
 # written by new-jurisdiction from /private/tmp/claude-502/-Users-agentsmith-Developer-repos-ddp-open-states/0eba40dc-d59f-431b-8712-c7104d68b45b/scratchpad/ca/probe/result.json on 2026-12-02 (OPEN-461)
 ca:
   name: California
-  status: scraping
+  status: live   # OPEN-1066: switch-on (Ramon said "California" 2026-12-16); was scraping
   scraper_module: ca      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:ca/government"
   scrape:
@@ -3169,7 +3169,7 @@ ca:
     timeout_s: 14400               # ARCHIVE_TIMEOUT_S default, 4h -- no ca-specific entry in ddp-sync yet
   enrollment:
     people_refresh: true
-    search_refresh: false
+    search_refresh: true    # Ramon 2026-12-16: California goes live already indexed (search fill: SQL only, no embedding)
     embedding: false
     cloud_path: true
     api_smoke_test: false
