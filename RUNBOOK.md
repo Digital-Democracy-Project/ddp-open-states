@@ -342,7 +342,7 @@ UTC**. Left behind by the 2026-10-07 write test (this IAM user cannot delete it)
 1. **Moving a state to `scraping` or `live` (2026-11-03): run `advance-jurisdiction <st> scraping|live [--dry-run]`.** It sets the status and
    the flags that status needs (`people_refresh`, `archive.enabled`, `cloud_path`; `live` adds `enrollment.search_refresh: true`, OPEN-1721:
    a live state is always in the search index, so switch-on is status `live` and search fill on in one manifest rollout); the validator
-   refuses a state past `probing` without them, and a `live` state with `search_refresh` false. It never sets LegBot, embedding or routing. Moving a state to `scraping`
+   refuses a state past `probing` without them, and a `live` state with `search_refresh` or `embedding` false (OPEN-1724: the paid knowledge-base embedding follows `live`; `live` sets `enrollment.embedding: true` too, except NC, the one documented exemption `EMBEDDING_EXEMPT` in the validator). It never sets LegBot, `embedding_sessions` (the sessions to embed, SYNC-267: set it by hand in the same change, listing the current sessions, so a finished session is not embedded) or routing. Moving a state to `scraping`
    is what makes ddp-sync scrape it, and its archive follow each scrape: there is no ddp-sync list to edit.
 1. For everything past the initial entry: edit `jurisdictions.yaml` directly — the flag (`archive.enabled`,
    `enrollment.*`), or filling in a field step 0 left as a human-review placeholder. **This repo's own
@@ -369,8 +369,11 @@ UTC**. Left behind by the 2026-10-07 write test (this IAM user cannot delete it)
    daily check (OPEN-330) does this for its own env. Not checked yet: ddp-broker-py's own code, votebot and
    ddp-agents (OPEN-329).
 
-Enrolling a state in the **embedding** list still needs its knowledge-base backfill run by hand first
-(SYNC-95); the manifest records enrollment, it does not make that safe.
+Enrolling a state in the **embedding** list (OPEN-1724: automatic at `live`) is paid: ddp-sync's production ledger pass has no
+cap, so the state's first archive after the flag embeds every stored session unless `enrollment.embedding_sessions` limits it
+(SYNC-267). Set it in the same change, to the current sessions. The knowledge-base backfill (SYNC-95) stays a separate,
+dry-run-first production step; the manifest records enrollment, it does not make that safe. Turning the flag back to false
+stops future writes only: the vectors stay (deleting them is a separate production step).
 
 ---
 

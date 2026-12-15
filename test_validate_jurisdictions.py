@@ -13,7 +13,7 @@ import sys
 import pytest
 import yaml
 
-from validate_jurisdictions import validate, load_and_validate, DEFAULT_MANIFEST_PATH, MAX_START_MARGIN_DAYS
+from validate_jurisdictions import validate, load_and_validate, DEFAULT_MANIFEST_PATH, EMBEDDING_EXEMPT, MAX_START_MARGIN_DAYS
 
 
 def _valid_entry():
@@ -394,6 +394,22 @@ def test_search_refresh_is_on_for_every_live_state():
     assert not missing, f"live states without search_refresh true: {missing}"
 
 
+def test_embedding_is_on_for_every_live_state_except_the_documented_exemptions():
+    """OPEN-1724 (Ramon, 2026-12-15: "NO! These never should have been off in the first place."): the paid knowledge-base
+    embedding follows `live`, derived from the manifest like search_refresh above, not a hand list. The one exemption is
+    written in the validator (EMBEDDING_EXEMPT: state -> the ticket that holds the reason), and each exempt state must still
+    be there and still be off: a stale entry would silently allow a future off."""
+    with open(DEFAULT_MANIFEST_PATH) as f:
+        data = yaml.safe_load(f)
+    live = [c for c, e in data.items() if e["status"] == "live"]
+    assert len(live) > 20, live
+    missing = [c for c in live if c not in EMBEDDING_EXEMPT and data[c]["enrollment"]["embedding"] is not True]
+    assert not missing, f"live states without embedding true: {missing}"
+    assert EMBEDDING_EXEMPT == {"nc": "OPEN-331"}
+    for code in EMBEDDING_EXEMPT:
+        assert data[code]["enrollment"]["embedding"] is False, code
+
+
 def test_search_refresh_is_never_on_for_a_state_that_is_not_live():
     """The search table has no status filter: a row for a scraping, probing or paused state would show that state's bills
     in VoteBot's search before its go-live. The hook does not check status either, so the manifest is the only gate."""
@@ -551,6 +567,33 @@ def _with_search(status, search_refresh):
     entry["status"] = status
     entry["enrollment"]["search_refresh"] = search_refresh
     return {"ts": entry}
+
+
+def _with_embedding(status, embedding, code="ts"):
+    entry = _valid_entry()
+    entry["status"] = status
+    entry["enrollment"]["search_refresh"] = True
+    entry["enrollment"]["embedding"] = embedding
+    return {code: entry}
+
+
+def test_a_live_state_must_have_embedding_on():
+    """OPEN-1724: the same shape as search_refresh above; the paid flag follows `live`."""
+    errors = validate(_with_embedding("live", False))
+    assert len(errors) == 1 and errors[0].startswith("ts.enrollment.embedding: must be true when status is 'live'")
+    assert "advance-jurisdiction ts live" in errors[0]
+    assert validate(_with_embedding("live", True)) == []
+
+
+def test_the_documented_embedding_exemption_may_stay_off_at_live_and_no_other_state_may():
+    assert validate(_with_embedding("live", False, code="nc")) == []
+    assert any("tx.enrollment.embedding: must be true" in e for e in validate(_with_embedding("live", False, code="tx")))
+
+
+@pytest.mark.parametrize("status", ["probing", "scraping", "validating", "archived", "paused"])
+def test_only_live_needs_embedding(status):
+    """A state that is not live has nothing embedded until a person turns it on (and `paused` keeps what it had)."""
+    assert validate(_with_embedding(status, False)) == []
 
 
 def test_a_live_state_must_have_search_refresh_on():
@@ -716,8 +759,8 @@ def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
     assert ca["status"] == "live"   # OPEN-1066: the switch-on draft sets live (Ramon said "California" 2026-12-16) (the test name and docstring still say scraping: left unchanged so this draft and #767 merge cleanly)
     assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
     assert ca["archive"]["enabled"] is True
-    on = {k for k, v in ca["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # Ramon 2026-12-16: search fill on with the switch-on
+    on = {k for k, v in ca["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # Ramon 2026-12-16: search fill on with the switch-on
 
 
 def test_tennessee_is_a_live_entry():
@@ -729,9 +772,9 @@ def test_tennessee_is_a_live_entry():
     assert e["status"] == "live"   # OPEN-1026: the switch-on draft; was scraping
     assert e["archive"]["enabled"] is True
     assert e["scrape"]["load_on_fargate"] is True
-    assert len(e["enrollment"]) == 8
-    on = {k for k, v in e["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # Ramon 2026-12-16: search fill on with the switch-on
+    assert len(e["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in e["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # Ramon 2026-12-16: search fill on with the switch-on
     assert "replica_routing" not in e["enrollment"]
     assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
     assert e["quality"]["diff_cleaner"] == "none"
@@ -747,9 +790,9 @@ def test_connecticut_is_a_live_entry_with_legbot_on():
     assert ct["status"] == "live"   # OPEN-1031: the switch-on draft; was scraping
     assert ct["archive"]["enabled"] is True
     assert ct["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(ct["enrollment"]) == 8
-    on = {k for k, v in ct["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
+    assert len(ct["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in ct["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # OPEN-1022: search table filled
     assert ct["waf"]["profile"] == "none" and ct["waf"]["fargate_safe"] is True
     assert ct["quality"]["diff_cleaner"] == "none"
     assert (ct["chambers"]["upper"], ct["chambers"]["lower"]) == ("Senate", "House")
@@ -765,9 +808,9 @@ def test_new_jersey_is_a_live_entry_with_legbot_on():
     assert nj["status"] == "live"
     assert nj["archive"]["enabled"] is True
     assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(nj["enrollment"]) == 8
-    on = {k for k, v in nj["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
+    assert len(nj["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in nj["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # OPEN-1022: search table filled
     assert "replica_routing" not in nj["enrollment"]
     assert nj["waf"]["profile"] == "none" and nj["waf"]["fargate_safe"] is True
     assert nj["quality"]["diff_cleaner"] == "none"
@@ -784,9 +827,9 @@ def test_texas_is_a_live_entry():
     assert e["status"] == "live"   # OPEN-1024: the switch-on draft; was scraping
     assert e["archive"]["enabled"] is True
     assert e["scrape"]["load_on_fargate"] is True
-    assert len(e["enrollment"]) == 8
-    on = {k for k, v in e["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}
+    assert len(e["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in e["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}
     assert "replica_routing" not in e["enrollment"]
     assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
     assert e["quality"]["diff_cleaner"] == "clean_tx_text"
@@ -803,9 +846,9 @@ def test_indiana_is_a_live_entry_with_legbot_on():
     assert ind["status"] == "live"
     assert ind["archive"]["enabled"] is True
     assert ind["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(ind["enrollment"]) == 8
-    on = {k for k, v in ind["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
+    assert len(ind["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in ind["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # OPEN-1022: search table filled
     assert ind["enrollment"]["legbot_replica"] is True
     assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1681: true so the archive does not require a published cookie file (Florida shape)
     assert ind["quality"]["diff_cleaner"] == "clean_in_text"  # OPEN-1687: core main has _clean_in_text (OPEN-1674); was none
@@ -821,9 +864,9 @@ def test_ohio_is_a_live_entry():
     assert e["status"] == "live"   # OPEN-992: the switch-on draft; was scraping
     assert e["archive"]["enabled"] is True
     assert e["scrape"]["load_on_fargate"] is True
-    assert len(e["enrollment"]) == 8
-    on = {k for k, v in e["enrollment"].items() if v}
-    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path', 'search_refresh'}  # Ramon 2026-12-16: search fill on with the switch-on
+    assert len(e["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in e["enrollment"].items() if v is True}
+    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path', 'search_refresh', 'embedding'}  # Ramon 2026-12-16: search fill on with the switch-on
     assert "replica_routing" not in e["enrollment"]
     assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
     assert e["quality"]["diff_cleaner"] == "clean_oh_text"
@@ -839,9 +882,9 @@ def test_illinois_is_a_live_entry_with_legbot_on():
     assert il["status"] == "live"
     assert il["archive"]["enabled"] is True
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(il["enrollment"]) == 8
-    on = {k for k, v in il["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
+    assert len(il["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in il["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # OPEN-1022: search table filled
     assert il["enrollment"]["legbot_replica"] is True
     assert il["waf"]["fargate_safe"] is True
     assert il["votes"]["named_votes_source"] == "legiscan"
@@ -857,9 +900,9 @@ def test_new_york_is_a_live_entry():
     assert e["status"] == "live"   # OPEN-1083: the switch-on draft; was scraping
     assert e["archive"]["enabled"] is True
     assert e["scrape"]["load_on_fargate"] is True
-    assert len(e["enrollment"]) == 8
-    on = {k for k, v in e["enrollment"].items() if v}
-    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path', 'search_refresh'}  # Ramon 2026-12-16: search fill on with the switch-on
+    assert len(e["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in e["enrollment"].items() if v is True}
+    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path', 'search_refresh', 'embedding'}  # Ramon 2026-12-16: search fill on with the switch-on
     assert "replica_routing" not in e["enrollment"]
     assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
     assert e["quality"]["diff_cleaner"] == "clean_ny_text"
@@ -876,9 +919,9 @@ def test_new_hampshire_is_a_live_entry_with_legbot_on():
     assert nh["status"] == "live"
     assert nh["archive"]["enabled"] is True
     assert nh["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(nh["enrollment"]) == 8
-    on = {k for k, v in nh["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
+    assert len(nh["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in nh["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # OPEN-1022: search table filled
     assert nh["enrollment"]["legbot_replica"] is True
     assert nh["waf"]["fargate_safe"] is True
     assert (nh["chambers"]["upper"], nh["chambers"]["lower"]) == ("Senate", "House of Representatives")
@@ -894,9 +937,9 @@ def test_colorado_is_a_live_entry():
     assert e["status"] == "live"   # OPEN-1018: the switch-on draft; was scraping
     assert e["archive"]["enabled"] is True
     assert e["scrape"]["load_on_fargate"] is True
-    assert len(e["enrollment"]) == 8
-    on = {k for k, v in e["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}
+    assert len(e["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in e["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}
     assert "replica_routing" not in e["enrollment"]
     assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
     assert e["quality"]["diff_cleaner"] == "none"
@@ -913,9 +956,9 @@ def test_kansas_is_a_live_entry_with_legbot_on():
     assert ks["status"] == "live"
     assert ks["archive"]["enabled"] is True
     assert ks["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
-    assert len(ks["enrollment"]) == 8
-    on = {k for k, v in ks["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
+    assert len(ks["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in ks["enrollment"].items() if v is True}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # OPEN-1022: search table filled
     assert ks["enrollment"]["legbot_replica"] is True
     assert ks["waf"]["profile"] == "none" and ks["waf"]["fargate_safe"] is True
     assert (ks["chambers"]["upper"], ks["chambers"]["lower"]) == ("Senate", "House of Representatives")
@@ -930,9 +973,9 @@ def test_district_of_columbia_is_a_live_entry():
     assert e["status"] == "live"   # OPEN-1070: the switch-on draft; was scraping
     assert e["archive"]["enabled"] is True
     assert e["scrape"]["load_on_fargate"] is True
-    assert len(e["enrollment"]) == 8
-    on = {k for k, v in e["enrollment"].items() if v}
-    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path', 'search_refresh'}  # Ramon 2026-12-16: search fill on with the switch-on
+    assert len(e["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
+    on = {k for k, v in e["enrollment"].items() if v is True}
+    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path', 'search_refresh', 'embedding'}  # Ramon 2026-12-16: search fill on with the switch-on
     assert "replica_routing" not in e["enrollment"]
     assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
     assert e["quality"]["diff_cleaner"] == "none"

@@ -180,7 +180,7 @@ REMOVED_FIELDS = {
 # 2026-11-03 (pilot #2): a state that has left `probing` must already carry the flags its stage needs, so nobody
 # has to remember to flip them. Pilot #2's first scrapes loaded with 0 legislators because people_refresh was
 # still false when the state went to `scraping`. `paused` is left out on purpose (a paused state keeps whatever
-# it had), and LegBot (enrollment.legbot_replica), embedding and routing stay human decisions: they are not here.
+# it had), and LegBot (enrollment.legbot_replica) stays a human decision: it is not here. (Embedding follows `live` since OPEN-1724.)
 STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE = {"scraping", "validating", "archived", "live"}
 # OPEN-1441: a scraping or live state's load runs as a Fargate task (OPEN-1250), never inside ddp-sync.
 STATUSES_THAT_NEED_LOAD_ON_FARGATE = {"scraping", "live"}
@@ -188,6 +188,14 @@ STATUSES_THAT_NEED_LOAD_ON_FARGATE = {"scraping", "live"}
 # included"): a live state's bills are always in the bill search table, so switch-on is status live AND search fill on.
 # Only `live`: the table has no status filter, so an earlier status would show the state before its go-live.
 STATUSES_THAT_NEED_SEARCH_REFRESH = {"live"}
+# OPEN-1724 (Ramon, 2026-12-15, about the paid knowledge-base embedding: "NO! These never should have been off in the first
+# place."; he chose "On automatically when a state is live"): a live state's bills are always embedded. Only `live`, for the
+# same reason as above (nothing is embedded for an earlier status that a person has not turned on). A state may stay off only
+# with its reason in writing here: state code -> the ticket that holds the reason. Not a hand list of live states.
+STATUSES_THAT_NEED_EMBEDDING = {"live"}
+EMBEDDING_EXEMPT = {
+    "nc": "OPEN-331",  # enrol only after NC's knowledge-base backfill has run (SYNC-95): enrolling first embeds just the bills each later archive touches
+}
 
 # OPEN-318: which per-feature jurisdiction lists this jurisdiction belongs to. Each is the manifest's
 # statement of a list that is otherwise hard-coded somewhere (see check-jurisdiction-drift.py for where),
@@ -577,7 +585,15 @@ def validate(data):
                 errors.append(
                     f"{code}.enrollment.search_refresh: must be true when status is {status!r}: a live state's bills are "
                     f"always in the search index (switch-on is status live and search fill on, OPEN-1721). "
-                    f"`advance-jurisdiction {code} live` sets it. `embedding` (the paid flag) is separate."
+                    f"`advance-jurisdiction {code} live` sets it."
+                )
+
+        if isinstance(status, str) and status in STATUSES_THAT_NEED_EMBEDDING and code not in EMBEDDING_EXEMPT:
+            if isinstance(entry.get("enrollment"), dict) and entry["enrollment"].get("embedding") is False:
+                errors.append(
+                    f"{code}.enrollment.embedding: must be true when status is {status!r}: a live state's bills are always "
+                    f"embedded into the knowledge base (OPEN-1724). `advance-jurisdiction {code} live` sets it; limit the "
+                    f"sessions with enrollment.embedding_sessions (SYNC-267). A documented exception goes in EMBEDDING_EXEMPT."
                 )
 
         if isinstance(entry.get("waf"), dict):

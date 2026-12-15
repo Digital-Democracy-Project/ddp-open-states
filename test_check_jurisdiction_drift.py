@@ -670,11 +670,11 @@ def _add_pilot_state(world, status):
     manifest_path = world[2]
     data = yaml.safe_load(open(manifest_path))
     # Past probing the validator requires people_refresh and archive.enabled: advance-jurisdiction sets them.
-    # OPEN-1721: a live state also needs search_refresh (advance-jurisdiction live sets it).
+    # OPEN-1721: a live state also needs search_refresh; OPEN-1724: and embedding (advance-jurisdiction live sets both).
     # Everything else is still off, as `new-jurisdiction` writes it.
     past_probing = status != "probing"
     e = _entry(status=status, archive=past_probing, people_refresh=past_probing,
-               search_refresh=(status == "live"), embedding=False, cloud_path=False, api_smoke_test=False, qa_sweep=False,
+               search_refresh=(status == "live"), embedding=(status == "live"), cloud_path=False, api_smoke_test=False, qa_sweep=False,
                legbot_replica=False)
     e["name"] = "Pennsylvania"
     data["pa"] = e
@@ -684,8 +684,9 @@ def _add_pilot_state(world, status):
 @pytest.mark.parametrize("status", ["probing", "scraping", "live"])
 def test_a_new_state_needs_no_ddp_sync_list_at_any_status(world, status):
     _add_pilot_state(world, status)
-    if status == "live":  # OPEN-1721: its search fill is on, and this fixture's ddp-sync copy still keeps that one list
+    if status == "live":  # OPEN-1721/1724: its search fill and embedding are on, and this fixture's ddp-sync copy still keeps those two lists
         _set_sync_yaml(world, lambda d: d["openstates_archive"]["bill_search_refresh"]["jurisdictions"].append("pa"))
+        _set_sync_yaml(world, lambda d: d["openstates_archive"]["knowledge_base_embedding"]["jurisdictions"].append("pa"))
     code, out = _run(world)
     assert code == 0, out
 

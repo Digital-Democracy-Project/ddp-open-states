@@ -2395,9 +2395,9 @@ scope line was deliberate, not an oversight.
   true` for a state whose `waf.profile` is not `none`**, which replaces ddp-sync's `jurisdictions_excluded: [mi]`, OPEN-53),
   `scrape.cadence_escalation` (true everywhere), `scrape.fargate_max_wait_s` (ma 86400, else null = ddp-sync's shared 12 h), **`scrape.load_timeout_s`** (SYNC-228, optional, absent everywhere until a state needs it): this state's own limit for one load in seconds, read by ddp-sync when the load starts (null/absent = its shared 7200 s; needs ddp-sync with SYNC-228).
   `waf.scrapebot_fallback` (mi; ddp-sync's scrape and archive both read it) and `enrollment.broker_bill_event_signal` (none).
-  **`enrollment.embedding_sessions` (SYNC-267, optional, absent everywhere until a state needs it):** the only sessions ddp-sync's
+  **`enrollment.embedding_sessions` (SYNC-267, optional; set for the 25 states OPEN-1724 turned embedding on for):** the only sessions ddp-sync's
   knowledge-base embedding may write vectors for, as identifiers the ledger stores (`["2027"]`). Absent or null = every stored
-  session (today's behaviour). Needs `embedding: true`; a human sets it in the same PR that turns `embedding` on, so the first
+  session (today's behaviour). Needs `embedding: true` (automatic at `live` since OPEN-1724); a human sets it in the same PR that turns `embedding` on, so the first
   archive does not embed a finished session by accident. Read only by ddp-sync; nothing here reads it, and nothing is deleted.
   **OPEN-633 adds an eighth, `scrape.load_on_fargate`** (false everywhere at first; **`az` was the canary, true from 2026-11-24**; **stage 1 (prepared 2026-11-29, live from its manifest rollout): also `ut`, `nm`, `wy`, `ri`, `id`, `ne`, `nc`, `la`, `mo`, `ms`**, each with a measured load of 10 minutes or less; the rest follow in stages, OPEN-633; **OPEN-1250, HELD draft: every other `scraping`/`live` state in one batch, only `probing` states stay false, on Ramon's go after the plan's gate**): true makes ddp-sync run that
   state's load as a Fargate task of the scrapers image instead of locally; flipped one state at a time, and removed with
@@ -2842,11 +2842,19 @@ without it. Two pieces make that impossible now:
   `enrollment.search_refresh` false (`STATUSES_THAT_NEED_SEARCH_REFRESH`; only `live`, because the search table has no status
   filter, so `scraping` and earlier stay free to keep it off), and `advance-jurisdiction <st> live` sets it. Switch-on is the status
   `live` and the search fill on, in one manifest rollout; ddp-sync's post-archive hook still reads the flag (no ddp-sync change).
-  Search fill is SQL only; `embedding` is the separate paid flag and stays a human decision. A held switch-on draft that flips
-  a state to `live` by hand must set `search_refresh: true` too, or CI `validate` fails.
-- **Never touches** `legbot_replica`, `embedding`, `qa_sweep`,
+  Search fill is SQL only.
+- **OPEN-1724 (Ramon, 2026-12-15, about the paid knowledge-base embedding: "NO! These never should have been off in the first
+  place."; chosen: "On automatically when a state is live"): a live state is always embedded.** The validator refuses
+  `status: live` with `enrollment.embedding` false (`STATUSES_THAT_NEED_EMBEDDING`) except a state named in `EMBEDDING_EXEMPT`
+  (state code -> the ticket that holds the written reason: today only `nc`, OPEN-331: its backfill must run before enrolment;
+  add a state there only with its reason in a ticket, never to silence the check), and `advance-jurisdiction <st> live` sets
+  `embedding` true (skipping an exempt state). Production's ledger pass has no cap, so a state's first archive after the flag
+  embeds every stored session: set `enrollment.embedding_sessions` (SYNC-267) in the same change to the current sessions
+  (in progress or upcoming; for a state with none, its latest regular session). It is a hand-set value, not a command's. A held switch-on
+  draft that flips a state to `live` by hand must set `search_refresh: true` and `embedding: true` too, or CI `validate` fails.
+- **Never touches** `legbot_replica`, `embedding_sessions`, `qa_sweep`,
   `api_smoke_test`, `waf` or `quality.diff_cleaner`. LegBot stays the one switch a human flips (Ramon, 2026-11-03: it
-  depends on the data being good); embedding stays behind its own gate (backfill); switching a state on is its status (no routing flag, OPEN-1328).
+  depends on the data being good); switching a state on is its status (no routing flag, OPEN-1328).
 - Same safety shape as `new-jurisdiction`: line-for-line edits of one state's block (comments and every other state's bytes
   survive), the result is validated before anything is written, and a re-run changes nothing. It does **not** edit ddp-sync's
   yaml lists or any host; those are separate rows of the 2026-11-03 friction audit (OPEN-328, SYNC-142).
