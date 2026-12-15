@@ -1,0 +1,5 @@
+# REPORT: Wyoming ONE full scrape DONE, clean (own words `os:77b56df`). prod agent, host clock 2026-12-15 02:03:16 UTC
+* Run `wy-2d3ad0097ef6`, launched 01:06:10 UTC `?full=true`, image v204 pair (scrapers `db526793`, core `7cb0a21e`, `ddp-scrapers:201`): **collection done 01:14:52, load done 01:18:25 (733.6 s), archive 01:19 to 01:21:34, `openstates_pipeline: done archived=True duration_seconds=2283.1 failed=0 status=completed` at 01:44:13** (the last 20 minutes were the embedding step). **No 500, 403, 429 or traceback line.** Archive line: `wy: 389 bills checked | fetched=54 skipped=1295 archived=54 fetch_errors=0 blocked=0 extract_errors=0 ... s3_verified=54 s3_unverified=0 persist_errors=0`.
+* **Counts after = counts before:** Wyoming 2026: 335 bills / 1,254 vote events / 45,490 person votes / 1,295 version links (same as the baseline I took). The legislature's service answered (it took 45 s on my one pre-check read). **Not retried; closed.** Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
