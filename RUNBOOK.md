@@ -340,8 +340,9 @@ UTC**. Left behind by the 2026-10-07 write test (this IAM user cannot delete it)
    check) before committing. See PRIMITIVES.md for exactly what it writes and what it deliberately never
    guesses.
 1. **Moving a state to `scraping` or `live` (2026-11-03): run `advance-jurisdiction <st> scraping|live [--dry-run]`.** It sets the status and
-   the flags that status needs (`people_refresh`, `archive.enabled`, `cloud_path`; `live` adds nothing since OPEN-521); the validator
-   refuses a state past `probing` without them. It never sets LegBot, embedding or routing. Moving a state to `scraping`
+   the flags that status needs (`people_refresh`, `archive.enabled`, `cloud_path`; `live` adds `enrollment.search_refresh: true`, OPEN-1721:
+   a live state is always in the search index, so switch-on is status `live` and search fill on in one manifest rollout); the validator
+   refuses a state past `probing` without them, and a `live` state with `search_refresh` false. It never sets LegBot, embedding or routing. Moving a state to `scraping`
    is what makes ddp-sync scrape it, and its archive follow each scrape: there is no ddp-sync list to edit.
 1. For everything past the initial entry: edit `jurisdictions.yaml` directly — the flag (`archive.enabled`,
    `enrollment.*`), or filling in a field step 0 left as a human-review placeholder. **This repo's own

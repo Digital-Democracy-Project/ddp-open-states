@@ -16,15 +16,15 @@ Usage:
   scraping  (from probing)              status; people_refresh true; archive.enabled true; cloud_path true;
                                         scrape.load_on_fargate true (OPEN-1441)
                                         (left alone, with a warning, when waf.fargate_safe is false)
-  live      (from scraping/validating/  status, and everything `scraping` sets (the same flags; nothing
-             archived/paused)           archive-related is added at `live` since OPEN-521: the archive
-                                        follows every scrape). `live` is a human decision (plan section
-                                        4.6): this command is how you record it, it does not decide it.
+  live      (from scraping/validating/  status, everything `scraping` sets, and enrollment.search_refresh true
+             archived/paused)           (OPEN-1721: a live state is always in the search index; nothing
+                                        archive-related is added at `live` since OPEN-521). `live` is a human
+                                        decision (plan section 4.6): this command is how you record it, it does
+                                        not decide it.
 
 When a state is scraped is not here at all: it is ddp-sync's openstates_scrape.timing (OPEN-521).
 
-What it NEVER touches: enrollment.legbot_replica, embedding, search_refresh,
-qa_sweep, api_smoke_test, waf, quality.diff_cleaner. LegBot in particular stays the one switch a human
+What it NEVER touches: enrollment.legbot_replica, embedding (the paid flag), qa_sweep, api_smoke_test, waf, quality.diff_cleaner. LegBot in particular stays the one switch a human
 flips, because it depends on the data being good.
 
 Safety: line-by-line edits of the one state's block only, so every comment and every other state's
@@ -56,7 +56,8 @@ _FOR_SCRAPING = [
 ]
 SETS = {
     "scraping": _FOR_SCRAPING,
-    "live": _FOR_SCRAPING,
+    # OPEN-1721: a live state is always in the search index, so recording go-live also turns the search fill on.
+    "live": _FOR_SCRAPING + [("enrollment", "search_refresh", True)],
 }
 ALLOWED_FROM = {
     "scraping": {"probing", "scraping"},
