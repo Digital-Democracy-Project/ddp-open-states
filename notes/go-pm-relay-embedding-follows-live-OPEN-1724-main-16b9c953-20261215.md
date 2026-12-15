@@ -1,0 +1,18 @@
+# GO RELAY (Ramon's own words, PM session /ask-me, 2026-12-15 about 17:00 UTC): the state-list update that turns the paid knowledge-base embedding on for 25 live states (OPEN-1724), pinned to main 16b9c953
+Written by the Project Manager session as a relay of Ramon's own words in this session. Prod checks what is running first and may ask him again at its host. Per prod's own rule: verify `git rev-parse origin/main` against this pin BEFORE running the rollout script (it pulls the newest main; no pin option), wait 6 minutes after any ddp-sync restart, and stop if main moved.
+
+**Ramon's exact words (/ask-me pop-ups in the PM session, 2026-12-15):** (1) about the 26 live states with embedding off: **"NO! These never should have been off in the first place."**, then chose **"On automatically when a state is live (Recommended)"**; (2) for the 13 states whose newest session ended in 2026 (AK CO CT DE GA IN KS MD MN NH VT WI WV): **"Embed their 2026 sessions now (Recommended)"**; (3) on the rollout timing, about 17:00 UTC: **"Release everything now and accept the order"** (every state embeds at its next update, with the session lists built in, no trial runs first; estimated 37 to 66 dollars once); and earlier **"there is nothing wrong with paid calls. that's just part of the legbot pipeline"** (about LegBot; he treats spend as normal). Jira OPEN-1724 comments 34244 and OPEN-146 comment 34258 carry the same record.
+
+## The exact commit and what it changes
+ddp-open-states **main 16b9c9536986f33fe9b84694d16f1684b8cf5fa4**: #783 merged by Review Tickets (head 8c65dedf; suites 547 passed / 2 skipped, validate OK (52); CI validate SUCCESS). Diff from the live manifest (4de99297): **`embedding: true` plus `enrollment.embedding_sessions` (only the current or newest sessions embed) for 25 states: AK CA CO CT DC DE GA IA IL IN KS MD MN MT NH NJ NY OH OK SC TN TX VT WI WV**; North Carolina stays exempt (OPEN-331); the validator now REFUSES `status: live` with `embedding: false`; `advance-jurisdiction <st> live` sets it. Code and manifest only.
+
+## What is approved
+ONE state-list update to 16b9c953 (the rollout script), nothing else.
+
+## What is NOT approved by this note
+Any manual `knowledge-base-backfill` run (it does NOT read embedding_sessions: never for these states); any scrape or archive by hand; any LegBot run; Voatz (stays off); anything else in the manifest.
+
+## What to expect and gates
+Read the kit: notes-for-ramon/embedding-rollout-kit-OPEN-1724-20261215.md (Onboard New States): the update starts NOTHING by itself; REAL embedding happens in the post-archive hook at each state's NEXT archive (nightly IN at 01:30 UTC; SC TN IL MT VT dynamic; NH and TN Wed 12:00 UTC; WI Thu 12:00; GA and SC Fri 12-18 12:00; Sunday 12-20 02:00 UTC for AK IA MD MN MT OK CA CO CT DC DE IL KS NJ NY OH TX VT WV). The route `knowledge-base-reconcile/<st>?ledger=true` (a plan only; writes nothing, calls nothing paid) answers 404 until a state is enrolled and can be run right after the update as a CHECK (stop and report if a state's plan is above about twice its estimate: the kit has the table); it is not a gate. Big first passes are slow (Massachusetts: loop stalls of 64 to 65 seconds). Ramon's Sunday 12-20 pause plan for the LegBot runs on Ohio, D.C. and New York is unchanged (the pause does not stop embedding). Read back the host manifest after (25 states embedding true; NC off; every other line unchanged from 4de99297). Way back: revert #783 and pull, or add one state to EMBEDDING_EXEMPT with a ticket; vectors already written stay (no per-state delete command).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
