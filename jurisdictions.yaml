@@ -15,9 +15,10 @@
 # archive, people-refresh and QA lists, so it belongs here (status paused: its bills are not scraped).
 #
 # Moving a state forward (2026-11-03): do not hand-edit the status and its flags. `advance-jurisdiction <st> scraping|live`
-# sets status plus the flags that status needs (people_refresh, archive.enabled, cloud_path),
-# and validate_jurisdictions.py refuses a state past `probing` that lacks them. LegBot (legbot_replica) and embedding are
-# never set by it: they stay human decisions. There is no routing flag: the broker switches a state on from its
+# sets status plus the flags that status needs (people_refresh, archive.enabled, cloud_path; and, for `live`,
+# enrollment.search_refresh: a live state is always in the search index, OPEN-1721), and validate_jurisdictions.py
+# refuses a state past `probing` that lacks them (and a `live` state with search_refresh false). LegBot (legbot_replica)
+# and embedding (the paid flag) are never set by it: they stay human decisions. There is no routing flag: the broker switches a state on from its
 # status (BROKER-715; OPEN-1328 removed enrollment.replica_routing and the validator rejects it).
 #
 # OPEN-221 / PLAN-push-button-onboarding.md §4.1 ("Manifest v0"). This is deliberately a SMALL

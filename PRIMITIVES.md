@@ -2837,7 +2837,14 @@ without it. Two pieces make that impossible now:
   `scraping` or `live` state with it false (`probing` and `paused` may stay false): `new-jurisdiction` still writes false, so
   every state advanced after OPEN-1250 gets it from the command instead of loading locally by accident. A held draft that
   flips a state to `scraping` by hand must set it true too, or CI `validate` fails.
-- **Never touches** `legbot_replica`, `embedding`, `search_refresh`, `qa_sweep`,
+- **OPEN-1721 (Ramon, 2026-12-15/16: "if it's live in the jurisdictions.yaml manifest, the search index should already be
+  included"): a live state is always in the search index.** The validator refuses `status: live` with
+  `enrollment.search_refresh` false (`STATUSES_THAT_NEED_SEARCH_REFRESH`; only `live`, because the search table has no status
+  filter, so `scraping` and earlier stay free to keep it off), and `advance-jurisdiction <st> live` sets it. Switch-on is the status
+  `live` and the search fill on, in one manifest rollout; ddp-sync's post-archive hook still reads the flag (no ddp-sync change).
+  Search fill is SQL only; `embedding` is the separate paid flag and stays a human decision. A held switch-on draft that flips
+  a state to `live` by hand must set `search_refresh: true` too, or CI `validate` fails.
+- **Never touches** `legbot_replica`, `embedding`, `qa_sweep`,
   `api_smoke_test`, `waf` or `quality.diff_cleaner`. LegBot stays the one switch a human flips (Ramon, 2026-11-03: it
   depends on the data being good); embedding stays behind its own gate (backfill); switching a state on is its status (no routing flag, OPEN-1328).
 - Same safety shape as `new-jurisdiction`: line-for-line edits of one state's block (comments and every other state's bytes

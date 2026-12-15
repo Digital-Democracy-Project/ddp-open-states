@@ -521,6 +521,31 @@ def test_archive_enabled_alone_is_valid_at_every_status(status):
     assert validate(_with(status=status, enabled=True)) == []
 
 
+# --- OPEN-1721: a live state is always in the search index (switch-on = status live AND search fill on) -----------------
+
+def _with_search(status, search_refresh):
+    entry = _valid_entry()
+    entry["status"] = status
+    entry["enrollment"]["search_refresh"] = search_refresh
+    return {"ts": entry}
+
+
+def test_a_live_state_must_have_search_refresh_on():
+    errors = validate(_with_search("live", False))
+    assert len(errors) == 1 and errors[0].startswith("ts.enrollment.search_refresh: must be true when status is 'live'")
+    assert "advance-jurisdiction ts live" in errors[0]
+
+
+def test_a_live_state_with_search_refresh_on_is_valid():
+    assert validate(_with_search("live", True)) == []
+
+
+@pytest.mark.parametrize("status", ["probing", "scraping", "validating", "archived", "paused"])
+def test_only_live_needs_search_refresh(status):
+    """The search table has no status filter, so an earlier status must stay free to keep it off (and `paused` keeps what it had)."""
+    assert validate(_with_search(status, False)) == []
+
+
 # --- OPEN-544: no actions block (was BROKER-368's actions.newest_first); BROKER-482/494: no voatz block ---------------
 
 @pytest.mark.parametrize("actions", [{"newest_first": False}, {"newest_first": True}, {}, None])

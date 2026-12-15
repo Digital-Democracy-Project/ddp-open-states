@@ -184,6 +184,10 @@ REMOVED_FIELDS = {
 STATUSES_THAT_NEED_PEOPLE_AND_ARCHIVE = {"scraping", "validating", "archived", "live"}
 # OPEN-1441: a scraping or live state's load runs as a Fargate task (OPEN-1250), never inside ddp-sync.
 STATUSES_THAT_NEED_LOAD_ON_FARGATE = {"scraping", "live"}
+# OPEN-1721 (Ramon, 2026-12-15/16: "if it's live in the jurisdictions.yaml manifest, the search index should already be
+# included"): a live state's bills are always in the bill search table, so switch-on is status live AND search fill on.
+# Only `live`: the table has no status filter, so an earlier status would show the state before its go-live.
+STATUSES_THAT_NEED_SEARCH_REFRESH = {"live"}
 
 # OPEN-318: which per-feature jurisdiction lists this jurisdiction belongs to. Each is the manifest's
 # statement of a list that is otherwise hard-coded somewhere (see check-jurisdiction-drift.py for where),
@@ -566,6 +570,14 @@ def validate(data):
                     f"{code}.scrape.load_on_fargate: must be true when status is {status!r}: no load runs inside "
                     f"ddp-sync any more (OPEN-1250), so a scraping or live state left false would load locally. "
                     f"`advance-jurisdiction` sets it."
+                )
+
+        if isinstance(status, str) and status in STATUSES_THAT_NEED_SEARCH_REFRESH:
+            if isinstance(entry.get("enrollment"), dict) and entry["enrollment"].get("search_refresh") is False:
+                errors.append(
+                    f"{code}.enrollment.search_refresh: must be true when status is {status!r}: a live state's bills are "
+                    f"always in the search index (switch-on is status live and search fill on, OPEN-1721). "
+                    f"`advance-jurisdiction {code} live` sets it. `embedding` (the paid flag) is separate."
                 )
 
         if isinstance(entry.get("waf"), dict):
