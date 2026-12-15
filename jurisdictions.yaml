@@ -2416,7 +2416,7 @@ oh:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-994: none. No refusal, 403, 429 or challenge in the v112 100-bill probe (402 requests, no warning lines, prod note reply-v112-OH-and-MN). Earlier v106 probe failed gate A with an SSL certificate error on www.legislature.ohio.gov (prod note report-v106-probe-batch-1); gate A passes on v110 to v112. Revisit if a scrape is refused
