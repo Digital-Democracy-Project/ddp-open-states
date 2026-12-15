@@ -732,7 +732,7 @@ def test_new_jersey_is_a_live_entry_with_legbot_on():
 
 
 def test_texas_is_a_live_entry():
-    """OPEN-1024 (held switch-on draft): the Texas entry with `status: live`. The hold (no rollout before Ramon's own go naming
+    """OPEN-1024 (held switch-on draft): the Texas entry with `status: live`. The hold (no rollout before the production go note; Ramon said "New York" 2026-12-16 and
     Texas and the conditions in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
     The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding,
     the QA sweep, the smoke test and the broker event signal stay off. The LegBot flag is left as main has it (true).
@@ -788,17 +788,17 @@ def test_illinois_is_a_live_entry_with_legbot_on():
 
 
 def test_new_york_is_a_live_entry():
-    """OPEN-1083 (held switch-on draft): the New York entry with `status: live`. The hold (no rollout before Ramon's own go naming
-    New York and the conditions in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
-    The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding, search,
-    the QA sweep, the smoke test and the broker event signal stay off. The LegBot flag is NOT pinned here: it has its own held draft, so the two drafts can merge in either order."""
+    """OPEN-1083 (held switch-on draft): the New York entry with `status: live`. The hold (no rollout before the production go note; Ramon said "New York" 2026-12-16 and
+    the pause plan is in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
+    The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding,
+    the QA sweep, the smoke test and the broker event signal stay off; search_refresh is on (search fill, no embedding). The LegBot flag is NOT pinned here: it has its own held draft, so the two drafts can merge in either order."""
     e = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ny"]
     assert e["status"] == "live"   # OPEN-1083: the switch-on draft; was scraping
     assert e["archive"]["enabled"] is True
     assert e["scrape"]["load_on_fargate"] is True
     assert len(e["enrollment"]) == 8
     on = {k for k, v in e["enrollment"].items() if v}
-    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path'}
+    assert on - {'legbot_replica'} == {'people_refresh', 'cloud_path', 'search_refresh'}  # Ramon 2026-12-16: search fill on with the switch-on
     assert "replica_routing" not in e["enrollment"]
     assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
     assert e["quality"]["diff_cleaner"] == "clean_ny_text"
@@ -824,7 +824,7 @@ def test_new_hampshire_is_a_live_entry_with_legbot_on():
 
 
 def test_colorado_is_a_live_entry():
-    """OPEN-1018 (held switch-on draft): the Colorado entry with `status: live`. The hold (no rollout before Ramon's own go naming
+    """OPEN-1018 (held switch-on draft): the Colorado entry with `status: live`. The hold (no rollout before the production go note; Ramon said "New York" 2026-12-16 and
     Colorado and the conditions in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
     The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding,
     the QA sweep, the smoke test and the broker event signal stay off. The LegBot flag is left as main has it (true).
