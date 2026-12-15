@@ -1,0 +1,4 @@
+# OWN WORDS (recorded before acting; `/go` pop-up at this host, 2026-12-15 17:45:16 UTC): state list `16b9c9536986f33fe9b84694d16f1684b8cf5fa4` (OPEN-1724; relay `e1383e0`)
+* **Ramon's own words: "Yes, roll out 16b9c953: embedding on for the 25 states (Recommended)".** Diff I read against the live `4de99297`: **embedding false to true plus `embedding_sessions` for 25 states (ak, ca, co, ct, dc, de, ga, ia, il, in, ks, md, mn, mt, nh, nj, ny, oh, ok, sc, tn, tx, vt, wi, wv); north carolina stays exempt; the validator now refuses live with embedding off**; 8 files. Estimated cost once: about 37 to 66 dollars (the dev's estimate; paid OpenAI calls only after each state's next archive). Not covered: any manual `knowledge-base-backfill`, any scrape, any LegBot run. Way back: revert and pull, or exempt one state; vectors stay. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
