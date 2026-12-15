@@ -1,0 +1,18 @@
+# GO RELAY (Ramon's own words, PM session, 2026-12-16 about 07:45 UTC host clock; the Mac clock reads 12-15): Ohio, California, Tennessee, New York go live with the search fill; Ohio and D.C. LegBot lists on; pinned to main b643cc89
+Written by the Project Manager session as a relay of Ramon's own words in this session. Prod checks what is running first and may ask him again at its host. Per prod's own rule (3cc1b81c): verify `git rev-parse origin/main` against this pin BEFORE running the rollout script (it pulls the newest main; no pin option) and stop if main moved.
+
+**Ramon's exact words (typed in the PM session, 2026-12-16 host clock, between about 06:00 and 06:50 UTC):** "Ohio", "California", "Tennessee", "New York" (each typed alone as the switch-on word, after his decisions "Switch Ohio on when I say 'Ohio', no waits", "Switch California on when I say 'California', no waits", "Switch Tennessee on when I say 'Tennessee', before the number is final"); for New York, after the warning that a live NY joins the default Sunday 02:00Z scrape: "we'll make a note to run ddp-sync pause before that sunday scrape, just in case" and "we can run ddp-sync pause on 12-27 as well, just in case"; for the LegBot lists (/ask-me): "switch them on now and schedule them for sunday, so we can run ddp-sync pause like we're planning for new york" (Ohio and D.C.).
+
+## The exact commit and what it changes
+ddp-open-states **main b643cc8983e66e493dff6102508c1a9774e98b50**. Merged by Review Tickets in this order: 775 Ohio 31b53aba, 779 California e244c0dc, 773 Tennessee fd759356, 776 New York 6da80176, 750 Ohio LegBot cb6f9f21, 768 D.C. LegBot b643cc89. Diff from the live manifest (Arkansas 168b135b): oh, ca, tn, ny `status: live` + `enrollment.search_refresh: true` (each with its pinning test); oh and dc `enrollment.legbot_replica: true`. Embedding is unchanged (only ar). D.C. stays `status: scraping` (its live draft 778 is held). Review Tickets read the final tree: manifest suites 500 passed, validate OK (52).
+
+## What is approved
+ONE state-list update to b643cc89: Ohio, California, Tennessee, New York live with the free search fill; Ohio and D.C. on the LegBot list.
+
+## What is NOT approved by this note
+D.C. going live (778 held: needs broker release 2 live, which it now is, plus the executive's Ward 4 row ended on his words); the NY LegBot revert (769, held); any scrape; the New York year-end scrape (its own dated go 6f5ecb00); the Ohio 137th row; Tennessee's final counted number; embedding for any new state; Voatz stays off.
+
+## Gates and way back
+Gates: verify main against the pin first; read back the host manifest (oh ca tn ny status live, search_refresh true; oh dc legbot true; everything else unchanged). **LegBot pause plan (Ramon's):** a live Ohio and New York join the default Sunday 02:00Z scrape, and the approved manual Ohio 136 scrape runs Sunday from 12:00Z; the LegBot flips mean an archive can hand their ending 2026 sessions (Ohio 136th 2,711 bills; New York 25,557; D.C. 2,058, paid runs) to LegBot until the finished-session filter protects them from 2027-01-01. He runs `ddp-sync pause` before Sunday 12-20 02:00Z (and again before 12-27), then kills any waiting Ohio, D.C. or New York run before `ddp-sync resume` (CAMS checklist in notes-for-ramon). Ask him to confirm the pause is on before the rollout if it lands near a Sunday. After the next archives: fill log lines and counts per state (Ohio 2,711; California about 5,191; Tennessee about 9,173; New York 25,557). Way back: set the four states back to `scraping` / flags false by another state-list update on his words (search rows stay; harmless).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
