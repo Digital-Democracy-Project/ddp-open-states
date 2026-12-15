@@ -1,0 +1,8 @@
+# OWN WORDS (recorded before acting; `/go` pop-ups at this host, 2026-12-15 14:25:56 UTC)
+* **State list `b643cc89`: "Yes, roll out b643cc89 after the sync update (Recommended)".** Exact per-state diff I read against the live `168b135b`: **ca, ny, oh, tn: status scraping to live + `search_refresh` true; oh and dc: `legbot_replica` false to true (D.C. stays scraping)**; origin/main equalled the pin when I read it; I check it again right before running and wait 6 minutes after the sync restart. **Correction to my pop-up: I wrote "Tennessee gets LegBot too": Tennessee's LegBot setting was ALREADY true (no change); the same for California and New York (already true).** His plan: he runs `ddp-sync pause` before Sunday 12-20 02:00 UTC and 12-27; I remind him.
+* **Arkansas: "Yes, one Arkansas retry now (Recommended)":** ONE scrape of Arkansas, no full, no second retry, v205; after its archive the search fill and embedding (approved this morning) run.
+* **Tennessee 114: "Yes: one Tennessee 114 scrape on v205, no condition (Recommended)":** ONE `?sessions=114`, no full, no retry, v205; the 114 vote rows saved first; the "nightly skips 114" condition is dropped because there was no Tennessee nightly today (`sy:067e80c`).
+* **South Carolina 2027-2028: "Yes: one South Carolina 2027-2028 scrape on v205, no full, no retry (Recommended)":** ONE `?sessions=2027-2028`, no `full`, no `skip_people_check`, no retry; LegBot for South Carolina stays off (#747 separate).
+* **Order:** the ddp-sync update first, then these runs and the state list after it has finished. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
