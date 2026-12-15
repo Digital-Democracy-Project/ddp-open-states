@@ -2388,7 +2388,7 @@ wv:
 # written by new-jurisdiction oh --from-probe notes/probe-all-20261031/oh/ on 2026-11-29 (OPEN-461, OPEN-994; held draft, status probing)
 oh:
   name: Ohio
-  status: scraping
+  status: live   # OPEN-992: switch-on (HELD DRAFT, Ramon's own go naming Ohio); was scraping
   scraper_module: oh      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:oh/government"
   scrape:
