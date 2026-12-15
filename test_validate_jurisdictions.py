@@ -708,6 +708,24 @@ def test_new_jersey_is_a_scraping_entry_and_nothing_further():
     assert (nj["chambers"]["upper"], nj["chambers"]["lower"]) == ("Senate", "Assembly")
 
 
+def test_texas_is_a_live_entry():
+    """OPEN-1024 (held switch-on draft): the Texas entry with `status: live`. The hold (no rollout before Ramon's own go naming
+    Texas and the conditions in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
+    The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding, search,
+    the QA sweep, the smoke test and the broker event signal stay off. The LegBot flag is left as main has it (true)."""
+    e = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["tx"]
+    assert e["status"] == "live"   # OPEN-1024: the switch-on draft; was scraping
+    assert e["archive"]["enabled"] is True
+    assert e["scrape"]["load_on_fargate"] is True
+    assert len(e["enrollment"]) == 8
+    on = {k for k, v in e["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert "replica_routing" not in e["enrollment"]
+    assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
+    assert e["quality"]["diff_cleaner"] == "clean_tx_text"
+    assert (e["chambers"]["upper"], e["chambers"]["lower"]) == ("Senate", "House of Representatives")
+
+
 def test_indiana_is_a_live_entry_with_legbot_on():
     """OPEN-1085: the Indiana entry as the held switch-on draft sets it (status live; was scraping under #666). The hold (no rollout before the people load and
     Ramon's go naming Indiana) is a process hold, NOT a manifest property: this asserts the configuration only. It checks
