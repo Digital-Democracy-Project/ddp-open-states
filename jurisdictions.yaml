@@ -16,9 +16,12 @@
 #
 # Moving a state forward (2026-11-03): do not hand-edit the status and its flags. `advance-jurisdiction <st> scraping|live`
 # sets status plus the flags that status needs (people_refresh, archive.enabled, cloud_path; and, for `live`,
-# enrollment.search_refresh: a live state is always in the search index, OPEN-1721), and validate_jurisdictions.py
-# refuses a state past `probing` that lacks them (and a `live` state with search_refresh false). LegBot (legbot_replica)
-# and embedding (the paid flag) are never set by it: they stay human decisions. There is no routing flag: the broker switches a state on from its
+# enrollment.search_refresh: a live state is always in the search index, OPEN-1721; and enrollment.embedding: a live state is
+# always embedded into the knowledge base, the paid flag, OPEN-1724), and validate_jurisdictions.py refuses a state past
+# `probing` that lacks them (and a `live` state with search_refresh or embedding false; the one documented exception, NC, is
+# EMBEDDING_EXEMPT in the validator). LegBot (legbot_replica) is never set by it: it stays a human decision, and so does
+# enrollment.embedding_sessions (SYNC-267: the sessions to embed, set in the same change that turns embedding on, so a finished
+# session is not embedded by accident). There is no routing flag: the broker switches a state on from its
 # status (BROKER-715; OPEN-1328 removed enrollment.replica_routing and the validator rejects it).
 #
 # OPEN-221 / PLAN-push-button-onboarding.md §4.1 ("Manifest v0"). This is deliberately a SMALL
@@ -1023,7 +1026,8 @@ ga:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2025_26"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -1502,7 +1506,8 @@ ok:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2027"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -1752,7 +1757,8 @@ mt:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2027"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -1809,7 +1815,8 @@ sc:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2027-2028"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -1995,7 +2002,8 @@ ia:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2027"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2054,7 +2062,8 @@ il:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["104th"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2112,7 +2121,8 @@ md:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2184,7 +2194,8 @@ ks:
   enrollment:
     people_refresh: true           # OPEN-1540 (HELD draft)
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2025-2026"]
     cloud_path: true               # OPEN-1540 (HELD draft)
     api_smoke_test: false
     qa_sweep: false
@@ -2242,7 +2253,8 @@ ak:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["34"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2356,7 +2368,8 @@ wv:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2413,7 +2426,8 @@ oh:
   enrollment:
     people_refresh: true
     search_refresh: true    # Ramon 2026-12-16: Ohio goes live already indexed (search fill: SQL only, no embedding)
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["136"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2470,7 +2484,8 @@ in:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2528,7 +2543,8 @@ mn:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2025-2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2585,7 +2601,8 @@ tn:
   enrollment:
     people_refresh: true
     search_refresh: true    # Ramon 2026-12-16: Tennessee goes live already indexed (search fill: SQL only, no embedding)
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["115"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2642,7 +2659,8 @@ nj:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["222"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2699,7 +2717,8 @@ nh:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2756,7 +2775,8 @@ ct:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2813,7 +2833,8 @@ dc:
   enrollment:
     people_refresh: true
     search_refresh: true    # Ramon 2026-12-16: D.C. goes live already indexed (search fill: SQL only, no embedding)
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["26"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2877,7 +2898,8 @@ de:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["153"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -2991,7 +3013,8 @@ co:
   enrollment:
     people_refresh: true
     search_refresh: true    # Ramon 2026-12-16: CO goes live already indexed (search fill: SQL only, no embedding)
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2026A"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -3054,7 +3077,8 @@ tx:
   enrollment:
     people_refresh: true
     search_refresh: true    # Ramon 2026-12-16: TX goes live already indexed (search fill: SQL only, no embedding)
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["90R"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -3111,7 +3135,8 @@ ny:
   enrollment:
     people_refresh: true
     search_refresh: true    # Ramon 2026-12-16: New York goes live already indexed (search fill: SQL only, no embedding)
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2025-2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -3171,7 +3196,8 @@ ca:
   enrollment:
     people_refresh: true
     search_refresh: true    # Ramon 2026-12-16: California goes live already indexed (search fill: SQL only, no embedding)
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["20272028"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -3228,7 +3254,8 @@ vt:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2025-2026"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
@@ -3285,7 +3312,8 @@ wi:
   enrollment:
     people_refresh: true
     search_refresh: true
-    embedding: false
+    embedding: true    # OPEN-1724 (Ramon 2026-12-15: "NO! These never should have been off in the first place."): embedding follows live; ddp-sync embeds only the sessions listed below, the current ones (SYNC-267)
+    embedding_sessions: ["2025"]
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false

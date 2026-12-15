@@ -185,18 +185,22 @@ def test_comments_and_layout_survive():
     assert len(new.split("\n")) == len(MANIFEST.split("\n"))  # line-for-line edits
 
 
-def test_live_changes_the_status_and_turns_the_search_fill_on_and_nothing_else():
+def test_live_changes_the_status_and_turns_the_search_fill_and_the_embedding_on_and_nothing_else():
     """OPEN-521: the archive follows every scrape, so `live` adds no archive field. OPEN-1721: a live state is always in the
     search index, so `live` also sets enrollment.search_refresh true (and `scraping` does not)."""
     scraping, *_ = aj.advance(MANIFEST, "pa", "scraping")
     assert _load(scraping)["pa"]["enrollment"]["search_refresh"] is False
     live, changes, _, error = aj.advance(scraping, "pa", "live")
-    assert error is None and changes == ["status: scraping -> live", "enrollment.search_refresh: False -> True"]
+    assert _load(scraping)["pa"]["enrollment"]["embedding"] is False
+    assert error is None and changes == ["status: scraping -> live", "enrollment.search_refresh: False -> True",
+                                         "enrollment.embedding: False -> True"]  # OPEN-1724: embedding follows live
     expected = _load(scraping)["pa"]
     expected["status"] = "live"
     expected["enrollment"]["search_refresh"] = True
+    expected["enrollment"]["embedding"] = True
     assert _load(live)["pa"] == expected
-    for human in ("legbot_replica", "embedding", "qa_sweep", "api_smoke_test"):
+    assert "embedding_sessions" not in _load(live)["pa"]["enrollment"]  # the session limit stays a human value
+    for human in ("legbot_replica", "qa_sweep", "api_smoke_test"):
         assert _load(live)["pa"]["enrollment"][human] is False
     assert "scheduled" not in _load(live)["pa"]["archive"] and validate(_load(live)) == []
 
@@ -208,6 +212,14 @@ def test_live_on_an_already_live_state_with_the_search_fill_off_repairs_it_and_a
     fixed, changes, _, error = aj.advance(off, "pa", "live")
     assert error is None and changes == ["enrollment.search_refresh: False -> True"] and fixed == live
     assert aj.advance(fixed, "pa", "live")[1] == []
+
+
+def test_live_leaves_a_documented_embedding_exemption_alone(monkeypatch):
+    """OPEN-1724: a state in EMBEDDING_EXEMPT (NC: OPEN-331) keeps embedding as it is; the validator allows it."""
+    monkeypatch.setitem(aj.EMBEDDING_EXEMPT, "pa", "OPEN-0")
+    live, changes, _, error = aj.advance(aj.advance(MANIFEST, "pa", "scraping")[0], "pa", "live")
+    assert error is None and "enrollment.embedding: False -> True" not in changes
+    assert _load(live)["pa"]["enrollment"]["embedding"] is False
 
 
 def test_rerun_changes_nothing():
@@ -268,14 +280,14 @@ def test_a_state_past_probing_must_refresh_people_and_allow_archive(status):
     assert any("pa.enrollment.people_refresh" in e and repr(status) in e for e in errors)
     assert any("pa.archive.enabled" in e for e in errors)
     ok = validate(_entry(status, enrollment__people_refresh=True, archive__enabled=True, scrape__load_on_fargate=True,
-                         enrollment__search_refresh=True))
+                         enrollment__search_refresh=True, enrollment__embedding=True))
     assert ok == []
 
 
 @pytest.mark.parametrize("status", ["scraping", "live"])
 def test_a_scraping_or_live_state_must_load_on_fargate(status):
     """OPEN-1441: the validator refuses false (the base fixture is false, as new-jurisdiction writes it)."""
-    ok = dict(enrollment__people_refresh=True, archive__enabled=True, enrollment__search_refresh=True)
+    ok = dict(enrollment__people_refresh=True, archive__enabled=True, enrollment__search_refresh=True, enrollment__embedding=True)
     errors = validate(_entry(status, **ok))
     assert any("pa.scrape.load_on_fargate: must be true" in e and repr(status) in e for e in errors)
     assert validate(_entry(status, scrape__load_on_fargate=True, **ok)) == []
@@ -298,11 +310,11 @@ def test_a_probing_or_paused_state_may_leave_them_off():
     assert validate(_entry("paused")) == []
 
 
-def test_legbot_and_embedding_are_never_required():
+def test_legbot_is_never_required_but_embedding_is_at_live():
+    """OPEN-1724: embedding follows `live` (the paid flag is no longer a human decision); LegBot still is."""
     only_the_required = _entry("live", enrollment__people_refresh=True, archive__enabled=True, scrape__load_on_fargate=True,
-                               enrollment__search_refresh=True)
-    for human in ("legbot_replica", "embedding"):
-        assert only_the_required["pa"]["enrollment"][human] is False
+                               enrollment__search_refresh=True, enrollment__embedding=True)
+    assert only_the_required["pa"]["enrollment"]["legbot_replica"] is False
     assert validate(only_the_required) == []
 
 
