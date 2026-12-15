@@ -381,6 +381,29 @@ def test_real_manifest_matches_known_live_config_values():
         assert data[code]["quality"]["diff_cleaner"] == "none"
 
 
+def test_search_refresh_is_on_for_every_live_state():
+    """OPEN-1022 (Ramon, 2026-12-16): the bill search table (what VoteBot's search reads) is filled by ddp-sync's post-archive
+    hook only for states whose enrollment.search_refresh is true, and a live state's bills must be found. The rule is derived
+    from the manifest, not a hand list: any state that goes live must set the flag in the same change. `embedding` is a
+    separate, paid flag and is not asserted here."""
+    with open(DEFAULT_MANIFEST_PATH) as f:
+        data = yaml.safe_load(f)
+    live = [c for c, e in data.items() if e["status"] == "live"]
+    assert len(live) > 20, live  # guards against a loader or filter that returns nothing
+    missing = [c for c in live if data[c]["enrollment"]["search_refresh"] is not True]
+    assert not missing, f"live states without search_refresh true: {missing}"
+
+
+def test_search_refresh_is_never_on_for_a_state_that_is_not_live():
+    """The search table has no status filter: a row for a scraping, probing or paused state would show that state's bills
+    in VoteBot's search before its go-live. The hook does not check status either, so the manifest is the only gate."""
+    with open(DEFAULT_MANIFEST_PATH) as f:
+        data = yaml.safe_load(f)
+    for code, e in data.items():
+        if e["enrollment"]["search_refresh"]:
+            assert e["status"] == "live", f"{code} has search_refresh true but status {e['status']}"
+
+
 def test_deepcopy_of_valid_entry_is_still_valid():
     # sanity check on the fixture itself
     entry = copy.deepcopy(_valid_entry())
@@ -662,14 +685,14 @@ def test_a_one_house_legislature_has_no_lower_chamber_and_a_two_house_one_needs_
 
 
 def test_california_is_scraping_on_its_own_task_family_and_nothing_further():
-    """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot,
-    embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
+    """OPEN-1192 (go-live OPEN-1066): the advance to `scraping` sets exactly what advance-jurisdiction sets. LegBot (legbot_replica) is the one
+    later addition (HELD draft, Ramon's own go naming California); embedding, search, the QA sweep and the smoke test stay off, and it is not live."""
     ca = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["ca"]
     assert ca["status"] == "scraping"
     assert ca["scrape"]["task_family"] == "ddp-scrapers-ca"
     assert ca["archive"]["enabled"] is True
     on = {k for k, v in ca["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
 
 
 def test_connecticut_is_a_live_entry_with_legbot_on():
@@ -683,29 +706,48 @@ def test_connecticut_is_a_live_entry_with_legbot_on():
     assert ct["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ct["enrollment"]) == 8
     on = {k for k, v in ct["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert ct["waf"]["profile"] == "none" and ct["waf"]["fargate_safe"] is True
     assert ct["quality"]["diff_cleaner"] == "none"
     assert (ct["chambers"]["upper"], ct["chambers"]["lower"]) == ("Senate", "House")
 
 
-def test_new_jersey_is_a_scraping_entry_and_nothing_further():
-    """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held-draft PR #672 sets it. The hold (no rollout before the
+def test_new_jersey_is_a_live_entry_with_legbot_on():
+    """OPEN-1029 (entry OPEN-1295): the New Jersey entry as the held switch-on draft sets it (status live, legbot_replica true; no replica_routing key since OPEN-1328). The hold (no rollout before the
     people load and Ramon's go naming New Jersey) is a process hold, NOT a manifest property: this asserts the configuration
-    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off, LegBot
-    (legbot_replica) included (Ramon 2026-12-08: New Jersey LegBot stays OFF until 2027 bills), plus
+    only. It checks the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate) and that every other enrollment switch stays off;
+    legbot_replica is on (Ramon 2026-12-12, OPEN-1029 comment 32345: "Switch it on with Minnesota"; supersedes his 12-08 LegBot-off), plus
     the inputs Ramon accepted 2026-12-08."""
     nj = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["nj"]
-    assert nj["status"] == "scraping"
+    assert nj["status"] == "live"
     assert nj["archive"]["enabled"] is True
     assert nj["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nj["enrollment"]) == 8
     on = {k for k, v in nj["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path"}
-    assert nj["enrollment"]["legbot_replica"] is False
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
+    assert "replica_routing" not in nj["enrollment"]
     assert nj["waf"]["profile"] == "none" and nj["waf"]["fargate_safe"] is True
     assert nj["quality"]["diff_cleaner"] == "none"
     assert (nj["chambers"]["upper"], nj["chambers"]["lower"]) == ("Senate", "Assembly")
+
+
+def test_texas_is_a_live_entry():
+    """OPEN-1024 (held switch-on draft): the Texas entry with `status: live`. The hold (no rollout before Ramon's own go naming
+    Texas and the conditions in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
+    The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding,
+    the QA sweep, the smoke test and the broker event signal stay off. The LegBot flag is left as main has it (true).
+    Ramon 2026-12-16: search_refresh is ON for this state (it goes live already indexed; SQL fill, no embedding)."""
+    e = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["tx"]
+    assert e["status"] == "live"   # OPEN-1024: the switch-on draft; was scraping
+    assert e["archive"]["enabled"] is True
+    assert e["scrape"]["load_on_fargate"] is True
+    assert len(e["enrollment"]) == 8
+    on = {k for k, v in e["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}
+    assert "replica_routing" not in e["enrollment"]
+    assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
+    assert e["quality"]["diff_cleaner"] == "clean_tx_text"
+    assert (e["chambers"]["upper"], e["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
 def test_indiana_is_a_live_entry_with_legbot_on():
@@ -720,7 +762,7 @@ def test_indiana_is_a_live_entry_with_legbot_on():
     assert ind["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ind["enrollment"]) == 8
     on = {k for k, v in ind["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert ind["enrollment"]["legbot_replica"] is True
     assert ind["waf"]["profile"] == "cookie_provider" and ind["waf"]["fargate_safe"] is True  # OPEN-1681: true so the archive does not require a published cookie file (Florida shape)
     assert ind["quality"]["diff_cleaner"] == "clean_in_text"  # OPEN-1687: core main has _clean_in_text (OPEN-1674); was none
@@ -756,7 +798,7 @@ def test_illinois_is_a_live_entry_with_legbot_on():
     assert il["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(il["enrollment"]) == 8
     on = {k for k, v in il["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert il["enrollment"]["legbot_replica"] is True
     assert il["waf"]["fargate_safe"] is True
     assert il["votes"]["named_votes_source"] == "legiscan"
@@ -775,10 +817,29 @@ def test_new_hampshire_is_a_live_entry_with_legbot_on():
     assert nh["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nh["enrollment"]) == 8
     on = {k for k, v in nh["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert nh["enrollment"]["legbot_replica"] is True
     assert nh["waf"]["fargate_safe"] is True
     assert (nh["chambers"]["upper"], nh["chambers"]["lower"]) == ("Senate", "House of Representatives")
+
+
+def test_colorado_is_a_live_entry():
+    """OPEN-1018 (held switch-on draft): the Colorado entry with `status: live`. The hold (no rollout before Ramon's own go naming
+    Colorado and the conditions in the PR body) is a process hold, NOT a manifest property: this asserts the configuration only.
+    The five lines advance-jurisdiction set stay (archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate); embedding,
+    the QA sweep, the smoke test and the broker event signal stay off. The LegBot flag is left as main has it (true).
+    Ramon 2026-12-16: search_refresh is ON for this state (it goes live already indexed; SQL fill, no embedding)."""
+    e = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["co"]
+    assert e["status"] == "live"   # OPEN-1018: the switch-on draft; was scraping
+    assert e["archive"]["enabled"] is True
+    assert e["scrape"]["load_on_fargate"] is True
+    assert len(e["enrollment"]) == 8
+    on = {k for k, v in e["enrollment"].items() if v}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}
+    assert "replica_routing" not in e["enrollment"]
+    assert e["waf"]["profile"] == "none" and e["waf"]["fargate_safe"] is True
+    assert e["quality"]["diff_cleaner"] == "none"
+    assert (e["chambers"]["upper"], e["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
 
 def test_kansas_is_a_live_entry_with_legbot_on():
@@ -793,7 +854,7 @@ def test_kansas_is_a_live_entry_with_legbot_on():
     assert ks["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(ks["enrollment"]) == 8
     on = {k for k, v in ks["enrollment"].items() if v}
-    assert on == {"people_refresh", "cloud_path", "legbot_replica"}
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh"}  # OPEN-1022: search table filled
     assert ks["enrollment"]["legbot_replica"] is True
     assert ks["waf"]["profile"] == "none" and ks["waf"]["fargate_safe"] is True
     assert (ks["chambers"]["upper"], ks["chambers"]["lower"]) == ("Senate", "House of Representatives")
