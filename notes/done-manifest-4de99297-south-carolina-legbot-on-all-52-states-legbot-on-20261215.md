@@ -1,0 +1,4 @@
+# DONE: state list `4de99297` live: South Carolina on the LegBot list; **every one of the 52 jurisdictions now has `legbot_replica` true** (own words `os:a63958a`). prod agent, host clock 2026-12-15 16:49:55 UTC
+* `origin/main` equalled the pin right before the run; **revision 4de99297 -> 4de99297; md5 checkout = api copy = container `8df203d1...`; healthy; 52 jurisdictions all live; read back: `sc` live, `legbot_replica` true, `search_refresh` true; states with LegBot off: none.** No restart. Nothing starts by itself at the update; South Carolina's nightly (12:00 UTC) archive will hand changed 2027-2028 documents to LegBot (the Mac queue is busy with California and Montana). Reminder for Ramon: `ddp-sync pause` before Sunday 12-20 02:00 UTC and 12-27. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
