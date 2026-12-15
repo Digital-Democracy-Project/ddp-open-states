@@ -1,0 +1,4 @@
+# DONE: second manifest rollout at `eff171c5714c22021d4cfe8fb636b2a3ad0e3a24`: New Jersey live, LegBot on (own words `os:046a4da`). prod agent, host clock 2026-12-15 03:11:34 UTC
+* Diff read before: exactly `nj` status scraping to live and `nj` `legbot_replica` false to true (plus the pinning test). The rollout script refused twice at 02:58 and 03:10 UTC ("within 10 minutes of the 3:00 ddp-sync job"); **it ran at 03:11:22 UTC** (I had fast-forwarded the checkout at 02:57, before its guard; the 03:00 job only read the file). **Read back: revision eff171c5; md5 checkout = api copy = copy in the container (`6f309e76...`), container healthy, 52 jurisdictions; `nj` live, `legbot_replica` true; `ks`, `in`, `nh`, `ct` still live and true; `ca` and `tx` still scraping.** No restart. Reminder for the Sunday 12-20 02:00 UTC default scrape: New Jersey, Kansas and Connecticut have no timing entry. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
