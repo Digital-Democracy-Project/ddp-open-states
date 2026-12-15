@@ -1,0 +1,4 @@
+# OWN WORDS (recorded before acting; `/go` pop-up at this host, 2026-12-15 15:23:28 UTC): D.C. version-comparison recompute, the save (request `cb73b4c` Part 2)
+* **Ramon's own words: "Yes: D.C. recompute save, once, on the trial counts I read: corrected 2,073, nulled 0 (Recommended)".** The counts he saw: Part 0 documents 4,132 / bills 2,058; trial `corrected=2073 nulled=0`, `is_bill_version` 0/0/0, `diff_baseline_id` set 2073 changed 0 cleared 0, list 2,073 rows md5 `52a37b809fe5`. **Core `7cb0a21e`. One run, `recompute-diff-order dc --commit`, never retried with a different number; the three columns saved first (mode 600, not in a note); trial after; read-back.** NOT approved: the scorecard recompute, any other state. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
