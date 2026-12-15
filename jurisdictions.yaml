@@ -2617,7 +2617,7 @@ tn:
 # New Jersey (OPEN-1295, go-live OPEN-1029): entry only, nothing enrolled, NO timing. Made with new-jurisdiction nj --from-probe (the 2026-10-31 probe, notes/probe-all-20261031/nj on notes/ops-handoff), then the fields it flags filled from the scraper on origin/main. The v119 100-bill probe folder was not available, so the dry-scrape facts are the 10-31 ones (see evidence)
 nj:
   name: New Jersey
-  status: scraping
+  status: live   # OPEN-1029: switch-on (Ramon's own go naming New Jersey, 2026-12-15); was scraping
   scraper_module: nj      # OPEN-555: the openstates-scrapers module
   ocd_id: "ocd-jurisdiction/country:us/state:nj/government"
   scrape:
@@ -2645,7 +2645,7 @@ nj:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1295: none, from probe gate B ("WAF resilience profile: none") and the scraper source (no cookie, no credentials). Not re-tested here; the 10-31 probe's dry scrape failed for missing files (A2027.zip etc.), not for a block
@@ -3174,7 +3174,7 @@ ca:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW (proposed none: the 12-08 v153 probe made 0 HTTP requests to a legislature site, no 403/429; the dump download by wget got 200 in the 11-30 trial. Caveat: leginfo answers a default Python client name with a Cloudflare challenge, error 1010)
