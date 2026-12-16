@@ -956,7 +956,7 @@ def _is_same_tally_twin(older, newer):
     return days is not None and days <= 1
 
 
-def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=False, by_tally=False):
+def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=False, by_tally=False, dropped_log=None):
     """govbot's vote events for one bill with the superseded copies removed (OPEN-1340).
 
     When the legislature edits a journal entry, govbot rescrapes the bill and writes the
@@ -976,7 +976,10 @@ def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=Fa
     added_detail=True (Pennsylvania, OPEN-1727) see _is_superseded_twin.
     by_tally=True (OPEN-1447, every state): the twin test is _is_same_tally_twin (same chamber, same tally, within one
     day, any wording), and the NEWER copy always stays: Wyoming's and Ohio's re-published copies re-word or shift the
-    date by a day, and our own copy carries govbot's newer snapshot."""
+    date by a day, and our own copy carries govbot's newer snapshot. dropped_log (a list) gets one (kept, dropped)
+    pair per event the tally rule drops, so a caller can show which copies were dated a day apart: the one case where
+    two genuinely different votes (same chamber and tally, neighbouring days, the first only in an older scrape) would
+    be taken for one."""
     if not any(e.get("_batch") for e in events):
         return list(events)
     first_seen = {}
@@ -1007,6 +1010,8 @@ def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=Fa
                 best[older["_batch"]] = (rank, j)
         for rank, j in best.values():
             claimed.add(j)
+            if by_tally and dropped_log is not None:
+                dropped_log.append((newer, events[j]))
             if rank[0] or by_tally:
                 dropped.add(j)
             else:
@@ -1135,6 +1140,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     superseded_dropped = 0  # OPEN-1340: govbot's superseded copies not counted as votes
     placeholders_dropped = 0  # OPEN-1375: govbot's 0-0 no-roll-call events not counted as votes
     same_tally_dropped = 0  # OPEN-1447: govbot's older copy of a vote (same chamber, tally, within a day)
+    day_off_bills = []  # OPEN-1447: bills where a dropped copy was dated a day off its twin (to audit by hand)
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
         bill_session = own_session[identifier]
@@ -1155,9 +1161,12 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
                 added_detail=jurisdiction in GOVBOT_ADDED_DETAIL_COPY_STATES)}
             superseded_dropped += before - len(live["votes"])
         if live:
-            before = len(live.get("votes") or [])
-            live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [], by_tally=True)}
+            before, pairs = len(live.get("votes") or []), []
+            live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [], by_tally=True,
+                                                                      dropped_log=pairs)}
             same_tally_dropped += before - len(live["votes"])
+            if any((a.get("start_date") or "")[:10] != (b.get("start_date") or "")[:10] for a, b in pairs):
+                day_off_bills.append(identifier)
         if local and local.get("votes"):
             ours_with_votes += 1
             if live and live.get("votes"):
@@ -1179,6 +1188,10 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     if same_tally_dropped:
         print(f"  ...left out {same_tally_dropped} older govbot vote copies of a vote a later govbot scrape "
               f"re-publishes (same chamber and tally, dated within a day, OPEN-1447)")
+        if day_off_bills:
+            print(f"  ...{len(day_off_bills)} bills lost a copy dated a DAY OFF its twin (a re-dated vote, or two real votes "
+                  f"on neighbouring days with one tally; read these against the legislature's page): "
+                  f"{', '.join(day_off_bills[:10])}{' ...' if len(day_off_bills) > 10 else ''}")
 
     # OPEN-1093: a vote comparison that saw no vote on govbot's side for ANY bill where ours
     # has votes did not compare votes at all (the per-bill "local has MORE votes" warnings
@@ -1199,6 +1212,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "superseded_vote_copies_dropped": superseded_dropped,
         "placeholder_votes_dropped": placeholders_dropped,
         "same_tally_vote_copies_dropped": same_tally_dropped,
+        "bills_with_a_copy_dropped_a_day_off": day_off_bills,
     }
 
 

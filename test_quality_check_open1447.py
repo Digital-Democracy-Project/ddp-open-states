@@ -222,6 +222,43 @@ def test_new_hampshire_one_vote_repeated_five_times_in_five_scrapes_is_one_vote(
     assert len(collapse_superseded_govbot_votes(events, by_tally=True)) == 1
 
 
+# ── the limit of the tally rule, shown instead of hidden; and one-to-one pairing ──────────
+
+def test_two_real_votes_on_neighbouring_days_split_over_two_scrapes_are_taken_for_one_and_the_check_says_so(capsys):
+    # the case the rule cannot tell apart from a re-dated vote: V1 only in the older scrape, V2 (same chamber, same
+    # tally, the next day) only in the newer one, and we hold only V2. The vote is dropped, but the run lists the bill.
+    v1 = _e("a", D1, "2026-05-11", "Favorable", "upper", yes=8, no=0)
+    v2 = _e("b", D2, "2026-05-12", "Favorable", "upper", yes=8, no=0)
+    report, result = _run("xx", [_our("Favorable", "2026-05-12", "upper", yes=8, no=0)], [v1, v2], identifier="SB 9")
+    assert result["same_tally_vote_copies_dropped"] == 1
+    assert result["bills_with_a_copy_dropped_a_day_off"] == ["SB 9"]
+    assert "DAY OFF" in capsys.readouterr().out
+
+
+def test_a_copy_dated_the_same_day_is_not_listed_for_the_day_off_audit():
+    a = _e("a", D1, "2026-05-11", "Passed", "lower", yes=3, no=1)
+    b = _e("b", D2, "2026-05-11", "Passed (re-worded)", "lower", yes=3, no=1)
+    report, result = _run("xx", [_our("Passed", "2026-05-11", "lower", yes=3, no=1)], [a, b], identifier="SB 9")
+    assert result["same_tally_vote_copies_dropped"] == 1 and result["bills_with_a_copy_dropped_a_day_off"] == []
+
+
+def test_date_snapping_is_one_to_one_and_a_second_look_alike_is_still_unmatched():
+    local = [_our("P", "2026-05-11", "lower", yes=9, no=1)]
+    live = [_our("P", "2026-05-12", "lower", yes=9, no=1), _our("P again", "2026-05-12", "lower", yes=9, no=1)]
+    snapped = qc._snap_live_vote_dates(local, live)
+    assert [v["start_date"] for v in snapped] == ["2026-05-11", "2026-05-12"]
+    report = Report()
+    compare_bills(report, _bill(local), _bill(live), "XX B 2")
+    assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks)
+
+
+def test_leftover_votes_with_one_tally_pair_one_to_one_and_the_extra_one_is_reported():
+    local = [_our("A", "2026-05-11", "lower", yes=9, no=1)]
+    live = [_our("B", "2026-05-11", "lower", yes=9, no=1), _our("C", "2026-05-11", "lower", yes=9, no=1)]
+    pairs, rest_local, rest_live = qc._pair_votes_by_tally(local, live)
+    assert len(pairs) == 1 and rest_local == [] and len(rest_live) == 1
+
+
 # ── 1. a zero count is no count; the one-day window; pairing on the tally ───────────────
 
 def _bill(votes, sponsorships=()):
