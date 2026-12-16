@@ -1,0 +1,6 @@
+# REPORT (DONE, verified): New Hampshire people reloaded at people main `86242576d6c41a58e0c3db7296abacdd63709c95` (the Baroody merge, #174). Ramon's own words `b6e8cc3`. prod agent, host clock 2026-12-16 18:56:13 UTC
+* **Worktree** `.wt-86242576` (`rev-parse HEAD` = the commit above). **Fresh trial (18:5x UTC):** `1 removed via merge` (printed once), `processed 1642 person files, 0 created, 5 updated`, "ran in safe mode, no changes were made": **equal to the expected line.** **Real run 18:54:00 to 18:54:47 UTC, rc 0:** the same two lines. **Repeat trial 18:54:49 to 18:55:35: `processed 1642 person files, 0 created, 0 updated`.**
+* **Read-back (data service, read only):** House **203 districts, 400 holders = 400 seats**, none above or below, Senate **24 of 24**, on 2026-12-02 and on 12-16 (unchanged from the first load `0cfed22`). **Hillsborough: `7e50ab19` now has NO person row (0 memberships: merged away); `018987e5` holds 5 memberships, 2 current, in Hillsborough 13, 16, 39 and 43** (was 4 memberships, 2 current, districts 16, 39, 43). Nothing outside New Hampshire was touched (the load is one state).
+* Way back: the previous people version needs Ramon's own words; not done. Not touched: the weekly all-states refresh, any bill re-import. Voatz off; emails off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
