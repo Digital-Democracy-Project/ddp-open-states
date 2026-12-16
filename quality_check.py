@@ -943,17 +943,56 @@ def _days_apart(a, b):
         return None
 
 
+def _same_tally_or_detail_added(older, newer):
+    """OPEN-1447: the two votes carry the same non-empty tally (a zero count is no count), OR the same yes and no
+    counts where `newer` only ADDS detail: every other count `older` holds (other, excused, not voting) is still there
+    with the same value, and `newer` may hold more. Michigan's later govbot scrapes add the excused / not-voting counts
+    to a vote an earlier scrape listed with yes and no only (SB 616, HB 6262: 689 groups); the yes/no pair must be real
+    (a vote with neither is compared on its whole tally only), so a changed yes or no, or a changed other count, is
+    never "added detail"."""
+    a, b = dict(_vote_tally_nonzero(older)), dict(_vote_tally_nonzero(newer))
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if a.get("yes", 0) != b.get("yes", 0) or a.get("no", 0) != b.get("no", 0) or not (a.get("yes", 0) or a.get("no", 0)):
+        return False
+    return all(b.get(option) == value for option, value in a.items() if option not in ("yes", "no"))
+
+
 def _is_same_tally_twin(older, newer):
     """OPEN-1447: `newer` is govbot's re-published copy of the vote `older` holds when both are the same chamber's, carry the
-    same non-empty tally (a zero count is no count) and are dated within one day: whatever the wording became. Two
-    copies are only ever compared across different scrapes (see collapse_superseded_govbot_votes)."""
+    same non-empty tally (a zero count is no count; `newer` may add excused / not-voting detail to the same yes and no)
+    and are dated within one day: whatever the wording became. Two copies are only ever compared across different
+    scrapes (see collapse_superseded_govbot_votes)."""
     if older.get("organization") != newer.get("organization"):
         return False
-    tally = _vote_tally_nonzero(older)
-    if not tally or tally != _vote_tally_nonzero(newer):
+    if not _same_tally_or_detail_added(older, newer):
         return False
     days = _days_apart(older.get("start_date"), newer.get("start_date"))
     return days is not None and days <= 1
+
+
+def collapse_exact_duplicate_govbot_votes(events):
+    """OPEN-1447 (Hawaii): govbot's repeated rows of ONE vote, written by different govbot runs, collapsed to the newest run's.
+
+    Hawaii's vote_event `bill` id is the same for every scrape, so every event of a bill looks like one batch and
+    collapse_superseded_govbot_votes() (which never merges events of one batch) leaves 480 identical rows standing.
+    Rows identical in chamber, date-time, wording and the whole tally are one vote when their `first_seen` (the govbot
+    run that wrote the line) differs: the rows of the OLDER runs are dropped, the newest run's stay. Rows that share
+    a `first_seen` are never merged (Alaska's genuine same-day, same-tally votes one page apart come from one run), and
+    neither are rows without a `first_seen`. The voter lists are not compared: a re-published Hawaii row holds an
+    empty or partial list while its twin holds the names. The limit: a second REAL vote identical in all four fields,
+    first written by a LATER govbot run than the first, would be taken for a copy."""
+    def key(e):
+        return ((e.get("organization") or {}).get("classification") or "", e.get("start_date") or "",
+                " ".join((e.get("motion_text") or "").split()), tuple(_vote_tally_nonzero(e)))
+
+    newest = {}
+    for e in events:
+        if e.get("_first_seen"):
+            newest[key(e)] = max(newest.get(key(e), ""), e["_first_seen"])
+    return [e for e in events if not e.get("_first_seen") or e["_first_seen"] == newest[key(e)]]
 
 
 def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=False, by_tally=False, dropped_log=None):
@@ -1139,6 +1178,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
           f"bills present in both...")
     superseded_dropped = 0  # OPEN-1340: govbot's superseded copies not counted as votes
     placeholders_dropped = 0  # OPEN-1375: govbot's 0-0 no-roll-call events not counted as votes
+    exact_duplicates_dropped = 0  # OPEN-1447: identical govbot rows written by different govbot runs (Hawaii)
     same_tally_dropped = 0  # OPEN-1447: govbot's older copy of a vote (same chamber, tally, within a day)
     day_off_bills = []  # OPEN-1447: bills where a dropped copy was dated a day off its twin (to audit by hand)
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
@@ -1161,6 +1201,9 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
                 added_detail=jurisdiction in GOVBOT_ADDED_DETAIL_COPY_STATES)}
             superseded_dropped += before - len(live["votes"])
         if live:
+            before = len(live.get("votes") or [])
+            live = {**live, "votes": collapse_exact_duplicate_govbot_votes(live.get("votes") or [])}
+            exact_duplicates_dropped += before - len(live["votes"])
             before, pairs = len(live.get("votes") or []), []
             live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [], by_tally=True,
                                                                       dropped_log=pairs)}
@@ -1185,6 +1228,9 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     if superseded_dropped:
         print(f"  ...left out {superseded_dropped} superseded govbot vote copies "
               f"(re-published after the legislature edited them, OPEN-1340/1364)")
+    if exact_duplicates_dropped:
+        print(f"  ...left out {exact_duplicates_dropped} exact duplicate govbot vote rows (identical chamber, time, wording "
+              f"and tally, written by different govbot runs: the newest run's row stays, OPEN-1447)")
     if same_tally_dropped:
         print(f"  ...left out {same_tally_dropped} older govbot vote copies of a vote a later govbot scrape "
               f"re-publishes (same chamber and tally, dated within a day, OPEN-1447)")
@@ -1211,6 +1257,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "bills_with_votes_ours": ours_with_votes, "bills_with_votes_both": both_with_votes,
         "superseded_vote_copies_dropped": superseded_dropped,
         "placeholder_votes_dropped": placeholders_dropped,
+        "exact_duplicate_vote_rows_dropped": exact_duplicates_dropped,
         "same_tally_vote_copies_dropped": same_tally_dropped,
         "bills_with_a_copy_dropped_a_day_off": day_off_bills,
     }
@@ -1640,6 +1687,14 @@ def compare_bills(report, local, live, label, conn=None, jurisdiction_code=None,
     note = (f" ({left_out} of ours not compared: the other side lists only {'/'.join(sorted(live_kinds))})"
             if left_out else "")
     ls, rs = len(compared), len(live_sponsors)
+    if left_out and live_kinds == {"primary"} and abs(len(local_sponsors) - rs) < abs(ls - rs):
+        # OPEN-1447 (Delaware): govbot labels EVERY sponsor "primary" there, cosponsors included (12,492 of 12,492), so
+        # "only the kinds govbot lists" left out our cosponsors and compared 2-8 primaries with its whole list of 8-31.
+        # govbot lists ONLY the primaries in Wisconsin, New York and New Hampshire, where the first rule is the right
+        # one. The labels cannot tell the two apart, so the sponsors are counted on the basis that comes closer to
+        # govbot's list: our primaries alone (the rule above), or all of ours (this one), and the line says which.
+        ls = len(local_sponsors)
+        note = " (govbot labels every sponsor 'primary': compared all of our sponsors, cosponsors included)"
     if ls == rs:
         report.record(PASS, f"{label}: sponsorship count matches ({ls}){note}")
     elif abs(ls - rs) <= 1:
