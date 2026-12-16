@@ -175,10 +175,13 @@ def test_alaska_does_not_report_a_superseded_copy_as_a_missing_vote(monkeypatch)
     assert result["superseded_vote_copies_dropped"] == 1
 
 
-def test_another_state_with_the_same_govbot_events_is_still_compared_raw(monkeypatch):
+def test_another_state_gets_only_the_same_tally_rule_not_the_per_state_one(monkeypatch):
+    # OPEN-1447: the old copy goes for every state (same chamber, same tally, within a day), but it is not counted as
+    # one of the per-state "superseded copies" of Alaska, Florida, South Carolina and Pennsylvania
     report, result = _run(monkeypatch, "ky")
-    assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks)
+    assert not any(s == FAIL for s, _, _ in report.checks)
     assert result["superseded_vote_copies_dropped"] == 0
+    assert result["same_tally_vote_copies_dropped"] == 1
 
 
 def test_a_genuine_repeat_on_another_day_survives_whichever_order_the_events_come_in():
@@ -293,10 +296,11 @@ def test_south_carolina_one_roll_call_rewritten_by_a_rescrape_is_one_vote():
     assert result["superseded_vote_copies_dropped"] == 1
 
 
-def test_the_same_two_govbot_events_for_an_unlisted_state_are_still_compared_raw():
+def test_the_same_two_govbot_events_for_an_unlisted_state_go_by_the_same_tally_rule_only():
     report, result = _sc_run("ky")
-    assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks)
+    assert not any(s == FAIL for s, _, _ in report.checks)
     assert result["superseded_vote_copies_dropped"] == 0
+    assert result["same_tally_vote_copies_dropped"] == 1
 
 
 # ── Pennsylvania (OPEN-1727) ────────────────────────────────────────────────────

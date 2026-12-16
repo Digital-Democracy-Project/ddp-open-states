@@ -39,6 +39,7 @@ Environment:
 
 import os
 import re
+import datetime
 import sys
 import json
 import difflib
@@ -928,7 +929,34 @@ def _is_superseded_twin(older, newer, date_may_move=True, added_detail=False):
         >= SUPERSEDED_COPY_MIN_TEXT_RATIO
 
 
-def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=False):
+def _vote_tally_nonzero(vote):
+    """The vote's counts as sorted (option, value) pairs, a count of 0 left out (OPEN-1447: a missing
+    count and a count of 0 are the same count, so an extra `other: 0` is no difference)."""
+    return sorted((c.get("option"), c.get("value")) for c in (vote.get("counts") or []) if c.get("value"))
+
+
+def _days_apart(a, b):
+    """Calendar days between two vote dates (first 10 characters, YYYY-MM-DD); None when either is unreadable."""
+    try:
+        return abs((datetime.date.fromisoformat((a or "")[:10]) - datetime.date.fromisoformat((b or "")[:10])).days)
+    except ValueError:
+        return None
+
+
+def _is_same_tally_twin(older, newer):
+    """OPEN-1447: `newer` is govbot's re-published copy of the vote `older` holds when both are the same chamber's, carry the
+    same non-empty tally (a zero count is no count) and are dated within one day: whatever the wording became. Two
+    copies are only ever compared across different scrapes (see collapse_superseded_govbot_votes)."""
+    if older.get("organization") != newer.get("organization"):
+        return False
+    tally = _vote_tally_nonzero(older)
+    if not tally or tally != _vote_tally_nonzero(newer):
+        return False
+    days = _days_apart(older.get("start_date"), newer.get("start_date"))
+    return days is not None and days <= 1
+
+
+def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=False, by_tally=False):
     """govbot's vote events for one bill with the superseded copies removed (OPEN-1340).
 
     When the legislature edits a journal entry, govbot rescrapes the bill and writes the
@@ -945,7 +973,10 @@ def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=Fa
     single scrape (HB 289 #1911 / #1912), and only the batch tells those from a
     re-published copy. Events without batch information (the old logs/ layout) are
     returned unchanged. date_may_move=False (Florida, OPEN-1364) lets only a same-day event be a twin;
-    added_detail=True (Pennsylvania, OPEN-1727) see _is_superseded_twin."""
+    added_detail=True (Pennsylvania, OPEN-1727) see _is_superseded_twin.
+    by_tally=True (OPEN-1447, every state): the twin test is _is_same_tally_twin (same chamber, same tally, within one
+    day, any wording), and the NEWER copy always stays: Wyoming's and Ohio's re-published copies re-word or shift the
+    date by a day, and our own copy carries govbot's newer snapshot."""
     if not any(e.get("_batch") for e in events):
         return list(events)
     first_seen = {}
@@ -966,7 +997,8 @@ def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=Fa
         for j, older in enumerate(events):
             if (j in claimed or j in dropped or j == i or not older.get("_batch")
                     or first_seen[older["_batch"]] >= first_seen[newer["_batch"]]
-                    or not _is_superseded_twin(older, newer, date_may_move, added_detail)):
+                    or not (_is_same_tally_twin(older, newer) if by_tally
+                            else _is_superseded_twin(older, newer, date_may_move, added_detail))):
                 continue
             ratio = difflib.SequenceMatcher(None, _vote_text_core(older["motion_text"]),
                                             _vote_text_core(newer["motion_text"])).ratio()
@@ -975,7 +1007,7 @@ def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=Fa
                 best[older["_batch"]] = (rank, j)
         for rank, j in best.values():
             claimed.add(j)
-            if rank[0]:
+            if rank[0] or by_tally:
                 dropped.add(j)
             else:
                 dropped.add(i)
@@ -1102,6 +1134,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
           f"bills present in both...")
     superseded_dropped = 0  # OPEN-1340: govbot's superseded copies not counted as votes
     placeholders_dropped = 0  # OPEN-1375: govbot's 0-0 no-roll-call events not counted as votes
+    same_tally_dropped = 0  # OPEN-1447: govbot's older copy of a vote (same chamber, tally, within a day)
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
         bill_session = own_session[identifier]
@@ -1121,6 +1154,10 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
                 live.get("votes") or [], date_may_move=jurisdiction in GOVBOT_DATE_MOVED_COPY_STATES,
                 added_detail=jurisdiction in GOVBOT_ADDED_DETAIL_COPY_STATES)}
             superseded_dropped += before - len(live["votes"])
+        if live:
+            before = len(live.get("votes") or [])
+            live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [], by_tally=True)}
+            same_tally_dropped += before - len(live["votes"])
         if local and local.get("votes"):
             ours_with_votes += 1
             if live and live.get("votes"):
@@ -1139,6 +1176,9 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     if superseded_dropped:
         print(f"  ...left out {superseded_dropped} superseded govbot vote copies "
               f"(re-published after the legislature edited them, OPEN-1340/1364)")
+    if same_tally_dropped:
+        print(f"  ...left out {same_tally_dropped} older govbot vote copies of a vote a later govbot scrape "
+              f"re-publishes (same chamber and tally, dated within a day, OPEN-1447)")
 
     # OPEN-1093: a vote comparison that saw no vote on govbot's side for ANY bill where ours
     # has votes did not compare votes at all (the per-bill "local has MORE votes" warnings
@@ -1158,19 +1198,23 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "bills_with_votes_ours": ours_with_votes, "bills_with_votes_both": both_with_votes,
         "superseded_vote_copies_dropped": superseded_dropped,
         "placeholder_votes_dropped": placeholders_dropped,
+        "same_tally_vote_copies_dropped": same_tally_dropped,
     }
 
 
 def run_coverage_check_with_fallback(report, conn, jurisdiction, session, api_key,
                                       tier2_limit=None, tier2_random=False,
-                                      blast_radius_cache=None):
+                                      blast_radius_cache=None, live_api_fallback=False):
     """OPEN-289: the real entry point --coverage now uses. Tries govbot first
-    (clone/update this jurisdiction's govbot-data repo); only falls back to the
-    existing live-API methodology (run_coverage_check(), unchanged) when that repo
-    can't be synced at all, or doesn't have the requested session yet -- covers both
-    a git failure and a jurisdiction govbot simply doesn't publish, the same
-    fallback path either way. Always prints and returns which source actually
-    backed the result (OPEN-289 item 4) -- a reader must never have to guess which
+    (clone/update this jurisdiction's govbot-data repo). When that repo can't be synced at
+    all, or doesn't have the requested session yet, the check did NOT run: it records a FAIL
+    that says so and returns source "none" -- it does NOT compare against the public OpenStates
+    API (OPEN-1447: Virginia 2026, which govbot does not hold, was compared against the public
+    API and read like a result of ours; the public API is not a source we read, BROKER-495).
+    live_api_fallback=True (the CLI's --live-api-fallback) is the deliberate opt-in to the old
+    live-API methodology (run_coverage_check(), unchanged), covering both a git failure and a
+    jurisdiction govbot simply doesn't publish. Always prints and returns which source
+    actually backed the result (OPEN-289 item 4) -- a reader must never have to guess which
     methodology a given pass/fail came from.
 
     pm-review: an existing-but-EMPTY bills/ directory (govbot mid-sync, a
@@ -1197,6 +1241,13 @@ def run_coverage_check_with_fallback(report, conn, jurisdiction, session, api_ke
             result["source"] = "govbot"
             return result
         detail = f"repo synced but has no readable bill data for {govbot_session!r} yet"
+
+    if not live_api_fallback:
+        print(f"  Source: none (govbot cannot serve this check — {detail}; no live-API fallback)")
+        report.record(FAIL, f"{jurisdiction.upper()} {session}: coverage check did not run (govbot)",
+                      f"{detail}; not falling back to the public OpenStates API (pass --live-api-fallback "
+                      "to compare against it on purpose)")
+        return {"source": "none", "source_fallback_reason": detail, "govbot": 0, "local": 0}
 
     print(f"  Source: live API (fallback — {detail})")
     result = run_coverage_check(report, conn, jurisdiction, session, api_key,
@@ -1290,6 +1341,53 @@ def count_shared_date_signature(conn, jurisdiction_code, session, date, voter_si
     if cache is not None:
         cache[cache_key] = count
     return count
+
+
+def _snap_live_vote_dates(local_votes, live_votes):
+    """OPEN-1447: a live vote whose (date, chamber) holds no vote of ours, but whose chamber and tally equal a vote of
+    ours dated ONE day off, takes that vote's date, so the two pair and are compared instead of being reported as
+    "no shared vote date+chamber". Each of our votes is used once; the live record itself is not changed."""
+    def key(v):
+        return ((v.get("start_date") or "")[:10], (v.get("organization") or {}).get("classification") or "")
+    local_keys = {key(v) for v in local_votes}
+    used, out = set(), []
+    for v in live_votes:
+        if key(v) not in local_keys:
+            tally = _vote_tally_nonzero(v)
+            for i, lv in enumerate(local_votes):
+                if (i not in used and tally and key(lv)[1] == key(v)[1] and _vote_tally_nonzero(lv) == tally
+                        and _days_apart(lv.get("start_date"), v.get("start_date")) == 1):
+                    used.add(i)
+                    v = {**v, "start_date": lv.get("start_date")}
+                    break
+        out.append(v)
+    return out
+
+
+def _pair_votes_by_tally(local_votes, live_votes):
+    """OPEN-1447: (pairs, left over local, left over live): votes of one day and chamber that none of the motion texts
+    paired, paired on an equal tally (a zero count is no count) before the positional fallback guesses."""
+    pairs, rest_live = [], list(live_votes)
+    rest_local = []
+    for lv in local_votes:
+        tally = _vote_tally_nonzero(lv)
+        match = next((rv for rv in rest_live if tally and _vote_tally_nonzero(rv) == tally), None)
+        if match is None:
+            rest_local.append(lv)
+        else:
+            rest_live.remove(match)
+            pairs.append((lv, match))
+    return pairs, rest_local, rest_live
+
+
+def _sponsor_kind(sponsorship):
+    """"primary" / "cosponsor" (api-v3 and govbot name the kind in `classification`, and flag `primary`); None when the
+    record says neither, so it is always compared."""
+    if sponsorship.get("classification"):
+        return sponsorship["classification"].lower()
+    if "primary" in sponsorship:
+        return "primary" if sponsorship["primary"] else "cosponsor"
+    return None
 
 
 def compare_bills(report, local, live, label, conn=None, jurisdiction_code=None, session=None,
@@ -1419,6 +1517,7 @@ def compare_bills(report, local, live, label, conn=None, jurisdiction_code=None,
     def vote_key(v):
         return (vote_date(v), vote_chamber(v))
 
+    live_substantive = _snap_live_vote_dates(local_votes, live_substantive)  # OPEN-1447: one day off, same tally
     local_by_date = defaultdict(list)
     for v in local_votes:
         local_by_date[vote_key(v)].append(v)
@@ -1446,7 +1545,8 @@ def compare_bills(report, local, live, label, conn=None, jurisdiction_code=None,
                       f"live={sorted('/'.join(k) for k in live_by_date)}")
 
     def tally(v):
-        return {c["option"]: c["value"] for c in (v.get("counts") or [])}
+        # OPEN-1447: a missing count and a count of 0 are the same count
+        return {c["option"]: c["value"] for c in (v.get("counts") or []) if c["value"]}
 
     for key in shared_dates:
         lvs, rvs = list(local_by_date[key]), list(live_by_date[key])
@@ -1486,6 +1586,8 @@ def compare_bills(report, local, live, label, conn=None, jurisdiction_code=None,
         # a motion_text match, but still better than dropping the comparison.
         remaining_local = [v for group in lvs_by_motion.values() for v in group]
         remaining_live = [v for group in rvs_by_motion.values() for v in group]
+        tally_pairs, remaining_local, remaining_live = _pair_votes_by_tally(remaining_local, remaining_live)
+        pairs.extend(tally_pairs)
         pairs.extend(zip(remaining_local, remaining_live))
 
         for lv, rv in pairs:
@@ -1513,16 +1615,25 @@ def compare_bills(report, local, live, label, conn=None, jurisdiction_code=None,
                           f"local={len(lvs)} live={len(rvs)}")
 
     # Sponsorship count (allow ±1 — upstream may have added one since our scrape)
-    ls = len(local.get("sponsorships") or [])
-    rs = len(live.get("sponsorships") or [])
+    # OPEN-1447: only the sponsor kinds the other side lists are compared. govbot lists only the primary
+    # sponsors of a Wisconsin bill (and of many New York and New Hampshire bills), where ours also holds the cosponsors.
+    local_sponsors = local.get("sponsorships") or []
+    live_sponsors = live.get("sponsorships") or []
+    live_kinds = {_sponsor_kind(sp) for sp in live_sponsors} - {None}
+    compared = ([sp for sp in local_sponsors if _sponsor_kind(sp) in live_kinds | {None}]
+                if live_kinds else local_sponsors)
+    left_out = len(local_sponsors) - len(compared)
+    note = (f" ({left_out} of ours not compared: the other side lists only {'/'.join(sorted(live_kinds))})"
+            if left_out else "")
+    ls, rs = len(compared), len(live_sponsors)
     if ls == rs:
-        report.record(PASS, f"{label}: sponsorship count matches ({ls})")
+        report.record(PASS, f"{label}: sponsorship count matches ({ls}){note}")
     elif abs(ls - rs) <= 1:
         report.record(WARN, f"{label}: sponsorship count off by 1",
-                      f"local={ls} live={rs}")
+                      f"local={ls} live={rs}{note}")
     else:
         report.record(FAIL, f"{label}: sponsorship count mismatch",
-                      f"local={ls} live={rs}")
+                      f"local={ls} live={rs}{note}")
 
 
 def compare_people(report, local, live, label):
@@ -2425,6 +2536,11 @@ def main():
                              "sweep every tracked jurisdiction repeatedly when calibrating "
                              "thresholds. Use --coverage instead for the full Tier 1+2+structural "
                              "Stage 3 report.")
+    parser.add_argument("--live-api-fallback", action="store_true",
+                        help="OPEN-1447: with --coverage, when govbot cannot serve the session (no repo, "
+                             "no session, no readable bills) compare against the public OpenStates API "
+                             "instead of stopping with a FAIL. Off by default: a session govbot does not "
+                             "hold (Virginia 2026) must not read like a result of ours.")
     parser.add_argument("--api-url", nargs="?", const=LOCAL_API, default=None, metavar="URL",
                         help="OPEN-958: with --structural or --coverage, read OUR side through "
                              "api-v3 (HTTP GETs only, default http://localhost:8002, key from "
@@ -2517,7 +2633,7 @@ def main():
                     report, conn, jurisdiction, session, LIVE_KEY,
                     tier2_limit=args.tier2_limit,
                     tier2_random=args.tier2_random,
-                    blast_radius_cache={})
+                    blast_radius_cache={}, live_api_fallback=args.live_api_fallback)
                 run_structural_gates(report, conn, jurisdiction)
                 conn.close()
                 ok = report.summary()
