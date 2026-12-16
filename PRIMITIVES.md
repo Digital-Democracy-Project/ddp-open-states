@@ -1129,6 +1129,27 @@ actions on that same date, the LAST one in file order (govbot's file is chronolo
 the FIRST of equal dates, which made 712 of Alaska's 856 bills show a false "latest_action differs" (70 remain, all real
 spelling or ordering differences). Do not go back to `max(key=date)` alone, and do not add a second govbot latest-action reader.
 
+**Four comparison rules that keep our correct data from failing on govbot's artefacts (OPEN-1447).** They live in
+`quality_check.py`; do not add a per-state copy of any of them:
+* **A zero count is no count.** `compare_bills()`'s `tally()` leaves a count of 0 out (Virginia 2026S1: an extra `other: 0`
+  was 15 false "vote tally differs").
+* **govbot's older copy of a vote is not a second vote, for every state.** `collapse_superseded_govbot_votes(events,
+  by_tally=True)` (run by `run_govbot_coverage_check()` after the per-state wording rule) drops an event of an EARLIER
+  scrape when a LATER scrape holds one in the same chamber with the same non-empty tally dated within one day
+  (`_is_same_tally_twin`), whatever the wording became; the newer copy stays; events of one scrape are never merged
+  (Alaska HB 289). Measured on the Mac's govbot data 2026-12-15, bills that lose a copy: WY 2026 236, OH 136 415, VT
+  2025-2026 19 (each equal to the "missing votes" failures the Stage 3 report counted), NH 208, WA 478, OK 1,860; NY and RI
+  0 (their repeats are another shape, not handled here). `compare_bills()` also pairs a live vote dated one day off our
+  vote of the same chamber and tally (`_snap_live_vote_dates`) and, within a day and chamber, pairs by tally before the
+  positional guess (`_pair_votes_by_tally`). A vote govbot holds once and we hold not at all is still a FAIL (New
+  Hampshire SB 655).
+* **Sponsors: only the kinds the other side lists.** `compare_bills()` compares our sponsors of the kinds govbot lists on
+  that bill (Wisconsin: primaries only); a sponsor record with no kind is always compared.
+* **No silent public-API fallback.** When govbot cannot serve a `--coverage` session (no repo, no session, no readable
+  bills) `run_coverage_check_with_fallback()` records a FAIL "coverage check did not run (govbot)" and returns source
+  `none`; `--live-api-fallback` is the deliberate opt-in to the old public-API methodology (Virginia 2026 read like a
+  result of ours).
+
 `GOVBOT_SESSION_GROUPS` (OPEN-847) is the one table for "govbot keeps as one session folder what
 we split into several" (`("me", "132")` -> 132R1+132S1+132R2; `("md", "2026")` -> 2026+2026s1;
 `("ok", "2026")` -> 2025+2026: govbot's `2026` is Oklahoma's whole biennium, OPEN-1227).

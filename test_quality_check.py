@@ -1148,7 +1148,8 @@ def test_coverage_with_fallback_falls_back_when_repo_sync_fails():
                return_value=(False, None, "clone failed: repository not found")), \
          patch("quality_check.run_coverage_check",
                return_value={"live": 0, "local": 0}) as mock_live:
-        result = run_coverage_check_with_fallback(report, conn, "xx", "2026", api_key="key123")
+        result = run_coverage_check_with_fallback(report, conn, "xx", "2026", api_key="key123",
+                                                  live_api_fallback=True)
 
     mock_live.assert_called_once()
     assert result["source"] == "live_api_fallback"
@@ -1167,7 +1168,8 @@ def test_coverage_with_fallback_falls_back_when_session_not_yet_synced(tmp_path)
                return_value=(True, str(tmp_path), "synced main @ abc1234")), \
          patch("quality_check.run_coverage_check",
                return_value={"live": 0, "local": 0}) as mock_live:
-        result = run_coverage_check_with_fallback(report, conn, "fl", "2026", api_key="key123")
+        result = run_coverage_check_with_fallback(report, conn, "fl", "2026", api_key="key123",
+                                                  live_api_fallback=True)
 
     mock_live.assert_called_once()
     assert result["source"] == "live_api_fallback"
@@ -1189,7 +1191,8 @@ def test_coverage_with_fallback_falls_back_when_bills_dir_exists_but_is_empty(tm
                return_value=(True, str(tmp_path), "synced main @ abc1234")), \
          patch("quality_check.run_coverage_check",
                return_value={"live": 0, "local": 0}) as mock_live:
-        result = run_coverage_check_with_fallback(report, conn, "fl", "2026", api_key="key123")
+        result = run_coverage_check_with_fallback(report, conn, "fl", "2026", api_key="key123",
+                                                  live_api_fallback=True)
 
     mock_live.assert_called_once()
     assert result["source"] == "live_api_fallback"
