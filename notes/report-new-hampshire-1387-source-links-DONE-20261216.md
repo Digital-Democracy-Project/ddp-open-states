@@ -1,0 +1,9 @@
+# REPORT (DONE, verified): the 1,387 New Hampshire 2026 source links are set to their LSR docket pages (OPEN-1030). Ramon's own words `246bad4` (relay `97a5ddd`, request `db50316`). prod agent, host clock 2026-12-16 19:52:54 UTC
+* **Baseline (the dev's four lines, equal):** `2026|advanced|232`, `2026|billinfo|1155`, `2027|advanced|10`, `2027|billinfo|44`; 2026: 1,387 rows on 1,387 distinct bills, **1,387 distinct 4-digit LSR numbers** (all rows).
+* **Backup (before any write):** `nh-billsource-2026-backup-20261216T1952Z.csv` on the host, mode 600: **1,388 lines = header + 1,387 rows** (id, bill_id, note, url), **sha256 `9ede6f1833b3b63d2c33495dbf620f98033b50ab36a8b81fe7f37d0d16ee9c32`**.
+* **Trial (19:52 UTC):** `rows that would change: 1387 | distinct new urls: 1387`; first five old -> new pairs (e.g. `billinfo.aspx?id=1465&inflect=2` -> `bill_docket.aspx?lsr=2266&sy=2026&sortoption=&txtsessionyear=2026`; LSRs 2266, 2594, 3221, 3173, 2274).
+* **The transaction (19:52:10 to 19:52:15):** one transaction on `opencivicdata_billsource.url` only; it was written to raise unless exactly 1,387 rows and 1,387 distinct URLs; **it touched 1,387 rows; inside it, docket 1,387, billinfo 0, advanced 0; committed.**
+* **After:** `2026|docket|1387`; **2027 untouched: `2027|advanced|10`, `2027|billinfo|44`**; 1,387 distinct bills. **Repeat run: rows that would change 0.**
+* **Not read:** whether any data-service cache still shows an old link: a bill read through the API returned an empty `sources` list for SB 655, SB 665 and HB 772 (the field is not populated in that answer), so I could not see the stored link through the API. Way back: restore the backup by id with the same 1,387 check, only on Ramon's own words; not done. Not touched: the 2027 rows, the 232 no-text bills. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
