@@ -948,11 +948,16 @@ ADDED_DETAIL_OPTIONS = {"other", "excused", "not voting"}  # the counts Michigan
 
 def _same_tally_or_detail_added(older, newer):
     """OPEN-1447: the two votes carry the same non-empty tally (a zero count is no count), OR the same yes and no
-    counts where `newer` only ADDS detail: every other count `older` holds (other, excused, not voting) is still there
-    with the same value, and `newer` may hold more of ADDED_DETAIL_OPTIONS only. Michigan's later govbot scrapes add the excused / not-voting counts
+    counts where `newer` only ADDS detail: every excused / not-voting count `older` holds is still there with the same
+    value, and `newer` may hold more of ADDED_DETAIL_OPTIONS only. Michigan's later govbot scrapes add the excused / not-voting counts
     to a vote an earlier scrape listed with yes and no only (SB 616, HB 6262: 689 groups); the yes/no pair must be real
-    (a vote with neither is compared on its whole tally only), so a changed yes or no, or a changed other count, is
-    never "added detail"."""
+    (a vote with neither is compared on its whole tally only), so a changed yes or no is never "added detail".
+
+    The `other` count (New Hampshire's absent / excused total) is the one count that may also CHANGE: govbot re-publishes
+    a New Hampshire vote with a different `other` (HB 104: 54, then 52, same yes and no, same day: 132 bills), so with the
+    same real yes/no pair `other` does not identify a vote. The limit: two real votes of one chamber, one day, one yes/no
+    split and a different `other` count are taken for one (they are listed when a copy was dated a day off, and the
+    NH-style repeats come from different scrapes only: see collapse_superseded_govbot_votes)."""
     a, b = dict(_vote_tally_nonzero(older)), dict(_vote_tally_nonzero(newer))
     if not a or not b:
         return False
@@ -962,7 +967,7 @@ def _same_tally_or_detail_added(older, newer):
         return False
     if not set(b) - set(a) <= ADDED_DETAIL_OPTIONS:
         return False          # a new "present" / "absent" count is not the detail Michigan's later scrape adds
-    return all(b.get(option) == value for option, value in a.items() if option not in ("yes", "no"))
+    return all(b.get(option) == value for option, value in a.items() if option not in ("yes", "no", "other"))
 
 
 def _is_same_tally_twin(older, newer):
@@ -998,6 +1003,61 @@ def collapse_exact_duplicate_govbot_votes(events):
         if e.get("_first_seen"):
             newest[key(e)] = max(newest.get(key(e), ""), e["_first_seen"])
     return [e for e in events if not e.get("_first_seen") or e["_first_seen"] == newest[key(e)]]
+
+
+TWELVE_HOUR_COPY_TOLERANCE = datetime.timedelta(minutes=1)
+
+
+def _vote_clock(vote):
+    """The vote's start as a datetime, None when unreadable (a trailing Z is read as UTC)."""
+    try:
+        return datetime.datetime.fromisoformat(((vote or {}).get("start_date") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _naive_utc(moment):
+    return moment.astimezone(datetime.timezone.utc).replace(tzinfo=None) if moment.tzinfo else moment
+
+
+def collapse_twelve_hour_govbot_copies(events, dropped_log=None):
+    """OPEN-1447 (US Senate): govbot's re-scrape of 2026-11-27 wrote a SECOND copy of each Senate vote with its clock time exactly
+    12 hours later (HR 5371 cloture 60-40: 2025-11-09 13:27 UTC = our time, copy 2025-11-10 01:27). Across midnight UTC the
+    copy is another calendar day, the day our own votes already hold other votes, so it was reported as a missing vote
+    (7 bills). Two events of one chamber with the same wording and the same whole non-empty tally, 12 h (+/- a
+    minute) apart in absolute time (the written dates are not compared), are one vote: the LATER one (the re-stamped copy) is dropped, the
+    earlier one (our stored time) stays. The pairs that stay on one day are in scope too: govbot writes both copies in one scrape, which
+    the batch-based rules never merge, and measured on the US Senate they are 9 of HR 5371's 12 re-stamped pairs, so leaving
+    them kept the bill failing. dropped_log gets (kept, dropped) pairs.
+    Two readable times that are both offset-aware (Z or +hh:mm) or both naive are compared; one of each is not (left alone).
+    The limit: two real votes with one wording and one tally exactly 12 hours apart would be taken for a copy; a chamber
+    cannot usually hold two identical roll calls half a day apart, and the run prints the count and EVERY bill it applies to."""
+    def key(e):
+        return ((e.get("organization") or {}).get("classification") or "",
+                " ".join((e.get("motion_text") or "").split()), tuple(_vote_tally_nonzero(e)))
+
+    dropped = set()
+    groups = {}
+    for i, e in enumerate(events):
+        if _vote_tally_nonzero(e) and _vote_clock(e):
+            groups.setdefault(key(e), []).append(i)
+    for indexes in groups.values():
+        indexes.sort(key=lambda i: _naive_utc(_vote_clock(events[i])))
+        for later in indexes:
+            if later in dropped:
+                continue
+            for earlier in indexes:
+                if earlier == later or earlier in dropped:
+                    continue
+                a, b = _vote_clock(events[earlier]), _vote_clock(events[later])
+                if (a.tzinfo is None) != (b.tzinfo is None) or b <= a:
+                    continue
+                if abs((b - a) - datetime.timedelta(hours=12)) <= TWELVE_HOUR_COPY_TOLERANCE:
+                    dropped.add(later)
+                    if dropped_log is not None:
+                        dropped_log.append((events[earlier], events[later]))
+                    break
+    return [e for k, e in enumerate(events) if k not in dropped]
 
 
 def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=False, by_tally=False, dropped_log=None):
@@ -1069,7 +1129,13 @@ def collapse_superseded_govbot_votes(events, date_may_move=True, added_detail=Fa
 # votes) and Nebraska (2) also have such events, but our own DB holds the same kind of event for
 # them (AZ 96, DE 369, NE 2), so they are real recorded votes with no tally: leaving them out would
 # hide them. Add a state only after the same check.
-GOVBOT_PLACEHOLDER_VOTE_STATES = {"va"}
+# Tennessee (OPEN-1447, measured 2026-12-16): 1,539 of 35,942 govbot events (1,341 bills) are 0-0 / no-voter
+# "HOUSE CALENDAR & RULES COMMITTEE: H. Placed on Regular/Consent Calendar for <date>" lines (no roll call: a
+# calendar action); the replica holds 50 such events (41 of that calendar wording, 9 committee entries with no tally)
+# among 15,287 for session 114: the same bills now read as a WARN "local has MORE votes" (govbot's twin is left out), not a FAIL;
+# the 1,270 bills whose only unmatched govbot line was one of these are not gaps. The limit: a no-tally committee
+# entry we lost would not be seen either.
+GOVBOT_PLACEHOLDER_VOTE_STATES = {"va", "tn"}
 
 
 def is_govbot_placeholder_vote(event):
@@ -1185,6 +1251,8 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     placeholders_dropped = 0  # OPEN-1375: govbot's 0-0 no-roll-call events not counted as votes
     exact_duplicates_dropped = 0  # OPEN-1447: identical govbot rows written by different govbot runs (Hawaii)
     same_tally_dropped = 0  # OPEN-1447: govbot's older copy of a vote (same chamber, tally, within a day)
+    twelve_hour_dropped = 0  # OPEN-1447: govbot's re-stamped copy of a vote, exactly 12 hours later (US Senate)
+    twelve_hour_bills = []
     day_off_bills = []  # OPEN-1447: bills where a dropped copy was dated a day off its twin (to audit by hand)
     ours_with_votes = both_with_votes = 0  # OPEN-1093: bills where our copy has votes / govbot's too
     for i, identifier in enumerate(tier2_ids):
@@ -1209,6 +1277,11 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
             before = len(live.get("votes") or [])
             live = {**live, "votes": collapse_exact_duplicate_govbot_votes(live.get("votes") or [])}
             exact_duplicates_dropped += before - len(live["votes"])
+            twelve = []
+            live = {**live, "votes": collapse_twelve_hour_govbot_copies(live.get("votes") or [], dropped_log=twelve)}
+            if twelve:
+                twelve_hour_dropped += len(twelve)
+                twelve_hour_bills.append(identifier)
             before, pairs = len(live.get("votes") or []), []
             live = {**live, "votes": collapse_superseded_govbot_votes(live.get("votes") or [], by_tally=True,
                                                                       dropped_log=pairs)}
@@ -1236,6 +1309,10 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
     if exact_duplicates_dropped:
         print(f"  ...left out {exact_duplicates_dropped} exact duplicate govbot vote rows (identical chamber, time, wording "
               f"and tally, written by different govbot runs: the newest run's row stays, OPEN-1447)")
+    if twelve_hour_dropped:
+        print(f"  ...left out {twelve_hour_dropped} govbot vote copies re-stamped exactly 12 hours later "
+              f"(same chamber, wording and tally; the earlier row, our stored time, stays; OPEN-1447) on {len(twelve_hour_bills)} "
+              f"bills: {', '.join(twelve_hour_bills)}")
     if same_tally_dropped:
         print(f"  ...left out {same_tally_dropped} older govbot vote copies of a vote a later govbot scrape "
               f"re-publishes (same chamber and tally, dated within a day, OPEN-1447)")
@@ -1263,6 +1340,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         "superseded_vote_copies_dropped": superseded_dropped,
         "placeholder_votes_dropped": placeholders_dropped,
         "exact_duplicate_vote_rows_dropped": exact_duplicates_dropped,
+        "twelve_hour_vote_copies_dropped": twelve_hour_dropped,
         "same_tally_vote_copies_dropped": same_tally_dropped,
         "bills_with_a_copy_dropped_a_day_off": day_off_bills,
     }
