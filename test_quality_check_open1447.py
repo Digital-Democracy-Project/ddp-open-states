@@ -235,6 +235,25 @@ def test_two_real_votes_on_neighbouring_days_split_over_two_scrapes_are_taken_fo
     assert "DAY OFF" in capsys.readouterr().out
 
 
+def test_every_bill_that_lost_a_day_off_copy_is_listed_not_only_the_first_ten(capsys):
+    ids = [f"SB {n}" for n in range(1, 13)]
+    govbot = {i: {"identifier": i, "title": "t", "latest_action_description": "", "sponsorships": [], "votes": [
+        _e("a", D1, "2026-05-11", "V", "upper", yes=8, no=0), _e("b", D2, "2026-05-12", "V", "upper", yes=8, no=0)]}
+        for i in ids}
+    local = lambda i: {"identifier": i, "session": "2026", "title": "t", "versions": [], "actions": [], "sponsorships": [],
+                       "votes": [_our("V", "2026-05-12", "upper", yes=8, no=0)]}
+
+    class Api:
+        def identifiers(self, session): return set(ids)
+        def bill(self, session, ident): return local(ident)
+        def shared_date_count(self, session): return lambda *a: 0
+
+    result = run_govbot_coverage_check(Report(), None, "xx", "2026", govbot, api_bills=Api())
+    out = capsys.readouterr().out
+    assert sorted(result["bills_with_a_copy_dropped_a_day_off"]) == sorted(ids)
+    assert all(i in out.split("DAY OFF")[1] for i in ids)
+
+
 def test_a_copy_dated_the_same_day_is_not_listed_for_the_day_off_audit():
     a = _e("a", D1, "2026-05-11", "Passed", "lower", yes=3, no=1)
     b = _e("b", D2, "2026-05-11", "Passed (re-worded)", "lower", yes=3, no=1)

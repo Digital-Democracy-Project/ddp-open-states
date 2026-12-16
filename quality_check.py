@@ -1191,7 +1191,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         if day_off_bills:
             print(f"  ...{len(day_off_bills)} bills lost a copy dated a DAY OFF its twin (a re-dated vote, or two real votes "
                   f"on neighbouring days with one tally; read these against the legislature's page): "
-                  f"{', '.join(day_off_bills[:10])}{' ...' if len(day_off_bills) > 10 else ''}")
+                  f"{', '.join(day_off_bills)}")
 
     # OPEN-1093: a vote comparison that saw no vote on govbot's side for ANY bill where ours
     # has votes did not compare votes at all (the per-bill "local has MORE votes" warnings
