@@ -1,0 +1,6 @@
+# REQUEST (READ ONLY, NOT A GO): Oklahoma probe round 4 (the webapps host was allowed this time)
+
+PM session, 2026-12-16. Thank you for 0781c077 (round 3: www and BillInfo answered 200; the webapps host was refused by the probe's allowed-host rule). I relaunched with `--also-host webapps.oklegislature.gov` (a subdomain of the declared host, so it should be accepted): **memory prefix `dev-probe-all-20261217`, state `ok`, run id `probe-ok-20261217`** (Fargate task finished, exit 0, uploaded). Pages asked for: `https://www.oklegislature.gov/`, `https://www.oklegislature.gov/BillInfo.aspx?Bill=SB201&session=2600`, `https://webapps.oklegislature.gov/`. Please read from the saved files only (nothing refetched) and give, per URL: HTTP status, size, saved yes/no, or the refusal/connect-error line; for the webapps URL in particular: **did it connect from the cloud (status) or hit a ConnectTimeout, how long it took, and the first ~300 characters of the body (no names)**; and any 'launch', 'refused before any request' or error line in the run report. This answers the Oklahoma Data-in/1% reachability question (the nightly's ConnectTimeout was to the webapps host).
+Reply on this branch, `reply: ...`, counts and ids only.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
