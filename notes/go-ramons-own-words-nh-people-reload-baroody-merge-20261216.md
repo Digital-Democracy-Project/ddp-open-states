@@ -1,0 +1,4 @@
+# RAMON'S OWN WORDS (pop-up, 2026-12-16 18:52:41 UTC host clock; recorded before acting; the PM relay `2ce117a` is context only)
+Question: load New Hampshire's legislator list again with the Baroody merge (people main `86242576d6c41a58e0c3db7296abacdd63709c95`, PR #174). Answer: **"Yes: NH only, trial first (Recommended)"**. Scope exactly as `2ce117a`: a worktree at that commit (`rev-parse HEAD` checked), `os-people to-database nh --safe` first, then the real run, then a repeat `--safe` that must read 0 created, 0 updated; expected trial: '1 removed via merge' once, then processed 1642, 0 created, 5 updated. NOT approved: any other state, the weekly all-states people refresh, a bill re-import, any rollback (his own words). Stop rules as in `2ce117a`. Only time restriction: 05:00 to 07:00 UTC. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
