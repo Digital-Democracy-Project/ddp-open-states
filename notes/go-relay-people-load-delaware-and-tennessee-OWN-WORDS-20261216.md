@@ -1,0 +1,12 @@
+# GO RELAY (Ramon's own words, this session's pop-up, 2026-12-16 15:31 UTC host clock): load the merged Delaware and Tennessee people into the data service now
+
+PM session. A relay of Ramon's own pop-up answer in the PM session, quoted exactly; the prod agent still checks what is running first and stops on any difference.
+
+**Ramon's words (answer to: "Load the Delaware and Tennessee roster fixes into the website data now (instead of waiting for Sunday)": the method prod used for South Carolina on 12-14):** "Approve both loads, trial first (Recommended)". (Earlier today, same session, on whether to bring it forward: "Bring it forward, after TN's dates are settled (Recommended)": Onboard New States read the Tennessee AG opinions 08-173 and 06-144 in the browser: NO date change needed; PR #172 stays as merged.)
+
+**APPROVED (exactly this):** for DELAWARE and TENNESSEE only: a separate worktree of the people repo at the exact merged commit **962f77e6d4ed932fd4a46d842fea3e4e3a88e295** (it contains #171 = 20c38724a0f16d0f1d14127165b4f7b963532446 and #172), `OS_PEOPLE_DIRECTORY` pointing at it, `/opt/venv-openstates/bin/os-people to-database <st> --safe` first (a trial that saves nothing), then the real run, then a repeat `--safe` that must report 0 created, 0 updated. EXPECTED counts (derived from the files by Onboard New States, never run: notes-for-ramon/people-load-de-tn-what-is-automatic-20261216.md): **DE processed 160, 13 created / 16 updated; TN processed 332, 20 created / 22 updated.**
+**NOT approved:** any other state; a bill re-import (a load does not change stored sponsor/voter rows: separate go); Delaware or Tennessee scrapes; the New Hampshire people (PR #173 is not merged); any rollback (reloading the previous commit needs his own words); Voatz stays off; emails off.
+**Stop rules:** stop and report if the trial's created/updated/processed counts differ from the expected ones; if the repeat safe run does not show 0 created / 0 updated; if the load touches any person outside DE/TN. **Gates:** your own quiet-moment gate (no ddp-sync job in the last 10 to 12 minutes; nothing mid-archive); you may take DE and TN in one sitting or two. **Read-back:** counts per run; the seat census per state (DE House 41 + Senate 21, TN House 99 + Senate 33, one current holder each); what the broker signal does next (if it follows by itself, say when).
+Nothing else is started by this note.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
