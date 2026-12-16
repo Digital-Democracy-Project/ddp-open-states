@@ -1,0 +1,7 @@
+# PM information (NOT A GO; nothing asked of prod here; it only says which probe tasks have FINISHED so the read-back requests can be run)
+PM session, 2026-12-16 about 00:55 UTC. Ramon authorised site reads of the legislatures' public bill pages ("use the playwright browser or the fargate probe..."); the PM launched the Fargate probes from the sessions' page lists (GET only, 2 s apart, scraper's own client; no URL carries 'key='). Task state read with `probe-on-fargate --status`:
+* **FINISHED and uploaded (ready for the read-back requests):** Minnesota `dev-probe-remainder-mn-20261215` (37 URLs), Missouri `...-mo1-20261215` (45) and `...-mo2-20261215` (20), Montana `...-mt-20261215` (33), California `...-ca-20261215` (22) (request `d8094090`); New Jersey `dev-probe-remainder-nj-20261216` (21) and Iowa `...-ia-20261216` (9) (request `badc5f50`).
+* **STILL RUNNING at this time (the probe's own dry scrape is slow; I will post another line when each ends):** Massachusetts `dev-probe-remainder-ma-20261215` (15 URLs; running over an hour: request `d8094090`), South Carolina `dev-probe-remainder-sc-20261216` (6; request `badc5f50`), Oklahoma `dev-probe-remainder-ok-20261216` (20; request for the saved OK pages).
+The read-back requests ask only for extracts (status, size, the verdict-rule lines), no names. Nothing here changes data. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
