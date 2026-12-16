@@ -943,10 +943,13 @@ def _days_apart(a, b):
         return None
 
 
+ADDED_DETAIL_OPTIONS = {"other", "excused", "not voting"}  # the counts Michigan's later govbot scrape adds (OPEN-1447)
+
+
 def _same_tally_or_detail_added(older, newer):
     """OPEN-1447: the two votes carry the same non-empty tally (a zero count is no count), OR the same yes and no
     counts where `newer` only ADDS detail: every other count `older` holds (other, excused, not voting) is still there
-    with the same value, and `newer` may hold more. Michigan's later govbot scrapes add the excused / not-voting counts
+    with the same value, and `newer` may hold more of ADDED_DETAIL_OPTIONS only. Michigan's later govbot scrapes add the excused / not-voting counts
     to a vote an earlier scrape listed with yes and no only (SB 616, HB 6262: 689 groups); the yes/no pair must be real
     (a vote with neither is compared on its whole tally only), so a changed yes or no, or a changed other count, is
     never "added detail"."""
@@ -957,6 +960,8 @@ def _same_tally_or_detail_added(older, newer):
         return True
     if a.get("yes", 0) != b.get("yes", 0) or a.get("no", 0) != b.get("no", 0) or not (a.get("yes", 0) or a.get("no", 0)):
         return False
+    if not set(b) - set(a) <= ADDED_DETAIL_OPTIONS:
+        return False          # a new "present" / "absent" count is not the detail Michigan's later scrape adds
     return all(b.get(option) == value for option, value in a.items() if option not in ("yes", "no"))
 
 

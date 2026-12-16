@@ -216,6 +216,13 @@ def test_michigan_a_changed_other_count_or_a_vote_with_no_yes_and_no_is_not_adde
     assert len(collapse_superseded_govbot_votes([voice_old, voice_new], by_tally=True)) == 2
 
 
+def test_michigan_a_newer_row_that_adds_a_present_or_absent_count_is_not_added_detail():
+    old = _mi("223700e3", MI_OLD, "2026-07-03", "lower", 6, yes=20, no=10)
+    for option in ("present", "absent"):
+        new = _mi("a5d8bc7f", MI_NEW, "2026-07-03", "lower", 6, yes=20, no=10, **{option: 1})
+        assert len(collapse_superseded_govbot_votes([old, new], by_tally=True)) == 2, option
+
+
 def test_michigan_detail_that_goes_away_is_not_added_detail_and_one_scrape_is_never_merged():
     detailed = _mi("a5d8bc7f", MI_NEW, "2026-07-03", "lower", 3, yes=20, no=10, **{"not voting": 2})
     plain = _mi("223700e3", MI_OLD, "2026-07-03", "lower", 3, yes=20, no=10)
