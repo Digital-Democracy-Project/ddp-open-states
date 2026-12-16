@@ -1529,3 +1529,12 @@ def test_enrollment_embedding_sessions_is_optional_and_a_non_empty_list_of_ident
     entry["enrollment"]["embedding"] = False
     entry["enrollment"]["embedding_sessions"] = ["2027"]
     assert any("only meaningful with embedding: true" in e for e in validate({"ts": entry}))
+
+
+def test_open1083_legbot_is_off_for_new_york_ohio_and_dc():
+    """OPEN-1083 (Ramon 2026-12-15/16: no LegBot on 2026 bills, only current until 2026-12-31): New York, Ohio and D.C. went nightly, so
+    `enrollment.legbot_replica` is false for exactly these three and a LegBot hand-off for them is refused. Revisit after 2027-01-01;
+    flip them back and change this test in the same PR."""
+    data = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))
+    for code in ("ny", "oh", "dc"):
+        assert data[code]["enrollment"]["legbot_replica"] is False, code
