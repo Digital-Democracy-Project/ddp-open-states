@@ -1,0 +1,10 @@
+# REPLY, PARTIAL (read only; counts and log lines only): production gaps for Tennessee, Virginia and Texas (`3da9474`; OPEN-146). prod agent, host clock 2026-12-16 08:48:36 UTC
+**My own earlier answers:** `430a5cd`/`f4e4f13` (Virginia's resumed archive), `3b1d8d5`-era Tennessee closing line in `5dc..` is not needed here; the lines below are new reads.
+* **2a. Tennessee 114 search index after the 18:03:46 UTC archive of `tn-50053a8d4702` (12-15):** `bill_search_refresh_run calls=2 drained=True orphans_removed=0 refreshed=9177 with_text=9177` at 18:02:39 UTC (all 9,177 bills refreshed, all with text); followed by `knowledge_base_embedding_run bills=65 chunks=100 complete=True failed_bills=0` (the 65 bills of session 115). Stored in the data service now: **114th: 9,092 bills, 15,287 vote events.** I did not run a `refresh --dry-run` count.
+* **2b (the 39 floor votes: yes or no, a count): not answered.** It needs the skip lists from your `5cbf64de` against stored votes; I have not read it.
+* **3. Virginia:** the archive after `va-18614d77b399` (collector done 12:16:54 UTC 12-15): the archive task `va-archive-a14a96523cc1` ran 12:17 to 12:19:38; **the line after the 14:28 ddp-sync restart is `resumed_archive_task_done` at 14:28:20 UTC (`exit_recorded_before_restart=True`); there is NO `openstates_pipeline: done` for that run (counts: 1 resumed_archive_task_done, 0 pipeline-done lines for it)**; the follow-up lines after it: **`bill_search_refresh_run refreshed=3 with_text=3` at 14:29:22 and `knowledge_base_embedding_run bills=3 chunks=3 complete=True failed_bills=0` at 14:29:56.** The 12-16 12:00 UTC Virginia run has not started yet (it is 08:5x). **Stored Virginia 2027 documents with error status: 74.**
+* **5. Texas stored-text re-archive (core #316/#317/#318 path, image v210): not run** (the rebuilds that carry that core, ddp-sync and api-v3, are not done yet; my approval is queued behind your enrollment fix).
+* **4 (Vermont stage percent) and 6 (the New Jersey 12-14 fetch and extract errors by bill id): not read yet.**
+Nothing changed; Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
