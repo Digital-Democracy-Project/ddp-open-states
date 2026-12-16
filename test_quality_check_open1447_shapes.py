@@ -176,16 +176,15 @@ def us_hr5371():
     ]
 
 
-def test_us_hr5371_the_copies_re_stamped_twelve_hours_later_across_midnight_are_dropped_the_earlier_row_stays():
+def test_us_hr5371_the_copies_re_stamped_twelve_hours_later_same_day_or_across_midnight_are_dropped_the_earlier_row_stays():
     log = []
     kept = collapse_twelve_hour_govbot_copies(us_hr5371(), dropped_log=log)
     assert sorted(e["start_date"] for e in kept) == [
-        "2025-11-09T13:27:00+00:00", "2025-11-10T10:41:00+00:00", "2025-11-10T13:43:00+00:00",
-        "2025-11-10T13:58:00+00:00", "2025-11-10T22:41:00+00:00"]
-    assert len(log) == 3 and all(k["start_date"] < d["start_date"] for k, d in log)
+        "2025-11-09T13:27:00+00:00", "2025-11-10T10:41:00+00:00", "2025-11-10T13:43:00+00:00", "2025-11-10T13:58:00+00:00"]
+    assert len(log) == 4 and all(k["start_date"] < d["start_date"] for k, d in log)
 
 
-def test_us_s2806_and_s2296_one_adjacent_day_copy_each_and_the_same_day_pairs_are_left_to_the_other_rule():
+def test_us_s2806_and_s2296_the_re_stamped_copies_go_whether_they_stay_on_the_day_or_cross_midnight():
     t = dict(yes=37, no=61, absent=2)
     s2806 = [_e("a", RUN1, "2025-09-29T12:54:00+00:00", "On Cloture on the Motion to Proceed S. 2806", "upper", **t),
              _e("b", RUN2, "2025-09-30T00:54:00+00:00", "On Cloture on the Motion to Proceed S. 2806", "upper", **t)]
@@ -197,20 +196,22 @@ def test_us_s2806_and_s2296_one_adjacent_day_copy_each_and_the_same_day_pairs_ar
              _e("a", RUN1, "2025-10-09T12:59:00+00:00", "On Passage of the Bill S. 2296", "upper", **p),
              _e("b", RUN2, "2025-10-10T00:59:00+00:00", "On Passage of the Bill S. 2296", "upper", **p)]
     kept = collapse_twelve_hour_govbot_copies(s2296)
-    assert len(kept) == 3 and "2025-10-10T00:59:00+00:00" not in [e["start_date"] for e in kept]
+    assert sorted(e["start_date"] for e in kept) == ["2025-09-02T09:27:00+00:00", "2025-10-09T12:59:00+00:00"]
 
 
-def test_the_twelve_hour_rule_needs_the_same_chamber_wording_tally_exact_twelve_hours_and_adjacent_days():
+def test_the_twelve_hour_rule_needs_the_same_chamber_wording_tally_and_exact_twelve_hours():
     base = _e("a", RUN1, "2025-11-09T13:27:00+00:00", "On Passage of the Bill", "upper", yes=60, no=40)
     near = dict(base, _batch="b", start_date="2025-11-10T01:27:00+00:00")
     assert len(collapse_twelve_hour_govbot_copies([base, near])) == 1
+    same_day = {**base, "_batch": "b", "start_date": "2025-11-09T01:27:00+00:00"}   # 12 h EARLIER, same day: the earlier row is the copy's twin
+    assert [e["start_date"] for e in collapse_twelve_hour_govbot_copies([base, same_day])] == ["2025-11-09T01:27:00+00:00"]
     for label, other in {
         "another chamber": {**near, "organization": {"classification": "lower"}},
         "another tally": {**near, "counts": _counts(dict(yes=60, no=41))},
         "another wording": {**near, "motion_text": "On the Motion to Proceed"},
         "twelve hours and five minutes": {**near, "start_date": "2025-11-10T01:32:00+00:00"},
         "eleven hours": {**near, "start_date": "2025-11-10T00:27:00+00:00"},
-        "the same day, twelve hours later": {**base, "_batch": "b", "start_date": "2025-11-09T01:27:00+00:00"},
+        "thirty-six hours": {**near, "start_date": "2025-11-11T01:27:00+00:00"},
         "no clock": {**near, "start_date": "2025-11-10"},
     }.items():
         assert len(collapse_twelve_hour_govbot_copies([base, other])) == 2, label
@@ -218,12 +219,12 @@ def test_the_twelve_hour_rule_needs_the_same_chamber_wording_tally_exact_twelve_
     assert len(collapse_twelve_hour_govbot_copies([empty_tally, dict(empty_tally, start_date="2025-11-10T01:27:00+00:00")])) == 2
 
 
-def test_us_hr5371_through_the_check_is_no_longer_missing_the_next_day_copy(capsys):
+def test_us_hr5371_through_the_check_is_no_longer_missing_the_re_stamped_copies(capsys):
     ours = [_our("On Cloture on the Motion to Proceed H.R. 5371", "2025-11-09T13:27:00+00:00", "upper", yes=60, no=40, absent=0),
             _our("On the Motion to Proceed H.R. 5371", "2025-11-10T10:41:00+00:00", "upper", yes=60, no=40, absent=0)]
     report, result = _run("us", ours, us_hr5371()[:4], identifier="HR 5371")
     assert FAIL not in _statuses(report), report.checks
-    assert result["twelve_hour_vote_copies_dropped"] == 1
+    assert result["twelve_hour_vote_copies_dropped"] == 2   # the next-day copy and the same-day copy
     assert "re-stamped exactly 12 hours later" in capsys.readouterr().out
 
 

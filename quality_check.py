@@ -1025,12 +1025,13 @@ def collapse_twelve_hour_govbot_copies(events, dropped_log=None):
     12 hours later (HR 5371 cloture 60-40: 2025-11-09 13:27 UTC = our time, copy 2025-11-10 01:27). Across midnight UTC the
     copy is another calendar day, the day our own votes already hold other votes, so it was reported as a missing vote
     (7 bills). Two events of one chamber with the same wording and the same whole non-empty tally, 12 h (+/- a
-    minute) apart AND on adjacent calendar days, are one vote: the LATER one (the re-stamped copy) is dropped, the earlier
-    one (our stored time) stays. Same-day pairs are left to the other rules. dropped_log gets (kept, dropped) pairs.
-    "Adjacent calendar days" are the dates as written in `start_date`, which is how the rest of the tool reads a vote's day;
-    two readable times that are both offset-aware (Z or +hh:mm) or both naive are compared; one of each is not (left alone).
-    The limit: two real votes with one wording and one tally exactly 12 hours apart across midnight would be taken for a
-    copy; a Senate cannot usually hold two identical roll calls half a day apart, and the run lists every bill it applies to."""
+    minute) apart (so on the same or the next calendar day), are one vote: the LATER one (the re-stamped copy) is dropped, the
+    earlier one (our stored time) stays. The same-day pairs are in scope too: govbot writes both copies in one scrape, which
+    the batch-based rules never merge, and measured on the US Senate they are 9 of HR 5371's 12 re-stamped pairs, so leaving
+    them kept the bill failing. dropped_log gets (kept, dropped) pairs.
+    Two readable times that are both offset-aware (Z or +hh:mm) or both naive are compared; one of each is not (left alone).
+    The limit: two real votes with one wording and one tally exactly 12 hours apart would be taken for a copy; a chamber
+    cannot usually hold two identical roll calls half a day apart, and the run prints the count and the first 20 bills."""
     def key(e):
         return ((e.get("organization") or {}).get("classification") or "",
                 " ".join((e.get("motion_text") or "").split()), tuple(_vote_tally_nonzero(e)))
@@ -1051,8 +1052,7 @@ def collapse_twelve_hour_govbot_copies(events, dropped_log=None):
                 a, b = _vote_clock(events[earlier]), _vote_clock(events[later])
                 if (a.tzinfo is None) != (b.tzinfo is None) or b <= a:
                     continue
-                if (abs((b - a) - datetime.timedelta(hours=12)) <= TWELVE_HOUR_COPY_TOLERANCE
-                        and _days_apart(events[earlier].get("start_date"), events[later].get("start_date")) == 1):
+                if abs((b - a) - datetime.timedelta(hours=12)) <= TWELVE_HOUR_COPY_TOLERANCE:
                     dropped.add(later)
                     if dropped_log is not None:
                         dropped_log.append((events[earlier], events[later]))
@@ -1310,7 +1310,7 @@ def run_govbot_coverage_check(report, conn, jurisdiction, session, govbot_index,
         print(f"  ...left out {exact_duplicates_dropped} exact duplicate govbot vote rows (identical chamber, time, wording "
               f"and tally, written by different govbot runs: the newest run's row stays, OPEN-1447)")
     if twelve_hour_dropped:
-        print(f"  ...left out {twelve_hour_dropped} govbot vote copies re-stamped exactly 12 hours later on the next calendar day "
+        print(f"  ...left out {twelve_hour_dropped} govbot vote copies re-stamped exactly 12 hours later on the same or the next calendar day "
               f"(same chamber, wording and tally; the earlier row, our stored time, stays; OPEN-1447) on {len(twelve_hour_bills)} "
               f"bills: {', '.join(twelve_hour_bills[:20])}{' ...' if len(twelve_hour_bills) > 20 else ''}")
     if same_tally_dropped:
