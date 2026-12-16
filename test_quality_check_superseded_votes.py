@@ -300,7 +300,9 @@ def test_the_same_two_govbot_events_for_an_unlisted_state_go_by_the_same_tally_r
     report, result = _sc_run("ky")
     assert not any(s == FAIL for s, _, _ in report.checks)
     assert result["superseded_vote_copies_dropped"] == 0
-    assert result["same_tally_vote_copies_dropped"] == 1
+    # OPEN-1447 follow-up: the two rows are identical (chamber, day, wording, tally), written by two govbot runs: they
+    # go as exact duplicates before the tally rule looks at them
+    assert result["exact_duplicate_vote_rows_dropped"] + result["same_tally_vote_copies_dropped"] == 1
 
 
 # ── Pennsylvania (OPEN-1727) ────────────────────────────────────────────────────
@@ -409,13 +411,15 @@ def test_the_pennsylvania_check_drops_both_kinds_of_old_copy_and_reports_no_miss
     assert not any(s == FAIL for s, _, _ in report.checks)
 
 
-def test_alaska_florida_and_south_carolina_results_on_the_same_events_do_not_change():
-    # the HB 102 wording copy collapsed for them before this ticket (ratio 0.92); the HB 1176 other-count
-    # copy did not, so it still shows as a missing vote there
+def test_alaska_florida_and_south_carolina_state_rule_is_unchanged_and_the_tally_rule_now_takes_the_added_other_count():
+    # the HB 102 wording copy collapsed for them before OPEN-1447 (ratio 0.92). The HB 1176 other-count copy did not,
+    # so it showed as a missing vote; since the OPEN-1447 follow-up the same-tally rule (every state) takes a copy that
+    # only ADDS an other count to the same yes and no, so it no longer does
     for state in ("ak", "fl", "sc"):
         report, result = _pa_run(state)
         assert result["superseded_vote_copies_dropped"] == 1, state
-        assert any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks), state
+        assert result["same_tally_vote_copies_dropped"] == 1, state
+        assert not any(s == FAIL and "local is MISSING votes vs live" in l for s, l, _ in report.checks), state
 
 
 def test_pennsylvania_hb1924_a_different_motion_under_the_same_committee_prefix_is_not_a_twin():

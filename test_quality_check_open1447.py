@@ -202,7 +202,8 @@ def test_wyoming_hb144_through_the_check_is_no_longer_missing_a_vote():
             _our("Motion", "2026-02-23T15:58:00", "lower", yes=21, no=37, excused=4)]
     report, result = _run("wy", ours, wy_hb144())
     assert not any(s == FAIL for s, _, _ in report.checks), report.checks
-    assert result["same_tally_vote_copies_dropped"] == 4
+    # OPEN-1447 follow-up: copies that are identical rows from different runs go as exact duplicates first
+    assert result["exact_duplicate_vote_rows_dropped"] + result["same_tally_vote_copies_dropped"] == 4
 
 
 def test_new_hampshire_sb655_a_vote_govbot_holds_once_and_we_do_not_is_still_reported():
