@@ -258,3 +258,37 @@ def test_the_twelve_hour_rule_groups_a_tally_whatever_order_its_counts_arrive_in
     a = _e("a", RUN1, "2025-11-09T13:27:00+00:00", "Passage", "upper", yes=60, no=40)
     b = dict(_e("b", RUN2, "2025-11-10T01:27:00+00:00", "Passage", "upper", yes=60, no=40), counts=_counts({"no": 40, "yes": 60}))
     assert len(collapse_twelve_hour_govbot_copies([a, b])) == 1
+
+
+# ── pm-review round 2: every affected bill is listed, and the 12 h rule is on absolute time ───
+
+def test_the_twelve_hour_run_lists_every_affected_bill_not_the_first_twenty(capsys):
+    base = dict(yes=60, no=40)
+    govbot = {}
+    for i in range(23):
+        ident = f"HR {i + 1}"
+        govbot[ident] = {"identifier": ident, "title": "t", "latest_action_description": "", "sponsorships": [],
+                         "votes": [_e("a", RUN1, "2025-11-09T13:27:00+00:00", "Passage", "upper", **base),
+                                   _e("b", RUN2, "2025-11-10T01:27:00+00:00", "Passage", "upper", **base)]}
+
+    class Api:
+        def identifiers(self, session): return set(govbot)
+        def bill(self, session, ident):
+            return {"identifier": ident, "session": "2026", "title": "t", "versions": [], "actions": [], "sponsorships": [],
+                    "votes": [_our("Passage", "2025-11-09T13:27:00+00:00", "upper", **base)]}
+        def shared_date_count(self, session): return lambda *a: 0
+
+    result = run_govbot_coverage_check(Report(), None, "us", "2026", govbot, api_bills=Api())
+    out = capsys.readouterr().out
+    assert result["twelve_hour_vote_copies_dropped"] == 23
+    assert all(f"HR {i + 1}" in out.split("on 23 bills:")[1] for i in range(23)), out
+
+
+def test_the_twelve_hour_rule_is_on_absolute_time_whatever_the_written_dates_are():
+    t = dict(yes=60, no=40)
+    # 2026-03-01 23:00 at -12:00 is 11:00 UTC on 03-02; 2026-03-03 13:00 at +14:00 is 23:00 UTC on 03-02: 12 h apart, dates two days apart as written
+    a = _e("a", RUN1, "2026-03-01T23:00:00-12:00", "Passage", "upper", **t)
+    b = _e("b", RUN2, "2026-03-03T13:00:00+14:00", "Passage", "upper", **t)
+    assert collapse_twelve_hour_govbot_copies([a, b]) == [a]
+    c = _e("b", RUN2, "2026-03-03T13:30:00+14:00", "Passage", "upper", **t)      # 12 h 30 min: not a copy
+    assert len(collapse_twelve_hour_govbot_copies([a, c])) == 2
