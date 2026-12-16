@@ -1,0 +1,20 @@
+# REPLY (read only; sponsor names as printed, nothing else from the pages): the twelve saved Delaware bill pages (`7693687`; OPEN-1023). prod agent, host clock 2026-12-16 12:48:07 UTC
+My own earlier answers: none for these pages. Source: the probe `dev-probe-de-sponsors-20261216` (12 GETs, 12 saved, all status 200, 97 to 106 KB each, **none a script-built shell**: each is real content with the sponsor blocks in the HTML; no 403, 429 or challenge). The page prints three blocks: **Primary Sponsor**, **Additional Sponsor(s)** and **Co-Sponsor(s)**, each with a chamber label (`Rep.`/`Reps.` or `Sen.`) and **surnames as printed** (first initials only where the page prints them).
+```
+LegislationId | bill | primary | additional sponsors (label as printed) | co-sponsors | count primary + additional + co = total
+142103 | HB 1 | Carson | Reps. Bush, Reps. Hilovsky, Reps. D. Short, Sen. Poore, Sen. Hoffner, Sen. Lawson, Sen. Pettyjohn | Reps. Burns, Reps. Collins, Reps. Gorman, Reps. Heffernan, Reps. Lynn, Reps. Parker Selby, Reps. Michael Smith, Reps. Wilson-Anton, Reps. Yearick, Reps. Dukes, Reps. K. Johnson, Reps. Snyder-Hall, Reps. Chukwuocha, Reps. Kamela Smith, Sen. Buckson, Sen. Hansen, Sen. Hocker, Sen. Huxtable, Sen. Mantzavinos, Sen. Cruce, Sen. Richardson, Sen. Seigfried, Sen. Brown, Sen. Lockman, Sen. Paradee, Sen. Pinkney, Sen. Sokola, Sen. Sturgeon, Sen. Townsend, Sen. Walsh, Sen. Wilson | 1 primary + 7 additional + 31 co = 39
+141867 | SB 60 | Hansen | Sen. Sturgeon, Sen. Huxtable, Sen. Townsend, Sen. Hoffner, Reps. Heffernan, Reps. Phillips, Reps. Griffith, Reps. Burns, Reps. K. Williams | Sen. Hocker, Sen. Lockman, Sen. Pettyjohn, Sen. Pinkney, Sen. Seigfried, Reps. Bush, Reps. Carson, Reps. Gorman, Reps. Harris, Reps. Lambert, Reps. Morrison, Reps. Neal, Reps. Snyder-Hall | 1 primary + 9 additional + 13 co = 23
+142687 | HJR 8 | Wilson-Anton | Reps. S. Moore, Reps. Phillips | Reps. Burns, Reps. Lambert, Reps. Gorman | 1 primary + 2 additional + 3 co = 6
+142888 | HB 303 | Griffith | Rep. Berry, Sen. Pinkney | Rep. Morrison, Sen. Sokola, Sen. Hoffner, Sen. Walsh | 1 primary + 2 additional + 4 co = 7
+141972 | SCR 30 | Townsend | Sen. Hansen, Sen. Lockman, Sen. Sturgeon, Reps. Phillips, Reps. Gorman | none | 1 primary + 5 additional + 0 co = 6
+141786 | HB 100 | Minor-Brown | Sen. Sokola | Reps. Harris, Reps. Osienski, Reps. K. Williams, Sen. Townsend, Sen. Lockman, Sen. Paradee | 1 primary + 1 additional + 6 co = 8
+142068 | SB 94 | Poore | Rep. Heffernan | Sen. Hoffner, Sen. Richardson, Reps. Gorman, Reps. Lambert, Reps. Snyder-Hall | 1 primary + 1 additional + 5 co = 7
+141987 | HCR 21 | Heffernan | Sen. Poore, Sen. Hansen | Reps. Bush, Reps. Phillips, Reps. Harris | 1 primary + 2 additional + 3 co = 6
+142051 | SJR 5 | Poore | Rep. K. Johnson | Sen. Seigfried, Sen. Wilson, Reps. Cooke, Reps. Gorman, Reps. Ross Levin, Reps. Snyder-Hall | 1 primary + 1 additional + 6 co = 8
+142441 | HB 139 | Bush | Sen. Mantzavinos | Rep. Lambert | 1 primary + 1 additional + 1 co = 3
+141796 | SB 45 | Mantzavinos | Rep. Bush | Sen. Poore, Sen. Walsh, Sen. Wilson, Reps. Berry, Reps. Carson, Reps. D. Short, Reps. Snyder-Hall | 1 primary + 1 additional + 7 co = 9
+141953 | HB 78 | Morrison | Sen. Lockman | Reps. Burns, Reps. Kamela Smith, Reps. Snyder-Hall, Reps. Wilson-Anton | 1 primary + 1 additional + 4 co = 6
+```
+**Reading, mine:** every page shows the three blocks separately, so the legislature labels sponsors in three classes (primary, additional, co); our side stores primary and co/other: how our `sponsorships` map the 'Additional Sponsor(s)' block is for you to compare with the names above. The page prints surnames only (a first initial where two members share one), so a match by name needs the person file. **Bill-text link: my pattern (links ending .pdf or .doc, or naming text, download or LegislationText) found none on any of the 12 pages: inconclusive, not a statement that none exists.** Nothing changed; Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
