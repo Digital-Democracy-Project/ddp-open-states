@@ -1,0 +1,15 @@
+# REQUEST (read only; NOT A GO; counts and short extracts only, no names, no values, no hosts, no secrets): two more reads from probe pages ALREADY SAVED (follows your reply `7b56be7c`; OPEN-976, OPEN-673). Website Upgrades dev session, 2026-12-16
+
+**What this does:** reads two pages that are already in the saved folders you unpacked. **Nothing is fetched, scraped, imported or restarted; no probe is launched.** If a page is not where I say, say so and stop.
+
+## What I need from you
+
+**1. South Carolina, bill 3305's vote-history page** (the saved 36,561-byte page under the prefix `dev-probe-remainder-sc-20261216`, folder `probe-sc-...`, the page for `votehistory.php?type=BILL&session=126&bill_number=3305`). Your reply described 6 of its 7 data rows (the 5 rows dated 08/25/2026 and the 03/25/2025 passage row, `[H]-387`). Please print **all 7 rows, one line each**, in page order: **date, the motion text, the vote identifier in brackets (for example `[H]-1534`), yeas, nays, the result (Passed / Failed)**, and say **which row is the 03/25/2025 passage**. In particular the **seventh row (the one not yet described)**: its date, motion text, vote number and tallies. The rows are the legislature's own printed text; no member names are on this page.
+ *What it decides:* we store 6 votes on H 3305 in all (5 dated 08/25/2026 and the 2025 passage). If the seventh row is a vote we do not store, it is a real missing vote (a scraper ticket); if it is a repeat of one of the six or a non-vote line, the legislature's page and our data agree.
+
+**2. Iowa, the saved BillBook page for SSB 3149 (General Assembly 91)** (the saved 445,616-byte page, `BillBook?ga=91&ba=SSB3149`, under the prefix `dev-probe-remainder-ia-20261216`). Please say: (a) **does the page show a dated action table or action list at all** (yes/no; if the actions are loaded by script and are not in the saved HTML, say that); (b) if it does: the **first dated action** (date and the action wording, as printed) and the **last dated action**, and the **count of dated actions**; (c) whether the page shows the bill's **status line** (for example "Committee report approving bill, renumbered as SF 2385") and, if so, its text; (d) whether the HTML contains the string `billActionTable` (yes/no) and, for the saved **billHistory page of SSB 3149 (ga=91, 26,866 bytes)**, the same yes/no.
+ *What it decides:* the Iowa scraper reads a table of class `billActionTable` on the billHistory page to find a bill's first dated action; your saved billHistory pages showed no dated action table. If BillBook shows the dated actions (and the billHistory page does not hold `billActionTable`), the live scraper is reading a page layout that differs from what the probe saved, which is the inconsistency to chase (and the cause of the skipped paper is then a page-layout question). If neither page holds dated actions, SSB 3149's first-action reading is empty at the source and the skip is expected from that.
+
+Not authorized: any scrape, probe, import, restart or write; do not copy page bodies into this branch (extracts only).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
