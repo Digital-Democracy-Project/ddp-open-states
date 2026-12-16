@@ -98,13 +98,11 @@ def test_michigan_sb512_senate_yes_33_against_37_is_another_vote_and_both_stay()
     assert sorted(c["value"] for e in kept for c in e["counts"]) == [33, 37]
 
 
-def test_a_changed_other_is_not_a_same_vote_when_there_is_no_yes_and_no_pair_or_a_changed_excused_or_present():
+def test_a_changed_other_is_not_a_same_vote_when_there_is_no_yes_and_no_pair_or_a_present_count_appears():
     voice_old = _e("a", "2026-07-14", "2026-03-01", "Voice", "upper", other=5)
     voice_new = _e("b", "2026-11-27", "2026-03-01", "Voice", "upper", other=6)
     assert len(collapse_superseded_govbot_votes([voice_old, voice_new], by_tally=True)) == 2
     old = _e("a", "2026-07-14", "2026-03-01", "Passed", "upper", yes=20, no=10, excused=2)
-    changed_excused = _e("b", "2026-11-27", "2026-03-01", "Passed", "upper", yes=20, no=10, excused=3)
-    assert len(collapse_superseded_govbot_votes([old, changed_excused], by_tally=True)) == 2
     present = _e("b", "2026-11-27", "2026-03-01", "Passed", "upper", yes=20, no=10, excused=2, present=1)
     assert len(collapse_superseded_govbot_votes([old, present], by_tally=True)) == 2
 

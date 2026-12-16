@@ -1063,8 +1063,8 @@ def test_ensure_govbot_repo_clones_when_not_present_locally(tmp_path, monkeypatc
             # Simulate a real clone by creating the .git dir the isdir check looks for.
             os.makedirs(os.path.join(args[-1], ".git"))
             return True, ""
-        if args[0] == "rev-parse":
-            return True, "abc1234"
+        if args[0] == "log":
+            return True, "abc1234 2026-12-01"
         return True, ""
 
     with patch("quality_check._run_git", side_effect=fake_run_git):
@@ -1084,8 +1084,10 @@ def test_ensure_govbot_repo_updates_when_already_present_locally(tmp_path, monke
 
     def fake_run_git(args, cwd=None, timeout=300):
         calls.append(args[0])
+        if args[0] == "log":
+            return True, "def5678 2026-12-02"
         if args[0] == "rev-parse":
-            return True, "def5678"
+            return True, "def5678def"
         return True, ""
 
     with patch("quality_check._run_git", side_effect=fake_run_git):
@@ -1093,7 +1095,8 @@ def test_ensure_govbot_repo_updates_when_already_present_locally(tmp_path, monke
 
     assert ok is True
     assert path == repo_path
-    assert calls == ["fetch", "reset", "rev-parse"]  # never re-clones an existing repo
+    assert calls == ["status", "pull", "rev-parse", "rev-parse", "log"]  # never re-clones an existing repo, never resets it
+    assert "def5678" in detail and "2026-12-02" in detail
 
 
 def test_ensure_govbot_repo_clone_failure_returns_false_with_reason(tmp_path, monkeypatch):
@@ -1107,12 +1110,14 @@ def test_ensure_govbot_repo_clone_failure_returns_false_with_reason(tmp_path, mo
     assert "repository not found" in detail
 
 
-def test_ensure_govbot_repo_fetch_failure_returns_false_with_reason(tmp_path, monkeypatch):
+def test_ensure_govbot_repo_git_failure_on_an_existing_clone_returns_false_with_reason(tmp_path, monkeypatch):
+    # OPEN-1447: a failed pull is no longer fatal (see test_quality_check_open1447_pull_excused.py); a clone git cannot even
+    # read (status and log both fail) still is
     monkeypatch.setattr("quality_check.GOVBOT_DATA_DIR", str(tmp_path))
     repo_path = os.path.join(str(tmp_path), "fl-legislation")
     os.makedirs(os.path.join(repo_path, ".git"))
 
-    with patch("quality_check._run_git", return_value=(False, "network unreachable")):
+    with patch("quality_check._run_git", return_value=(False, "not a git repository")):
         ok, path, detail = _ensure_govbot_repo("fl")
 
     assert ok is False

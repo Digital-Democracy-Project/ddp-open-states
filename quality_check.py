@@ -33,7 +33,8 @@ Environment:
                          7-day credential rotation fires. Requires RDS_CREDENTIALS_SECRET_ARN
                          to also be set.
     QUALITY_CHECK_API_KEY  --api-url only: the api-v3 key (default: the documented local dev key)
-    GOVBOT_DATA_DIR      Where --coverage clones/updates govbot-data repos (OPEN-289).
+    GOVBOT_DATA_DIR      Where --coverage clones/updates govbot-data repos (OPEN-289); each run
+                         does `git pull --ff-only` there first and prints the commit it read.
                          Default: ~/.govbot-data
 """
 
@@ -579,19 +580,30 @@ def _run_git(args, cwd=None, timeout=300):
         return False, f"{e.__class__.__name__}: {e}"
 
 
+GOVBOT_NOT_UPDATED = "NOT UPDATED"  # in _ensure_govbot_repo's detail when the pull failed and the old copy was used
+
+
 def _ensure_govbot_repo(jurisdiction_code):
     """Clone this jurisdiction's govbot-data repo if we don't have it locally yet, or
-    update it (shallow fetch + hard reset to origin/main) if we do. Never raises --
-    every failure mode (repo doesn't exist upstream, network error, clone timeout)
-    comes back as (False, <reason>) so the caller can fall back to the live API
-    cleanly, matching every other never-raise contract in this file.
+    pull it (`git pull --ff-only origin main`) if we do, so a comparison never runs on a
+    copy that is behind govbot (Ramon: pull before comparing, in case upstream data has not
+    merged in). Never raises -- every failure mode (repo doesn't exist upstream, network
+    error, clone timeout) comes back as (False, None, <reason>) so the caller can fall back
+    to the live API cleanly, matching every other never-raise contract in this file.
+
+    The pull is never destructive: a clone with local changes is left alone, and a pull that
+    cannot fast-forward (or has no network) is NOT an error: the existing copy is used and
+    the detail says GOVBOT_NOT_UPDATED and why, so the output never claims a current copy it
+    does not have. (The update used to be fetch --depth 1 + reset --hard, which threw away
+    whatever the clone held and failed the whole check on a network error.)
 
     Returns (ok, repo_path_or_None, detail) -- detail is a short human-readable string
-    for the "which source was used" signal OPEN-289 requires either way: on success,
-    what got synced; on failure, why.
+    for the "which source was used" signal OPEN-289 requires either way: on success, which
+    govbot commit (short sha and commit date) the comparison read; on failure, why.
     """
     repo_path = _govbot_repo_path(jurisdiction_code)
     repo_url = f"https://github.com/govbot-data/{_govbot_slug(jurisdiction_code)}-legislation.git"
+    not_updated = ""
 
     if not os.path.isdir(os.path.join(repo_path, ".git")):
         try:
@@ -609,15 +621,31 @@ def _ensure_govbot_repo(jurisdiction_code):
             shutil.rmtree(repo_path, ignore_errors=True)
             return False, None, f"clone failed: {detail}"
     else:
-        ok, detail = _run_git(["fetch", "--depth", "1", "origin", "main"], cwd=repo_path)
-        if not ok:
-            return False, None, f"update failed: {detail}"
-        ok, detail = _run_git(["reset", "--hard", "origin/main"], cwd=repo_path)
-        if not ok:
-            return False, None, f"update failed (reset): {detail}"
+        ok, dirty = _run_git(["status", "--porcelain"], cwd=repo_path)
+        if ok and dirty:
+            not_updated = "the clone has local changes, left untouched"
+        elif not ok:
+            not_updated = f"git status failed: {dirty}"
+        else:
+            ok, detail = _run_git(["pull", "--ff-only", "origin", "main"], cwd=repo_path)
+            if not ok:
+                not_updated = f"pull --ff-only failed: {detail}"
+            else:
+                # pm-review: a pull that says "up to date" on a clone whose HEAD is AHEAD of origin/main (a local
+                # commit, another branch) succeeds too; the copy read must be govbot's main, not that
+                ok_head, head_sha = _run_git(["rev-parse", "HEAD"], cwd=repo_path)
+                ok_tip, tip_sha = _run_git(["rev-parse", "origin/main"], cwd=repo_path)
+                if not (ok_head and ok_tip) or head_sha != tip_sha:
+                    not_updated = "the clone's HEAD is not govbot's origin/main (a local commit or another branch)"
 
-    ok, sha = _run_git(["rev-parse", "--short", "HEAD"], cwd=repo_path)
-    return True, repo_path, f"synced main @ {sha if ok else '?'}"
+    ok, head = _run_git(["log", "-1", "--format=%h %cs"], cwd=repo_path)
+    if not ok:
+        return False, None, f"update failed: {not_updated or head}"
+    sha, _, commit_date = head.partition(" ")
+    which = f"main @ {sha}, commit date {commit_date}"
+    if not_updated:
+        return True, repo_path, f"{GOVBOT_NOT_UPDATED} ({not_updated}); using the existing copy, {which}"
+    return True, repo_path, f"pulled {which}"
 
 
 def _govbot_session_dir(jurisdiction_code, session, repo_path):
@@ -944,6 +972,7 @@ def _days_apart(a, b):
 
 
 ADDED_DETAIL_OPTIONS = {"other", "excused", "not voting"}  # the counts Michigan's later govbot scrape adds (OPEN-1447)
+RESCRAPED_COUNT_OPTIONS = {"other", "excused"}  # the counts a govbot re-scrape may change on one vote (NH other; NY excused)
 
 
 def _same_tally_or_detail_added(older, newer):
@@ -953,10 +982,11 @@ def _same_tally_or_detail_added(older, newer):
     to a vote an earlier scrape listed with yes and no only (SB 616, HB 6262: 689 groups); the yes/no pair must be real
     (a vote with neither is compared on its whole tally only), so a changed yes or no is never "added detail".
 
-    The `other` count (New Hampshire's absent / excused total) is the one count that may also CHANGE: govbot re-publishes
-    a New Hampshire vote with a different `other` (HB 104: 54, then 52, same yes and no, same day: 132 bills), so with the
-    same real yes/no pair `other` does not identify a vote. The limit: two real votes of one chamber, one day, one yes/no
-    split and a different `other` count are taken for one (they are listed when a copy was dated a day off, and the
+    The `other` count (New Hampshire's absent / excused total) and the `excused` count (New York: A 1260 Assembly Vote,
+    excused 7, then 11, same yes, same day: 130 bills) are the counts that may also CHANGE (RESCRAPED_COUNT_OPTIONS):
+    govbot re-publishes the vote with a different one, so with the same real yes/no pair they do not identify a vote.
+    The limit: two real votes of one chamber, one day, one yes/no split and a different `other` or `excused` count are
+    taken for one (they are listed when a copy was dated a day off, and the
     NH-style repeats come from different scrapes only: see collapse_superseded_govbot_votes)."""
     a, b = dict(_vote_tally_nonzero(older)), dict(_vote_tally_nonzero(newer))
     if not a or not b:
@@ -967,7 +997,8 @@ def _same_tally_or_detail_added(older, newer):
         return False
     if not set(b) - set(a) <= ADDED_DETAIL_OPTIONS:
         return False          # a new "present" / "absent" count is not the detail Michigan's later scrape adds
-    return all(b.get(option) == value for option, value in a.items() if option not in ("yes", "no", "other"))
+    return all(b.get(option) == value for option, value in a.items()
+               if option not in ("yes", "no") and option not in RESCRAPED_COUNT_OPTIONS)
 
 
 def _is_same_tally_twin(older, newer):
@@ -1377,6 +1408,9 @@ def run_coverage_check_with_fallback(report, conn, jurisdiction, session, api_ke
         govbot_index = build_govbot_bill_index(jurisdiction, govbot_session, repo_path)
         if govbot_index:
             print(f"  Source: govbot (govbot-data/{_govbot_slug(jurisdiction)}-legislation, {detail})")
+            if GOVBOT_NOT_UPDATED in detail:
+                report.record(WARN, f"{jurisdiction.upper()} {session}: govbot copy not updated before comparing",
+                              detail)
             result = run_govbot_coverage_check(
                 report, conn, jurisdiction, govbot_session, govbot_index,
                 tier2_limit=tier2_limit, tier2_random=tier2_random,
@@ -2629,6 +2663,8 @@ def run_coverage_check_api(report, api, jurisdiction, session, tier2_limit=None,
                       "the database, so --api-url cannot run it")
         return {"source": "none"}
     print(f"  Source: govbot (govbot-data/{_govbot_slug(jurisdiction)}-legislation, {detail})")
+    if GOVBOT_NOT_UPDATED in detail:
+        report.record(WARN, f"{jurisdiction.upper()} {session}: govbot copy not updated before comparing", detail)
     result = run_govbot_coverage_check(report, None, jurisdiction, govbot_session, index,
                                        tier2_limit=tier2_limit, tier2_random=tier2_random,
                                        blast_radius_cache={}, local_sessions=local_sessions,

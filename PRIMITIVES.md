@@ -1138,13 +1138,25 @@ spelling or ordering differences). Do not go back to `max(key=date)` alone, and 
   scrape when a LATER scrape holds one in the same chamber with the same non-empty tally dated within one day
   (`_is_same_tally_twin`), whatever the wording became; the newer copy stays; events of one scrape are never merged
   (Alaska HB 289). Measured on the Mac's govbot data 2026-12-15, bills that lose a copy: WY 2026 236, OH 136 415, VT
-  2025-2026 19 (each equal to the "missing votes" failures the Stage 3 report counted), NH 208, WA 478, OK 1,860; NY and RI
-  0 (their repeats are another shape, not handled here). `compare_bills()` also pairs a live vote dated one day off our
+  2025-2026 19 (each equal to the "missing votes" failures the Stage 3 report counted), NH 208, WA 478, OK 1,860. The
+  changed-count exemption is `RESCRAPED_COUNT_OPTIONS` = `other` (NH) and `excused` (NY: 130 bills whose Assembly vote
+  govbot re-published with a different excused count and the same yes; measured on the Mac's govbot copy, the tool's repeat
+  groups on NY go from 130 bills to 1, S 6736, whose yes/no changed). With the same real yes/no pair, those two counts do not
+  identify a vote. US Senate: a different shape again (12-hour re-stamped copies, `collapse_twelve_hour_govbot_copies`); the
+  US bills still listing repeats have DIFFERENT vote numbers (`us-2025-upper-333` / `-336`, HR 1 vote-a-rama), real separate
+  roll calls, so nothing drops them. Tennessee's 0-0 "Placed on Calendar" lines go with `GOVBOT_PLACEHOLDER_VOTE_STATES`
+  (`{"va", "tn"}`). The shapes still live in the repeat lists are MI (178 bills, Ramon's decision) and the NH/US ones above. `compare_bills()` also pairs a live vote dated one day off our
   vote of the same chamber and tally (`_snap_live_vote_dates`) and, within a day and chamber, pairs by tally before the
   positional guess (`_pair_votes_by_tally`). A vote govbot holds once and we hold not at all is still a FAIL (New
   Hampshire SB 655).
 * **Sponsors: only the kinds the other side lists.** `compare_bills()` compares our sponsors of the kinds govbot lists on
   that bill (Wisconsin: primaries only); a sponsor record with no kind is always compared.
+* **The govbot copy is pulled before every comparison (OPEN-1447, Ramon's rule).** `_ensure_govbot_repo()` does
+  `git pull --ff-only origin main` on `$GOVBOT_DATA_DIR/<st>-legislation` (clone `--depth 1` the first time), never a reset.
+  A clone with local changes is left alone and a pull that fails (no network, history rewritten) is not an error: the
+  existing copy is used, the `Source: govbot (..., <detail>)` line at the top of the output says `NOT UPDATED (<why>)` and
+  the report gets a WARN. The same line always names the govbot commit read: `pulled main @ <sha>, commit date <date>`.
+  There is no switch to skip the pull; do not add a second clone/update path.
 * **No silent public-API fallback.** When govbot cannot serve a `--coverage` session (no repo, no session, no readable
   bills) `run_coverage_check_with_fallback()` records a FAIL "coverage check did not run (govbot)" and returns source
   `none`; `--live-api-fallback` is the deliberate opt-in to the old public-API methodology (Virginia 2026 read like a
