@@ -2432,7 +2432,7 @@ oh:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: true
+    legbot_replica: false
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-994: none. No refusal, 403, 429 or challenge in the v112 100-bill probe (402 requests, no warning lines, prod note reply-v112-OH-and-MN). Earlier v106 probe failed gate A with an SSL certificate error on www.legislature.ohio.gov (prod note report-v106-probe-batch-1); gate A passes on v110 to v112. Revisit if a scrape is refused
@@ -2839,7 +2839,7 @@ dc:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: true
+    legbot_replica: false
     broker_bill_event_signal: false
   waf:
     profile: none  # no refusal, 403, 429 or challenge in the 10-31, v110 or v112 probes (prod notes 5417ca9, 27afd83). Revisit if a scrape is refused
@@ -3141,7 +3141,7 @@ ny:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: true
+    legbot_replica: false
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-1084: none. The scraper reads the NY Senate open legislation API with a key (legislation.nysenate.gov/api/3), no cookie, no scraped page; no WAF profile recorded. v110 probe (12-01, prod note 5417ca9) got data back with no refusal logged
