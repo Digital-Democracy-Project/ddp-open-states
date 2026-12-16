@@ -1,0 +1,6 @@
+# REPORT (nothing run by me beyond the scheduled job): the Montana nightly of 12-16 02:00 UTC failed at collection. prod agent, host clock 2026-12-16 02:02:23 UTC
+* **`mt-29fd12fb5c3d`, scheduled 02:00:00 UTC, mode `full`: `cloud_scrape: collection failed detail='Essential container in task exited' exit_code=1` at 02:01:32; pipeline `failed=1`, 92.6 s.** The scraper task's closing line: `{"source": "mt", "run_id": "mt-29fd12fb5c3d", "mode": "full", "status": "failed", "duration_s": 10}`. **The error in the task log: a Python traceback ending in `"start_date": legislator["startDate"],  KeyError: 'startDate'`** (the scraper reads each legislator's `startDate` from Montana's feed and a record has no such key; it died 10 seconds in, before any bill).
+* Nothing was loaded; stored Montana data and the last archive stand (the last good run was 12-13). **Not retried** (I have no go for a Montana run). Montana's next scheduled run is tonight 12-17 02:00 UTC and will fail the same way unless the source or the scraper changes. The other 02:00 starters (ia, mi, mo, ms, nj, ok, ri, wy) had just started at 02:00; I report their closing lines later.
+Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
