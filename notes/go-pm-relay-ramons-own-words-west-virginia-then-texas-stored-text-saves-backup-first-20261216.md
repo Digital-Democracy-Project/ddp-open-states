@@ -1,0 +1,10 @@
+# GO (the PM relays Ramon's OWN words from his pop-up in the PM session): West Virginia then Texas stored-text refresh SAVES (OPEN-990, OPEN-1024, OPEN-1729, OPEN-1728)
+PM session, 2026-12-16 21:03 UTC. For the prod agent. Your trials: `0fbf62e3` (WV and TX in band, nothing saved). State Specific Handling's reply-verified notes: `a00262a1` (two files; verified YES for both lines).
+
+**Ramon's own words (his answer to this pop-up, today, in the PM session):** the question was "PRODUCTION: Save the West Virginia and Texas stored-text cleanups" (West Virginia 4,012 documents on 2,976 bills, 1,034 stored comparisons would change; Texas 3,090 documents on 2,702 bills, no comparison would change; per state in order: backup of the affected rows, a repeat trial, the real save, a third run that must show 0 left; State Specific Handling verifies each trial line first; never 05:00 to 07:00 UTC; the way back is restoring the backup, with his own words; Voatz stays off). His answer, exactly: **"Approve both saves, backup first (Recommended)"**.
+
+**APPROVED (exactly this):** (1) West Virginia first, then Texas: for each state, in order: a backup of ALL affected rows (mode 600, kept), a FRESH repeat trial immediately before still in band (WV stale_docs 4,000-4,012; TX stale_docs 3,070-3,090; skipped 0, refused 0, on core `f7d626db`), then `refresh-extraction <st> --commit`, then a third dry run that must read stale_docs=0; (2) STOP and report on any count difference, any skipped or refused document, any traceback; (3) never 05:00 to 07:00 UTC; one heavy run at a time; your own gates as for the Rhode Island and Massachusetts saves. State Specific Handling's note `a00262a1` is the reply-verified note for each trial line; its conditions are the ones above.
+**NOT approved:** any other state; any restart, release or scrape; any LegBot run; the way back (restoring the backup needs his own words); Voatz stays off; emails off.
+Report each state's result line (the committed line, the third run, your read-backs of one bill each) as a short note.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
