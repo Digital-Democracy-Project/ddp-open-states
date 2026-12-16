@@ -207,10 +207,12 @@ def test_michigan_a_changed_yes_or_no_is_not_added_detail():
     assert len(collapse_superseded_govbot_votes([old, new], by_tally=True)) == 2
 
 
-def test_michigan_a_changed_other_count_or_a_vote_with_no_yes_and_no_is_not_added_detail():
+def test_michigan_a_changed_other_count_is_now_the_same_vote_but_a_vote_with_no_yes_and_no_is_not_added_detail():
+    # OPEN-1447 (third follow-up, New Hampshire HB 104: other 54 then 52): `other` does not identify a vote when the
+    # yes/no pair is real and equal; a changed yes or no (SB 616 100-4 against 102-6) and a vote with no yes and no are still apart
     old = _mi("223700e3", MI_OLD, "2026-07-03", "lower", 1, yes=20, no=10, other=2)
     changed = _mi("a5d8bc7f", MI_NEW, "2026-07-03", "lower", 1, yes=20, no=10, other=3)
-    assert len(collapse_superseded_govbot_votes([old, changed], by_tally=True)) == 2
+    assert collapse_superseded_govbot_votes([old, changed], by_tally=True) == [changed]
     voice_old = _mi("223700e3", MI_OLD, "2026-07-03", "lower", 2, other=5)
     voice_new = _mi("a5d8bc7f", MI_NEW, "2026-07-03", "lower", 2, other=5, excused=3)
     assert len(collapse_superseded_govbot_votes([voice_old, voice_new], by_tally=True)) == 2
