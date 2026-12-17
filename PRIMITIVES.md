@@ -2060,6 +2060,22 @@ functions, layered on top of the ordering work above rather than changing it.
   **Not** core's `os-text-extract relabel`: that tool changes labels only, never an action's chamber. Once it has run,
   the broker's Utah chamber re-point (`_read_utah`) has nothing left to correct (BROKER-490), and each Utah roll call
   pairs with its own line on the broker's action basis.
+- **`insert-nh-docket-versions.py`** (repo root, OPEN-1734 / OPEN-1030; **HELD: needs Ramon's go for a run, run by the prod agent**) —
+  insert-only: adds `opencivicdata_billversion` + `opencivicdata_billversionlink` rows for the New Hampshire 2026 bills that
+  have no version at all (232 on 2026-12-15), from the docket pages the probe SAVED (`--pages DIR` with a probe-style
+  `summary.json`; it fetches nothing). The links come from the scraper's own `NHBillScraper.scrape_versions_from_docket`
+  (imported through `--scrapers`, which must hold #644's `docket-table` fix; a stand-in `get` hands it the saved bytes and
+  raises on any other address), so the rows have the shape a scrape would write (note, `date ''`, `classification ''`,
+  `extras {}`, an html and a pdf link per version). A bill is found by (NH, session, LSR from the page's own address), never
+  by file name: nine of the 232 share an LSR with another session's bill. Never deletes, never updates a version, skips a
+  bill that has versions (so a second run inserts nothing). Dry run by default (read-only session): one line per bill and
+  `would insert N versions with M links for K bills; B bills with no link; R pages not read; X bills skipped`. `--commit`
+  needs `--state NH`, a cap (`--max-bills`), the exact counts, `--confirm-db` and a new `--list` way-back directory
+  (`versions.csv`, `links.csv`, `bill_updated_at.csv`, `undo.sql`); one transaction that re-checks "no versions" under a row
+  lock. `--bump-updated-at` (off by default, decide at the go) also moves the bills' `updated_at` so `updated_since` readers
+  see them (OPEN-777). **Not** the archiver: turning the links into stored documents is `os-text-extract archive` and reads
+  the legislature's site, its own go. **Not** a scraper mode: a versions-only bill through the importer would delete the
+  bill's actions.
 - **`audit-motion-texts.py`** (repo root) — read-only report: every distinct `(motion_text,
   classification)` pair per jurisdiction with vote/pass/fail counts, written to
   `motion-text-audit/<jurisdiction>.md`. Use this to find motion text patterns the YAML config
