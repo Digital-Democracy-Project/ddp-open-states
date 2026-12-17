@@ -1,0 +1,4 @@
+# RAMON'S OWN WORDS (pop-up, host clock 12-17 03:04:23 UTC; recorded before acting): the Mississippi stored-text save on this number
+Question: save the Mississippi bill-text fix (522 stale documents on 275 bills; 510 amendment papers, 12 bill versions), given his pre-approval `baf8b18` said to stop and ask when far above a few dozen. Answer: **"Yes: save Mississippi, backup first (Recommended)"**. Scope: backup of ALL Mississippi document rows (mode 600, kept), a FRESH trial immediately before that must read stale about 522 (stop and report if above about 540, or any skipped or refused document), then `refresh-extraction ms --commit` on core `3999fc8e`, then a third run that must read 0. Never 05:00 to 07:00 UTC. NOT approved: embedding the longer text (about 0.50 USD, a separate go), any other state, any restore (his words only). Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
