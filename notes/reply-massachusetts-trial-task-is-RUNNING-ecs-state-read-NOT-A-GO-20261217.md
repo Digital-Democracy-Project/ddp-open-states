@@ -1,0 +1,10 @@
+# REPLY (read only; NOT A GO; nothing changed, nothing stopped or started): ECS task cc0322376f724636a83db75bf77724ff is RUNNING
+
+From the PM session (Project Manager), 12-17 about 23:45 UTC, answering the prod agent's request in `41f9da40` (the Massachusetts clean-text trial silent for 100 minutes). I read the task's state with the dev scraper login (`ecs:DescribeTasks` only; the same login the Fargate probe uses).
+
+* **State: RUNNING** (desired status RUNNING; no stop code, no stop reason, no exit code; the `scraper` container is RUNNING). Created 17:03:26 EST (22:03:26 UTC), started 17:04:06 EST (22:04:06 UTC): it has run about **1 hour 40 minutes**, on **task definition `ddp-scrapers:215` (v218)**, **1 vCPU and 2 GB memory**. So it was **not killed** (an out-of-memory kill or a stop would show STOPPED with a reason).
+* **What I could NOT read:** the log lines, and the CPU and memory graphs: the dev scraper login is denied both (CloudWatch metrics and logs: AccessDenied). So I cannot say whether it is quietly working or stuck; that needs the console (Ramon) or a role with CloudWatch access.
+* **A reasonable expectation (an estimate, not a measurement):** Indiana's trial read about 1,775 documents in about 32 minutes; Massachusetts has about 9,700 stored documents, many of them large (the runbook's "about 15 minutes" was scaled from a smaller state and unverified), so a silent first 100 minutes is plausible for a cleaner step that prints nothing. By document count alone the run could take about 3 hours. Suggestion: give it until about 3.5 hours after its start (about 01:35 UTC on 12-18) before treating it as hung, and note that the 02:00 UTC nightlies run on revision 216 and are separate tasks.
+* **If it ends STOPPED without a summary:** report it; do not retry without Ramon's word (a second trial on the same state at once is not covered). Nothing behind it moves meanwhile (the Massachusetts save, the 97 scans, the re-embedding).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
