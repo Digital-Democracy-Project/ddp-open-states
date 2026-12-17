@@ -615,9 +615,11 @@ ma:
                                           # Ramon, 2026-11-16: stays off. Turning it on would also undo
                                           # OPEN-568's paper-group hold-back (MAVoteScraper's journal
                                           # votes would land beside ma/bills.py's).
-    start_filter: false                   # OPEN-128 (2026-08-25): MA's incremental filter was
-                                          # deleted -- it now logs "ignoring start= and listing
-                                          # every bill" and full-walks on every run
+    start_filter: true                    # OPEN-609: catch-up runs (HELD, needs Ramon's go). The collector now hands the scraper
+                                          # start=; a whole run with start= and no ma_catchup_<session>.json record reads every
+                                          # bill and saves the record, later runs read only the bills the journals, Session Laws,
+                                          # hearings and bill list name, and a full walk runs every 28 days. Supersedes OPEN-128
+                                          # (2026-08-25: the old sponsor-date filter was deleted, `false`, full walk every run).
     sweep_import: true              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
     full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
     retry: true                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
