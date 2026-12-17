@@ -1,0 +1,523 @@
+# the 522 Mississippi stale documents (read only; bill | version note | media type | stored chars | fresh chars | class), core 3999fc8e, 12-17 12-17 02:23:29 UTC
+SB 3085 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9337 | a_amendment
+SB 3085 | Amendment Report for Senate Bill No. 308 | text/html | stored 293 | fresh 9591 | a_amendment
+HB 1908 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 41377 | a_amendment
+HB 1908 | Amendment Report for House Bill No. 1908 | text/html | stored 289 | fresh 41671 | a_amendment
+SB 2787 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9124 | a_amendment
+SB 2787 | Amendment Report for Senate Bill No. 278 | text/html | stored 293 | fresh 9379 | a_amendment
+HB 1936 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 14264 | a_amendment
+HB 1936 | Amendment Report for House Bill No. 1936 | text/html | stored 289 | fresh 14514 | a_amendment
+HB 1622 | Amendment No 1 (Cmte Sub) (Adopted) (Voi | text/html | stored 220 | fresh 85869 | a_amendment
+HB 1622 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 101520 | a_amendment
+HB 1622 | Amendment Report for House Bill No. 1622 | text/html | stored 289 | fresh 101772 | a_amendment
+SB 3109 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 23531 | a_amendment
+SB 3109 | Amendment Report for Senate Bill No. 310 | text/html | stored 293 | fresh 23785 | a_amendment
+HB 1906 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 12269 | a_amendment
+HB 1906 | Amendment Report for House Bill No. 1906 | text/html | stored 289 | fresh 12519 | a_amendment
+HB 1940 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 15689 | a_amendment
+HB 1940 | Amendment Report for House Bill No. 1940 | text/html | stored 289 | fresh 15939 | a_amendment
+HB 1910 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 12142 | a_amendment
+HB 1910 | Amendment Report for House Bill No. 1910 | text/html | stored 289 | fresh 12392 | a_amendment
+HB 1577 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 4228 | a_amendment
+HB 1577 | Amendment Report for House Bill No. 1577 | text/html | stored 289 | fresh 4628 | a_amendment
+SB 2428 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 197 | fresh 1922 | a_amendment
+HB 1612 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 39459 | a_amendment
+HB 1612 | Amendment Report for House Bill No. 1612 | text/html | stored 289 | fresh 39754 | a_amendment
+HB 1760 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 13778 | a_amendment
+HB 1760 | Amendment Report for House Bill No. 1760 | text/html | stored 289 | fresh 14028 | a_amendment
+HB 1772 | Substitute No 1 for Committee Amendment  | text/html | stored 353 | fresh 18009 | a_amendment
+HB 1772 | Amendment Report for House Bill No. 1772 | text/html | stored 289 | fresh 18106 | a_amendment
+HB 1330 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 71626 | a_amendment
+HB 1330 | Amendment Report for House Bill No. 1330 | text/html | stored 289 | fresh 71876 | a_amendment
+HB 671 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 10593 | a_amendment
+HB 671 | Amendment Report for House Bill No.  671 | text/html | stored 288 | fresh 10841 | a_amendment
+SB 2597 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 3563 | a_amendment
+SB 2597 | Amendment Report for Senate Bill No. 259 | text/html | stored 293 | fresh 3817 | a_amendment
+SB 3094 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 10926 | a_amendment
+SB 3094 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 11180 | a_amendment
+SB 3078 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8296 | a_amendment
+SB 3078 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 8550 | a_amendment
+SB 3057 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 6678 | a_amendment
+SB 3057 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 6932 | a_amendment
+HB 1466 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 11795 | a_amendment
+HB 1466 | Amendment Report for House Bill No. 1466 | text/html | stored 289 | fresh 12046 | a_amendment
+HB 580 | Amendment Report for House Bill No.  580 | text/html | stored 189 | fresh 1810 | a_amendment
+SB 3068 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8002 | a_amendment
+SB 3068 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 8256 | a_amendment
+HB 1225 | Amendment No 1 (Cmte Sub) (Adopted) (Voi | text/html | stored 212 | fresh 10545 | a_amendment
+SB 2360 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 14859 | a_amendment
+SB 2360 | Amendment Report for Senate Bill No. 236 | text/html | stored 293 | fresh 15113 | a_amendment
+HB 338 | Amendment Report for House Bill No.  338 | text/html | stored 189 | fresh 464 | a_amendment
+HB 1633 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 6867 | a_amendment
+HB 1633 | Amendment Report for House Bill No. 1633 | text/html | stored 289 | fresh 7118 | a_amendment
+HB 1989 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 6706 | a_amendment
+HB 1989 | Amendment Report for House Bill No. 1989 | text/html | stored 289 | fresh 6956 | a_amendment
+SB 2695 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 20785 | a_amendment
+SB 2695 | Amendment Report for Senate Bill No. 269 | text/html | stored 293 | fresh 21040 | a_amendment
+HB 1701 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 12746 | a_amendment
+HB 1701 | Amendment Report for House Bill No. 1701 | text/html | stored 289 | fresh 13017 | a_amendment
+HB 1904 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 22896 | a_amendment
+HB 1904 | Amendment Report for House Bill No. 1904 | text/html | stored 289 | fresh 23146 | a_amendment
+SB 2712 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 5551 | a_amendment
+SB 2712 | Amendment Report for Senate Bill No. 271 | text/html | stored 293 | fresh 5805 | a_amendment
+HB 1076 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 6771 | a_amendment
+HB 1076 | Amendment Report for House Bill No. 1076 | text/html | stored 289 | fresh 6967 | a_amendment
+HB 1393 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 9524 | a_amendment
+HB 1393 | Amendment Report for House Bill No. 1393 | text/html | stored 289 | fresh 9774 | a_amendment
+SB 2096 | Amendment Report for Senate Bill No. 209 | text/html | stored 194 | fresh 1411 | a_amendment
+HB 1218 | Amendment No 1 (Cmte Sub) (Adopted) (Voi | text/html | stored 212 | fresh 40145 | a_amendment
+HB 1218 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 199 | fresh 40132 | a_amendment
+HB 1218 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 46462 | a_amendment
+HB 1218 | Amendment Report for House Bill No. 1218 | text/html | stored 289 | fresh 46712 | a_amendment
+SB 3098 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 13948 | a_amendment
+SB 3098 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 14202 | a_amendment
+HB 1696 | Amendment Report for House Bill No. 1696 | text/html | stored 190 | fresh 465 | a_amendment
+HB 1716 | Amendment Report for House Bill No. 1716 | text/html | stored 190 | fresh 533 | a_amendment
+SB 2898 | Amendment Report for Senate Bill No. 289 | text/html | stored 194 | fresh 653 | a_amendment
+SB 2103 | Amendment No 2 (Adopted) | text/html | stored 235 | fresh 728851 | a_amendment
+SB 2103 | Amendment Report for Senate Bill No. 210 | text/html | stored 293 | fresh 729073 | a_amendment
+SB 3075 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 11039 | a_amendment
+SB 3075 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 11293 | a_amendment
+SB 2477 | Amendment No 2 (Adopted) (Voice Vote) | text/html | stored 208 | fresh 7624 | a_amendment
+SB 2477 | Amendment Report for Senate Bill No. 247 | text/html | stored 293 | fresh 7867 | a_amendment
+HB 1918 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8686 | a_amendment
+HB 1918 | Amendment Report for House Bill No. 1918 | text/html | stored 289 | fresh 8936 | a_amendment
+SB 2828 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9488 | a_amendment
+SB 2828 | Amendment Report for Senate Bill No. 282 | text/html | stored 293 | fresh 10097 | a_amendment
+SB 3066 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 4630 | a_amendment
+SB 3066 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 4884 | a_amendment
+HB 424 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 207 | fresh 9890 | a_amendment
+HB 1637 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 22115 | a_amendment
+HB 1637 | Amendment Report for House Bill No. 1637 | text/html | stored 289 | fresh 24204 | a_amendment
+HB 4073 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 94298 | a_amendment
+HB 4073 | Amendment Report for House Bill No. 4073 | text/html | stored 289 | fresh 94587 | a_amendment
+HB 1941 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 19676 | a_amendment
+HB 1941 | Amendment Report for House Bill No. 1941 | text/html | stored 289 | fresh 19926 | a_amendment
+SB 3091 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 24932 | a_amendment
+SB 3091 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 25186 | a_amendment
+SB 3064 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 19954 | a_amendment
+SB 3064 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 20208 | a_amendment
+SB 3081 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 2437 | a_amendment
+SB 3081 | Amendment Report for Senate Bill No. 308 | text/html | stored 293 | fresh 2691 | a_amendment
+SB 2848 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 10488 | a_amendment
+SB 2848 | Amendment Report for Senate Bill No. 284 | text/html | stored 293 | fresh 10786 | a_amendment
+SB 2714 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 52041 | a_amendment
+SB 2714 | Amendment Report for Senate Bill No. 271 | text/html | stored 293 | fresh 52296 | a_amendment
+SB 3093 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9298 | a_amendment
+SB 3093 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 9552 | a_amendment
+HB 1153 | Amendment Report for House Bill No. 1153 | text/html | stored 190 | fresh 1063 | a_amendment
+HB 1265 | Amendment Report for House Bill No. 1265 | text/html | stored 190 | fresh 847 | a_amendment
+HB 1662 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 24155 | a_amendment
+HB 1662 | Amendment Report for House Bill No. 1662 | text/html | stored 289 | fresh 24405 | a_amendment
+SB 2641 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8919 | a_amendment
+SB 2641 | Amendment Report for Senate Bill No. 264 | text/html | stored 293 | fresh 9174 | a_amendment
+SB 3056 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 5665 | a_amendment
+SB 3056 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 5919 | a_amendment
+SB 2408 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 2370 | a_amendment
+SB 2408 | Amendment Report for Senate Bill No. 240 | text/html | stored 293 | fresh 2624 | a_amendment
+SB 2566 | Amendment No 2 (Adopted) (Voice Vote) | text/html | stored 202 | fresh 79796 | a_amendment
+SB 2566 | Amendment Report for Senate Bill No. 256 | text/html | stored 293 | fresh 80049 | a_amendment
+SB 2138 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 10011 | a_amendment
+SB 2138 | Amendment Report for Senate Bill No. 213 | text/html | stored 293 | fresh 10265 | a_amendment
+SB 3228 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 4566 | a_amendment
+SB 3228 | Amendment Report for Senate Bill No. 322 | text/html | stored 293 | fresh 4827 | a_amendment
+HB 1654 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 28517 | a_amendment
+HB 1654 | Amendment Report for House Bill No. 1654 | text/html | stored 289 | fresh 28767 | a_amendment
+SB 3051 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 40152 | a_amendment
+SB 3051 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 40406 | a_amendment
+SB 3111 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8094 | a_amendment
+SB 3111 | Amendment Report for Senate Bill No. 311 | text/html | stored 293 | fresh 8348 | a_amendment
+HB 1915 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 9522 | a_amendment
+HB 1915 | Amendment Report for House Bill No. 1915 | text/html | stored 289 | fresh 9772 | a_amendment
+HB 1665 | Amendment No 1 (Cmte Sub) (Adopted) (Voi | text/html | stored 213 | fresh 130729 | a_amendment
+HB 1665 | Substitute No 1 for Committee Amendment  | text/html | stored 226 | fresh 69272 | a_amendment
+HB 1665 | Amendment Report for House Bill No. 1665 | text/html | stored 289 | fresh 69497 | a_amendment
+HB 1150 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 86052 | a_amendment
+HB 1150 | Amendment Report for House Bill No. 1150 | text/html | stored 289 | fresh 87186 | a_amendment
+HC 21 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 203 | fresh 836 | a_amendment
+HC 21 | Amendment Report for House Concurrent Re | text/html | stored 291 | fresh 1082 | a_amendment
+HB 1345 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 6311 | a_amendment
+HB 1345 | Amendment Report for House Bill No. 1345 | text/html | stored 289 | fresh 6561 | a_amendment
+HB 4060 | Amendment Report for House Bill No. 4060 | text/html | stored 190 | fresh 21028 | a_amendment
+SB 2378 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 1355 | a_amendment
+SB 2378 | Amendment Report for Senate Bill No. 237 | text/html | stored 293 | fresh 1609 | a_amendment
+SB 2638 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 18015 | a_amendment
+SB 2638 | Amendment Report for Senate Bill No. 263 | text/html | stored 293 | fresh 18270 | a_amendment
+HB 1475 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 3367 | a_amendment
+HB 1475 | Amendment Report for House Bill No. 1475 | text/html | stored 289 | fresh 3617 | a_amendment
+SB 3062 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8645 | a_amendment
+SB 3062 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 8899 | a_amendment
+HB 1896 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 25045 | a_amendment
+HB 1896 | Amendment Report for House Bill No. 1896 | text/html | stored 289 | fresh 25295 | a_amendment
+SB 3089 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 19409 | a_amendment
+SB 3089 | Amendment Report for Senate Bill No. 308 | text/html | stored 293 | fresh 19663 | a_amendment
+SB 2917 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 173383 | a_amendment
+SB 2917 | Amendment Report for Senate Bill No. 291 | text/html | stored 293 | fresh 173637 | a_amendment
+SB 3058 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 4141 | a_amendment
+SB 3058 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 4395 | a_amendment
+HB 1653 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 173622 | a_amendment
+HB 1653 | Amendment Report for House Bill No. 1653 | text/html | stored 289 | fresh 173872 | a_amendment
+HB 562 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 17085 | a_amendment
+HB 562 | Amendment Report for House Bill No.  562 | text/html | stored 288 | fresh 17334 | a_amendment
+HB 1142 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 201 | fresh 6436 | a_amendment
+HB 1142 | Amendment Report for House Bill No. 1142 | text/html | stored 289 | fresh 6684 | a_amendment
+SB 3099 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 10996 | a_amendment
+SB 3099 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 11250 | a_amendment
+SB 3074 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8544 | a_amendment
+SB 3074 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 8798 | a_amendment
+SB 3227 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 21367 | a_amendment
+SB 3227 | Amendment Report for Senate Bill No. 322 | text/html | stored 293 | fresh 21621 | a_amendment
+SB 2409 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 33555 | a_amendment
+SB 2409 | Amendment Report for Senate Bill No. 240 | text/html | stored 293 | fresh 33809 | a_amendment
+SB 2474 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 92706 | a_amendment
+SB 2474 | Amendment Report for Senate Bill No. 247 | text/html | stored 293 | fresh 98800 | a_amendment
+SB 2643 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 1799 | a_amendment
+SB 2643 | Amendment Report for Senate Bill No. 264 | text/html | stored 293 | fresh 2053 | a_amendment
+SB 2896 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8174 | a_amendment
+SB 2896 | Amendment Report for Senate Bill No. 289 | text/html | stored 293 | fresh 8428 | a_amendment
+HB 1917 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8586 | a_amendment
+HB 1917 | Amendment Report for House Bill No. 1917 | text/html | stored 289 | fresh 8836 | a_amendment
+SB 2322 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 7122 | a_amendment
+SB 2322 | Amendment Report for Senate Bill No. 232 | text/html | stored 293 | fresh 7376 | a_amendment
+HB 1069 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 4186 | a_amendment
+HB 1069 | Amendment Report for House Bill No. 1069 | text/html | stored 289 | fresh 5137 | a_amendment
+SB 3124 | Amendment Report for Senate Bill No. 312 | text/html | stored 194 | fresh 500 | a_amendment
+SB 3071 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 14881 | a_amendment
+SB 3071 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 15135 | a_amendment
+HB 525 | Amendment Report for House Bill No.  525 | text/html | stored 189 | fresh 487 | a_amendment
+HB 1924 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 17732 | a_amendment
+HB 1924 | Amendment Report for House Bill No. 1924 | text/html | stored 289 | fresh 18026 | a_amendment
+HB 1224 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 13596 | a_amendment
+HB 1224 | Amendment Report for House Bill No. 1224 | text/html | stored 289 | fresh 9368 | a_amendment
+SB 2778 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 202 | fresh 62580 | a_amendment
+SB 2778 | Amendment Report for Senate Bill No. 277 | text/html | stored 293 | fresh 62832 | a_amendment
+SB 2868 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 3384 | a_amendment
+SB 2868 | Amendment Report for Senate Bill No. 286 | text/html | stored 293 | fresh 3638 | a_amendment
+SB 3082 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8095 | a_amendment
+SB 3082 | Amendment Report for Senate Bill No. 308 | text/html | stored 293 | fresh 8349 | a_amendment
+SB 2838 | Amendment Report for Senate Bill No. 283 | text/html | stored 194 | fresh 25436 | a_amendment
+SB 2610 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 221 | fresh 1425 | a_amendment
+SB 2610 | Amendment Report for Senate Bill No. 261 | text/html | stored 293 | fresh 1658 | a_amendment
+SB 2062 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 5517 | a_amendment
+SB 2062 | Amendment Report for Senate Bill No. 206 | text/html | stored 293 | fresh 5771 | a_amendment
+SB 3105 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 11587 | a_amendment
+SB 3105 | Amendment Report for Senate Bill No. 310 | text/html | stored 293 | fresh 11841 | a_amendment
+HB 1719 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 3190 | a_amendment
+HB 1719 | Amendment Report for House Bill No. 1719 | text/html | stored 289 | fresh 3441 | a_amendment
+SB 2893 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 15057 | a_amendment
+SB 2893 | Amendment Report for Senate Bill No. 289 | text/html | stored 293 | fresh 15315 | a_amendment
+SB 2726 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 18755 | a_amendment
+SB 2726 | Amendment Report for Senate Bill No. 272 | text/html | stored 293 | fresh 19009 | a_amendment
+HB 1930 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8372 | a_amendment
+HB 1930 | Amendment Report for House Bill No. 1930 | text/html | stored 289 | fresh 8622 | a_amendment
+HB 4067 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 167700 | a_amendment
+HB 4067 | Amendment Report for House Bill No. 4067 | text/html | stored 289 | fresh 167952 | a_amendment
+HB 1939 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 4397 | a_amendment
+HB 1939 | Amendment Report for House Bill No. 1939 | text/html | stored 289 | fresh 4647 | a_amendment
+HB 1911 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 15472 | a_amendment
+HB 1911 | Amendment Report for House Bill No. 1911 | text/html | stored 289 | fresh 15722 | a_amendment
+SB 2588 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9142 | a_amendment
+SB 2588 | Amendment Report for Senate Bill No. 258 | text/html | stored 293 | fresh 9397 | a_amendment
+SB 2895 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 91712 | a_amendment
+SB 2895 | Amendment Report for Senate Bill No. 289 | text/html | stored 293 | fresh 91966 | a_amendment
+SB 2596 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 6312 | a_amendment
+SB 2596 | Amendment Report for Senate Bill No. 259 | text/html | stored 293 | fresh 6611 | a_amendment
+HB 1901 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8949 | a_amendment
+HB 1901 | Amendment Report for House Bill No. 1901 | text/html | stored 289 | fresh 9199 | a_amendment
+HB 1927 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 3825 | a_amendment
+HB 1927 | Amendment Report for House Bill No. 1927 | text/html | stored 289 | fresh 4075 | a_amendment
+HB 1404 | Substitute No 1 for Committee Amendment  | text/html | stored 240 | fresh 4483 | a_amendment
+HB 1404 | Amendment Report for House Bill No. 1404 | text/html | stored 289 | fresh 4693 | a_amendment
+SB 2272 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 13357 | a_amendment
+SB 2272 | Amendment Report for Senate Bill No. 227 | text/html | stored 293 | fresh 13750 | a_amendment
+HB 431 | Amendment Report for House Bill No.  431 | text/html | stored 189 | fresh 457 | a_amendment
+HB 1909 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 22917 | a_amendment
+HB 1909 | Amendment Report for House Bill No. 1909 | text/html | stored 289 | fresh 23167 | a_amendment
+SB 2834 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 7462 | a_amendment
+SB 2834 | Amendment Report for Senate Bill No. 283 | text/html | stored 293 | fresh 7716 | a_amendment
+SB 3059 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 6982 | a_amendment
+SB 3059 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 7236 | a_amendment
+HB 1935 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 43649 | a_amendment
+HB 1935 | Amendment Report for House Bill No. 1935 | text/html | stored 289 | fresh 43899 | a_amendment
+SB 3063 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 18998 | a_amendment
+SB 3063 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 19252 | a_amendment
+HB 1912 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 20532 | a_amendment
+HB 1912 | Amendment Report for House Bill No. 1912 | text/html | stored 289 | fresh 20782 | a_amendment
+SB 2587 | As Introduced | text/html | stored 1744 | fresh 39190 | b_bill_version
+SB 2587 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 199 | fresh 32540 | a_amendment
+HB 1900 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 11907 | a_amendment
+HB 1900 | Amendment Report for House Bill No. 1900 | text/html | stored 289 | fresh 12157 | a_amendment
+HB 1230 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 7485 | a_amendment
+HB 1230 | Amendment Report for House Bill No. 1230 | text/html | stored 289 | fresh 7735 | a_amendment
+SB 3229 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 56349 | a_amendment
+SB 3229 | Amendment Report for Senate Bill No. 322 | text/html | stored 293 | fresh 56604 | a_amendment
+HB 4069 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 75032 | a_amendment
+HB 4069 | Amendment Report for House Bill No. 4069 | text/html | stored 289 | fresh 75282 | a_amendment
+HB 1932 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8495 | a_amendment
+HB 1932 | Amendment Report for House Bill No. 1932 | text/html | stored 289 | fresh 8746 | a_amendment
+HB 1907 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 12065 | a_amendment
+HB 1907 | Amendment Report for House Bill No. 1907 | text/html | stored 289 | fresh 12315 | a_amendment
+SB 2825 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 79142 | a_amendment
+SB 2825 | Amendment Report for Senate Bill No. 282 | text/html | stored 293 | fresh 79397 | a_amendment
+SB 2108 | Amendment No 1 (Cmte Sub) (Adopted) (Voi | text/html | stored 211 | fresh 17842 | a_amendment
+HB 1596 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 42345 | a_amendment
+HB 1596 | Amendment Report for House Bill No. 1596 | text/html | stored 289 | fresh 42597 | a_amendment
+SB 2263 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 6809 | a_amendment
+SB 2263 | Amendment Report for Senate Bill No. 226 | text/html | stored 293 | fresh 7063 | a_amendment
+HB 1893 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 10516 | a_amendment
+HB 1893 | Amendment Report for House Bill No. 1893 | text/html | stored 289 | fresh 10766 | a_amendment
+HB 4112 | Amendment Report for House Bill No. 4112 | text/html | stored 190 | fresh 389 | a_amendment
+SB 3061 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 11409 | a_amendment
+SB 3061 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 11663 | a_amendment
+HB 1902 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 9931 | a_amendment
+HB 1902 | Amendment Report for House Bill No. 1902 | text/html | stored 289 | fresh 10181 | a_amendment
+HB 1385 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 28275 | a_amendment
+HB 1385 | Amendment Report for House Bill No. 1385 | text/html | stored 289 | fresh 28525 | a_amendment
+HB 1891 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 19130 | a_amendment
+HB 1891 | Amendment Report for House Bill No. 1891 | text/html | stored 289 | fresh 19381 | a_amendment
+HB 1444 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 922 | a_amendment
+HB 1444 | Amendment Report for House Bill No. 1444 | text/html | stored 289 | fresh 1172 | a_amendment
+SB 2867 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8117 | a_amendment
+SB 2867 | Amendment Report for Senate Bill No. 286 | text/html | stored 293 | fresh 8371 | a_amendment
+SB 2728 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 162332 | a_amendment
+SB 2728 | Amendment Report for Senate Bill No. 272 | text/html | stored 293 | fresh 162587 | a_amendment
+SB 2294 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 86151 | a_amendment
+SB 2294 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 190 | fresh 86141 | a_amendment
+SB 2294 | Amendment Report for Senate Bill No. 229 | text/html | stored 293 | fresh 86392 | a_amendment
+HB 1929 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 11158 | a_amendment
+HB 1929 | Amendment Report for House Bill No. 1929 | text/html | stored 289 | fresh 11408 | a_amendment
+HB 1923 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8311 | a_amendment
+HB 1923 | Amendment Report for House Bill No. 1923 | text/html | stored 289 | fresh 8561 | a_amendment
+SB 3054 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 12558 | a_amendment
+SB 3054 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 12812 | a_amendment
+SB 2471 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 22263 | a_amendment
+SB 2471 | Amendment Report for Senate Bill No. 247 | text/html | stored 293 | fresh 22519 | a_amendment
+SB 3104 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 4961 | a_amendment
+SB 3104 | Amendment Report for Senate Bill No. 310 | text/html | stored 293 | fresh 5215 | a_amendment
+HB 1944 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 12887 | a_amendment
+HB 1944 | Amendment Report for House Bill No. 1944 | text/html | stored 289 | fresh 13138 | a_amendment
+SB 2882 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9339 | a_amendment
+SB 2882 | Amendment Report for Senate Bill No. 288 | text/html | stored 293 | fresh 9593 | a_amendment
+HB 1613 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 26282 | a_amendment
+HB 1613 | Amendment Report for House Bill No. 1613 | text/html | stored 289 | fresh 26539 | a_amendment
+HB 925 | Amendment Report for House Bill No.  925 | text/html | stored 189 | fresh 583 | a_amendment
+SB 2288 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 5089 | a_amendment
+SB 2288 | Amendment Report for Senate Bill No. 228 | text/html | stored 293 | fresh 5343 | a_amendment
+SB 2849 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 10883 | a_amendment
+SB 2432 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 3999 | a_amendment
+SB 2432 | Amendment Report for Senate Bill No. 243 | text/html | stored 293 | fresh 4254 | a_amendment
+HB 1758 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 6255 | a_amendment
+HB 1758 | Amendment Report for House Bill No. 1758 | text/html | stored 289 | fresh 6505 | a_amendment
+SB 2189 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 21851 | a_amendment
+SB 2189 | Amendment Report for Senate Bill No. 218 | text/html | stored 293 | fresh 22105 | a_amendment
+HB 1928 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 16025 | a_amendment
+HB 1928 | Amendment Report for House Bill No. 1928 | text/html | stored 289 | fresh 16275 | a_amendment
+SB 2632 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 100706 | a_amendment
+SB 2632 | Amendment Report for Senate Bill No. 263 | text/html | stored 293 | fresh 100960 | a_amendment
+SB 3095 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 17414 | a_amendment
+SB 3095 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 17668 | a_amendment
+HB 1664 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 47349 | a_amendment
+HB 1664 | Amendment Report for House Bill No. 1664 | text/html | stored 289 | fresh 47599 | a_amendment
+HB 1390 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 57061 | a_amendment
+HB 1390 | Amendment Report for House Bill No. 1390 | text/html | stored 289 | fresh 57311 | a_amendment
+HB 1649 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 962 | a_amendment
+HB 1649 | Amendment Report for House Bill No. 1649 | text/html | stored 289 | fresh 1200 | a_amendment
+HB 479 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 201 | fresh 18974 | a_amendment
+HB 479 | Amendment Report for House Bill No.  479 | text/html | stored 189 | fresh 2467 | a_amendment
+SB 3073 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 3273 | a_amendment
+SB 3073 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 3527 | a_amendment
+SB 3088 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 32035 | a_amendment
+SB 3088 | Amendment Report for Senate Bill No. 308 | text/html | stored 293 | fresh 33653 | a_amendment
+HB 1899 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 7492 | a_amendment
+HB 1899 | Amendment Report for House Bill No. 1899 | text/html | stored 289 | fresh 7742 | a_amendment
+HB 4032 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8267 | a_amendment
+HB 4032 | Amendment Report for House Bill No. 4032 | text/html | stored 289 | fresh 8517 | a_amendment
+SB 2637 | Amendment Report for Senate Bill No. 263 | text/html | stored 194 | fresh 487 | a_amendment
+SB 2126 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 25499 | a_amendment
+SB 2126 | Amendment Report for Senate Bill No. 212 | text/html | stored 293 | fresh 25753 | a_amendment
+HB 343 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 3336 | a_amendment
+HB 343 | Amendment Report for House Bill No.  343 | text/html | stored 288 | fresh 3584 | a_amendment
+HB 1749 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 9967 | a_amendment
+HB 1749 | Amendment Report for House Bill No. 1749 | text/html | stored 289 | fresh 10217 | a_amendment
+HB 895 | Amendment Report for House Bill No.  895 | text/html | stored 189 | fresh 878 | a_amendment
+SB 2710 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 190 | fresh 17209 | a_amendment
+SB 2710 | Amendment Report for Senate Bill No. 271 | text/html | stored 293 | fresh 10234 | a_amendment
+HB 1914 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8722 | a_amendment
+HB 1914 | Amendment Report for House Bill No. 1914 | text/html | stored 289 | fresh 8972 | a_amendment
+SB 2654 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 5861 | a_amendment
+SB 2654 | Amendment Report for Senate Bill No. 265 | text/html | stored 293 | fresh 6115 | a_amendment
+SB 3090 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 191 | fresh 19821 | a_amendment
+SB 3090 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 20084 | a_amendment
+HB 1890 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8762 | a_amendment
+HB 1890 | Amendment Report for House Bill No. 1890 | text/html | stored 289 | fresh 9012 | a_amendment
+HB 898 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 4020 | a_amendment
+HB 898 | Amendment Report for House Bill No.  898 | text/html | stored 288 | fresh 4268 | a_amendment
+HB 1499 | Current version | text/html | stored 2077 | fresh 2459 | b_bill_version
+HB 1499 | As Introduced | text/html | stored 2077 | fresh 2459 | b_bill_version
+SB 2850 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 52437 | a_amendment
+SB 2850 | Amendment Report for Senate Bill No. 285 | text/html | stored 293 | fresh 52692 | a_amendment
+SB 3110 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 11122 | a_amendment
+SB 3110 | Amendment Report for Senate Bill No. 311 | text/html | stored 293 | fresh 11376 | a_amendment
+SB 3079 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8289 | a_amendment
+SB 3079 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 8543 | a_amendment
+SB 2036 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 3996 | a_amendment
+SB 2036 | Amendment Report for Senate Bill No. 203 | text/html | stored 293 | fresh 4250 | a_amendment
+HB 342 | Amendment Report for House Bill No.  342 | text/html | stored 189 | fresh 836 | a_amendment
+HB 1793 | Amendment Report for House Bill No. 1793 | text/html | stored 190 | fresh 778 | a_amendment
+SB 3191 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 14984 | a_amendment
+SB 3191 | Amendment Report for Senate Bill No. 319 | text/html | stored 293 | fresh 15238 | a_amendment
+SB 3087 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 12167 | a_amendment
+SB 3087 | Amendment Report for Senate Bill No. 308 | text/html | stored 293 | fresh 12421 | a_amendment
+SB 3103 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 21792 | a_amendment
+SB 3103 | Amendment Report for Senate Bill No. 310 | text/html | stored 293 | fresh 22046 | a_amendment
+HB 538 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 5449 | a_amendment
+HB 538 | Amendment Report for House Bill No.  538 | text/html | stored 288 | fresh 3690 | a_amendment
+HB 1651 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 3627 | a_amendment
+HB 1651 | Amendment Report for House Bill No. 1651 | text/html | stored 289 | fresh 3878 | a_amendment
+HB 557 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 1693 | a_amendment
+HB 557 | Amendment Report for House Bill No.  557 | text/html | stored 288 | fresh 1941 | a_amendment
+HB 1063 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 40353 | a_amendment
+HB 1063 | Amendment Report for House Bill No. 1063 | text/html | stored 289 | fresh 40605 | a_amendment
+SB 2821 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 35705 | a_amendment
+SB 2821 | Amendment Report for Senate Bill No. 282 | text/html | stored 293 | fresh 35959 | a_amendment
+SB 2567 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 4889 | a_amendment
+SB 2567 | Amendment Report for Senate Bill No. 256 | text/html | stored 293 | fresh 5143 | a_amendment
+HB 1892 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 3179 | a_amendment
+HB 1892 | Amendment Report for House Bill No. 1892 | text/html | stored 289 | fresh 3429 | a_amendment
+SB 3072 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 26292 | a_amendment
+SB 3072 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 26546 | a_amendment
+HB 669 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 43836 | a_amendment
+HB 669 | Amendment Report for House Bill No.  669 | text/html | stored 288 | fresh 44084 | a_amendment
+HB 1152 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 31760 | a_amendment
+HB 1152 | Amendment Report for House Bill No. 1152 | text/html | stored 289 | fresh 32012 | a_amendment
+SB 3101 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 14531 | a_amendment
+SB 3101 | Amendment Report for Senate Bill No. 310 | text/html | stored 293 | fresh 14785 | a_amendment
+HB 1171 | Substitute No 1 for Committee Amendment  | text/html | stored 227 | fresh 12214 | a_amendment
+HB 1171 | Amendment Report for House Bill No. 1171 | text/html | stored 293 | fresh 12442 | a_amendment
+HB 1889 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 16255 | a_amendment
+HB 1889 | Amendment Report for House Bill No. 1889 | text/html | stored 289 | fresh 16505 | a_amendment
+HB 1894 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 10379 | a_amendment
+HB 1894 | Amendment Report for House Bill No. 1894 | text/html | stored 289 | fresh 10629 | a_amendment
+SB 2611 | Current version | text/html | stored 99193 | fresh 196893 | b_bill_version
+SB 2611 | As Introduced | text/html | stored 99193 | fresh 196893 | b_bill_version
+HB 734 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 14793 | a_amendment
+HB 734 | Amendment Report for House Bill No.  734 | text/html | stored 288 | fresh 15041 | a_amendment
+HB 1488 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 12067 | a_amendment
+HB 1488 | Amendment Report for House Bill No. 1488 | text/html | stored 289 | fresh 12317 | a_amendment
+HB 4110 | As Introduced | text/html | stored 5247 | fresh 9097 | b_bill_version
+HB 4110 | Substitute No 1 for Committee Amendment  | text/html | stored 226 | fresh 9460 | a_amendment
+HB 4110 | As Passed the lower | text/html | stored 5270 | fresh 9120 | b_bill_version
+HB 4110 | Amendment Report for House Bill No. 4110 | text/html | stored 289 | fresh 9684 | a_amendment
+SB 2314 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 15041 | a_amendment
+SB 2314 | Amendment Report for Senate Bill No. 231 | text/html | stored 293 | fresh 15253 | a_amendment
+SB 2259 | Amendment No 1 (Cmte Sub) (Adopted) (Voi | text/html | stored 213 | fresh 5098 | a_amendment
+SB 3096 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9862 | a_amendment
+SB 3096 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 10116 | a_amendment
+HB 1752 | Substitute No 1 for Committee Amendment  | text/html | stored 228 | fresh 52853 | a_amendment
+HB 1752 | Amendment Report for House Bill No. 1752 | text/html | stored 289 | fresh 53076 | a_amendment
+HB 1916 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 3209 | a_amendment
+HB 1916 | Amendment Report for House Bill No. 1916 | text/html | stored 289 | fresh 3459 | a_amendment
+HB 941 | Amendment No 2 (Adopted) (Voice Vote) | text/html | stored 198 | fresh 79099 | a_amendment
+HB 941 | Amendment Report for House Bill No.  941 | text/html | stored 288 | fresh 79348 | a_amendment
+HB 1640 | Amendment Report for House Bill No. 1640 | text/html | stored 190 | fresh 985 | a_amendment
+HB 1625 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 43606 | a_amendment
+HB 1625 | Amendment Report for House Bill No. 1625 | text/html | stored 289 | fresh 43856 | a_amendment
+SB 3097 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9223 | a_amendment
+SB 3097 | Amendment Report for Senate Bill No. 309 | text/html | stored 293 | fresh 9478 | a_amendment
+HB 377 | Substitute No 1 for Committee Amendment  | text/html | stored 231 | fresh 30814 | a_amendment
+HB 377 | Amendment Report for House Bill No.  377 | text/html | stored 288 | fresh 31031 | a_amendment
+HB 1563 | Amendment Report for House Bill No. 1563 | text/html | stored 190 | fresh 605 | a_amendment
+HB 417 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 30592 | a_amendment
+HB 417 | Amendment Report for House Bill No.  417 | text/html | stored 288 | fresh 30840 | a_amendment
+SB 2524 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 8164 | a_amendment
+SB 2524 | Amendment Report for Senate Bill No. 252 | text/html | stored 293 | fresh 8285 | a_amendment
+SB 2046 | Amendment No 1 (Cmte Sub) (Adopted) (Voi | text/html | stored 213 | fresh 15617 | a_amendment
+SB 2526 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 33277 | a_amendment
+SB 2526 | Amendment Report for Senate Bill No. 252 | text/html | stored 293 | fresh 33531 | a_amendment
+HB 1761 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 65996 | a_amendment
+HB 1761 | Amendment Report for House Bill No. 1761 | text/html | stored 289 | fresh 66246 | a_amendment
+HB 1395 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 197 | fresh 11500 | a_amendment
+HB 1395 | Amendment Report for House Bill No. 1395 | text/html | stored 289 | fresh 40868 | a_amendment
+SB 3076 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 15487 | a_amendment
+HB 1898 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 5910 | a_amendment
+HB 1898 | Amendment Report for House Bill No. 1898 | text/html | stored 289 | fresh 6160 | a_amendment
+HB 1913 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 10938 | a_amendment
+HB 1913 | Amendment Report for House Bill No. 1913 | text/html | stored 289 | fresh 11188 | a_amendment
+SB 3055 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 4250 | a_amendment
+SB 3055 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 4504 | a_amendment
+HB 1546 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 18916 | a_amendment
+HB 1546 | Amendment Report for House Bill No. 1546 | text/html | stored 289 | fresh 19166 | a_amendment
+SB 3053 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 33422 | a_amendment
+SB 3053 | Amendment Report for Senate Bill No. 305 | text/html | stored 293 | fresh 33676 | a_amendment
+HB 1937 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 11634 | a_amendment
+HB 1937 | Amendment Report for House Bill No. 1937 | text/html | stored 289 | fresh 11884 | a_amendment
+SB 2924 | Amendment Report for Senate Bill No. 292 | text/html | stored 194 | fresh 585 | a_amendment
+SB 2041 | Amendment No 2 (Adopted) (Voice Vote) | text/html | stored 202 | fresh 64014 | a_amendment
+SB 2041 | Amendment Report for Senate Bill No. 204 | text/html | stored 293 | fresh 64268 | a_amendment
+HB 1934 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 11072 | a_amendment
+HB 1934 | Amendment Report for House Bill No. 1934 | text/html | stored 289 | fresh 11322 | a_amendment
+HB 1305 | Amendment Report for House Bill No. 1305 | text/html | stored 190 | fresh 426 | a_amendment
+HB 611 | Amendment Report for House Bill No.  611 | text/html | stored 189 | fresh 1062 | a_amendment
+SB 2676 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 17615 | a_amendment
+SB 2676 | Amendment Report for Senate Bill No. 267 | text/html | stored 293 | fresh 17870 | a_amendment
+HB 939 | Amendment Report for House Bill No.  939 | text/html | stored 189 | fresh 15054 | a_amendment
+HB 4039 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 5748 | a_amendment
+HB 4039 | Amendment Report for House Bill No. 4039 | text/html | stored 289 | fresh 5999 | a_amendment
+SB 3070 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 21767 | a_amendment
+SB 3070 | Amendment Report for Senate Bill No. 307 | text/html | stored 293 | fresh 22021 | a_amendment
+HB 1897 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 10153 | a_amendment
+HB 1897 | Amendment Report for House Bill No. 1897 | text/html | stored 289 | fresh 10403 | a_amendment
+SB 2110 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 11241 | a_amendment
+SB 2110 | Amendment Report for Senate Bill No. 211 | text/html | stored 293 | fresh 11496 | a_amendment
+SB 2747 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 6700 | a_amendment
+SB 2747 | Amendment Report for Senate Bill No. 274 | text/html | stored 293 | fresh 6955 | a_amendment
+SB 2648 | Amendment Report for Senate Bill No. 264 | text/html | stored 194 | fresh 763 | a_amendment
+HB 4033 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 15885 | a_amendment
+HB 1938 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 20679 | a_amendment
+HB 1938 | Amendment Report for House Bill No. 1938 | text/html | stored 289 | fresh 20973 | a_amendment
+HB 1632 | Amendment Report for House Bill No. 1632 | text/html | stored 190 | fresh 2009 | a_amendment
+HB 1648 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 21893 | a_amendment
+HB 1648 | Amendment Report for House Bill No. 1648 | text/html | stored 289 | fresh 22143 | a_amendment
+HB 1067 | Substitute No 1 for Committee Amendment  | text/html | stored 234 | fresh 64565 | a_amendment
+HB 1067 | Amendment Report for House Bill No. 1067 | text/html | stored 289 | fresh 64781 | a_amendment
+HB 1732 | Amendment Report for House Bill No. 1732 | text/html | stored 190 | fresh 570 | a_amendment
+SB 2368 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 12372 | a_amendment
+SB 2368 | Amendment Report for Senate Bill No. 236 | text/html | stored 293 | fresh 12627 | a_amendment
+SB 3069 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 11267 | a_amendment
+SB 3069 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 11521 | a_amendment
+SB 2805 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 16559 | a_amendment
+SB 2805 | Amendment Report for Senate Bill No. 280 | text/html | stored 293 | fresh 16857 | a_amendment
+SB 3060 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 9690 | a_amendment
+SB 3060 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 9944 | a_amendment
+HB 1921 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 13391 | a_amendment
+HB 1921 | Amendment Report for House Bill No. 1921 | text/html | stored 289 | fresh 13641 | a_amendment
+HB 1620 | Amendment Report for House Bill No. 1620 | text/html | stored 190 | fresh 476 | a_amendment
+HB 314 | Amendment No 1 (Adopted) (Voice Vote) | text/html | stored 198 | fresh 14419 | a_amendment
+HB 314 | Amendment Report for House Bill No.  314 | text/html | stored 288 | fresh 14633 | a_amendment
+SB 3067 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 28569 | a_amendment
+SB 3067 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 28823 | a_amendment
+HB 1646 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 12208 | a_amendment
+HB 1646 | Amendment Report for House Bill No. 1646 | text/html | stored 289 | fresh 12436 | a_amendment
+SB 2401 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 51747 | a_amendment
+SB 2401 | Amendment Report for Senate Bill No. 240 | text/html | stored 293 | fresh 52003 | a_amendment
+HB 1895 | Amendment Report for House Bill No. 1895 | text/html | stored 190 | fresh 551 | a_amendment
+HB 1731 | Amendment Report for House Bill No. 1731 | text/html | stored 190 | fresh 885 | a_amendment
+SB 3065 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 3642 | a_amendment
+SB 3065 | Amendment Report for Senate Bill No. 306 | text/html | stored 293 | fresh 3896 | a_amendment
+HB 1919 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 8230 | a_amendment
+HB 1919 | Amendment Report for House Bill No. 1919 | text/html | stored 289 | fresh 8480 | a_amendment
+SB 2527 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 7985 | a_amendment
+SB 2527 | Amendment Report for Senate Bill No. 252 | text/html | stored 293 | fresh 8399 | a_amendment
+SB 2114 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 4079 | a_amendment
+SB 2114 | Amendment Report for Senate Bill No. 211 | text/html | stored 293 | fresh 4334 | a_amendment
+HB 1931 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 24084 | a_amendment
+HB 1931 | Amendment Report for House Bill No. 1931 | text/html | stored 289 | fresh 24334 | a_amendment
+SB 2599 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 200 | fresh 3433 | a_amendment
+SB 2599 | Amendment Report for Senate Bill No. 259 | text/html | stored 293 | fresh 3687 | a_amendment
+HB 1677 | As Introduced | text/html | stored 99355 | fresh 194360 | b_bill_version
+HB 1677 | Committee Substitute | text/html | stored 104285 | fresh 199339 | b_bill_version
+HB 1677 | Committee Amendment No 1 (Adopted) (Voic | text/html | stored 199 | fresh 197540 | a_amendment
+HB 1677 | As Passed the lower | text/html | stored 103229 | fresh 198283 | b_bill_version
+HB 1677 | Amendment Report for House Bill No. 1677 | text/html | stored 289 | fresh 199262 | a_amendment
+HB 1677 | Current version | text/html | stored 101838 | fresh 106961 | b_bill_version
+HB 1677 | Approved by the Governor | text/html | stored 101838 | fresh 106961 | b_bill_version
