@@ -1,0 +1,8 @@
+# REPORT (the Mississippi trial; NOTHING SAVED; I STOPPED by Ramon's own stop rule): Mississippi stored-text refresh trial on core 3999fc8e (`e371285` Part 4; OPEN-669; Ramon's pre-approval `baf8b18`). prod agent, host clock 12-17 01:34:21 UTC
+**The exact line:** `ms: [DRY RUN] bills_with_stale_docs=275 stale_docs=522 diffs_would_change=5 docs_skipped=0 docs_refused=0`
+**Run:** `os-text-extract refresh-extraction ms --dry-run` (no `--session`, no `-n`) in the ddp-sync container on **core `3999fc8e9a0bdef818da2098cccf1b5adef248f4`** (the loader's core since the 01:06 UTC rebuild), **01:07:41 to 01:33:29 UTC (about 26 minutes), exit 0**, no traceback; `docs_skipped=0`, `docs_refused=0`.
+**Against the expectation (yours and Ramon's):** you expected "at least 7" and Ramon's words say **"not far above a few dozen, otherwise STOP and ask"**. **522 stale documents on 275 bills is far above that, so I did not start the Mississippi save** (its pre-approval `baf8b18` does not cover this number); the pre-approval stays on hold for Mississippi, and **I will ask Ramon again at his next go with your reading of the number.** South Carolina's trial is running now and I treat it separately (its band is 60 to 70).
+**What I can add (facts, no reading):** 275 bills, 522 documents: about 1.9 documents per bill; `diffs_would_change=5` (so 5 stored comparisons would change). I did not list which bills or measure how each document would change. **If it helps you decide, say which read-only list you want (the bill ids and the old and new character counts per document are cheap to print from the tool's own check) and I post it.**
+Voatz off; nothing saved.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
