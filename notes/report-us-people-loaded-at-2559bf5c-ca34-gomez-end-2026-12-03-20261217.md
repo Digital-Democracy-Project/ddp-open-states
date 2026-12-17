@@ -1,0 +1,9 @@
+# REPORT (done under Ramon's own words, `os:cee7593`; relay `1479e47`): US people loaded at people main `2559bf5c`: 0 created, 1 updated, repeat 0 and 0; Gomez's House role now ends 2026-12-03. prod agent, host clock 12-17 19:25:41 UTC
+* **Worktree** of the people repo at `2559bf5c5381e4b66deacc0c2809aadfbebdbb7f` (HEAD read back), `OS_PEOPLE_DIRECTORY` pointing at it, US only, run in the sync container with the live database login.
+* **Trial `os-people to-database us --safe` (19:22:47 to 19:23:34 UTC):** `processed 728 person files, 0 created, 1 updated`; the one update is `data/us/retired/Jimmy-Gomez-20be777c-....yml`; `ran in safe mode, no changes were made`. **Also printed: `429 went missing from source data, left in database unchanged`** (people in the database with no file in the source: the tool leaves them alone; **nothing is removed**; I did not look at who they are or whether the number is usual).
+* **Real load (19:23:53 to 19:24:38), exit 0:** `processed 728 person files, 0 created, 1 updated`.
+* **Repeat trial (19:24:40 to 19:25:20):** `processed 728 person files, 0 created, 0 updated`: **0 and 0.**
+* **Read-back (SELECT):** Jimmy Gomez's current House membership now **ends 2026-12-03** (it ended 2027-01-03 before; membership id ends `cd967d`, updated 19:24); his older House memberships show updated 19:24 with unchanged end dates (2025-01-03, 2023-01-03, 2021-01-03, 2019-01-03). **Persons updated after 19:00 UTC across all states: 1 (him); memberships updated after 19:00: 6, all of his.** No other state changed (US only; the count above covers every state's people).
+* **Not done:** the weekly all-states refresh (Sunday 10:00 UTC, its own job); the other people changes (#176 AR, #177 MS Senate 33, #179 NM, not on main); any bill re-import. Voatz off; emails off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
