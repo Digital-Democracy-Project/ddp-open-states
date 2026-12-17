@@ -357,7 +357,8 @@ def test_main_unreadable_manifest_refuses_before_scraping(tmp_path, monkeypatch,
 def test_scraper_takes_start_reads_the_real_manifest():
     assert cc.scraper_takes_start("ut") is True
     assert cc.scraper_takes_start("nc") is False
-    assert cc.scraper_takes_start("ma") is False
+    # OPEN-609: MA takes start= since the manifest flip (the catch-up record is read and saved only on a run given start=)
+    assert cc.scraper_takes_start("ma") is True
     assert cc.scraper_takes_start("usa") is True
     # absent from the manifest (a brand-new probe candidate): today's behaviour
     assert cc.scraper_takes_start("zz") is True
@@ -559,9 +560,11 @@ def test_main_invalid_manifest_stops_before_scraping_for_votes(tmp_path, monkeyp
     assert argv is None, "the scraper must not run"
 
 
-def test_main_massachusetts_command_unchanged(tmp_path, monkeypatch, capsys):
-    """OPEN-592: MA's routine command stays bills-only, byte for byte (its votes come from
-    ma/bills.py; Ramon, 2026-11-16: MAVoteScraper stays off)."""
+def test_main_massachusetts_command_gets_start_and_stays_bills_only(tmp_path, monkeypatch, capsys):
+    """OPEN-592 + OPEN-609: MA's routine command stays bills-only (its votes come from ma/bills.py; Ramon, 2026-11-16:
+    MAVoteScraper stays off) but, since the manifest says `scrape.start_filter: true` (OPEN-609), an incremental MA run
+    is handed `start=<watermark - margin>` like any other start-taking state (the catch-up record is read and saved only
+    on a run given `start=`). Intentionally changed from the OPEN-592 'unchanged' test: the flip changes the MA command."""
     monkeypatch.setenv("MEMORY_BUCKET", "bucket")
     monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
     argv_file = tmp_path / "argv.txt"
@@ -571,8 +574,8 @@ def test_main_massachusetts_command_unchanged(tmp_path, monkeypatch, capsys):
     rc = cc.main(["ma", "session=194th"], s3_client=client)
     assert rc == 0
     argv = argv_file.read_text().splitlines()
-    assert argv == ["ma", "--scrape", "bills", "session=194th",
-                    "--cachedir", argv[5], "--datadir", argv[7]], argv
+    assert argv == ["ma", "--scrape", "bills", "session=194th", "start=2026-08-20T23:00:00",
+                    "--cachedir", argv[6], "--datadir", argv[8]], argv
 
 
 def test_main_plain_state_command_unchanged(tmp_path, monkeypatch, capsys):
