@@ -46,6 +46,7 @@ class FakeDb:
         self.statements = []
         self.committed = 0
         self.insert_rowcount = 1
+        self.fail_on_insert = None  # an exception raised by the first version insert (a database error)
         self.before_lock = None  # a callable run just before the lock statement (a concurrent writer)
         self._v, self._l, self._ts = {}, {}, {}
 
@@ -116,11 +117,15 @@ class FakeCursor:
         elif sql == t.LOCK_SQL:
             if db.before_lock:
                 db.before_lock()
+            self.rows = [(i,) for i in params[0]]  # the lock returns every bill, whatever its versions
+        elif sql == t.RECHECK_SQL:
             self.rows = [(i,) for i in params[0] if self._count(i) == 0]
         elif sql == t.OLD_TS_SQL:
             self.rows = [(i, db.bills[i]["updated_at"]) for i in params[0]]
         elif sql == t.INSERT_VERSION_SQL:
             vid, note, bill_id = params
+            if db.fail_on_insert:
+                raise db.fail_on_insert
             self.rowcount = db.insert_rowcount
             if self.rowcount:
                 db._v[vid] = (vid, note, bill_id)
@@ -410,3 +415,62 @@ def test_a_scrapers_checkout_without_the_live_layout_fix_is_refused(tmp_path):
     (old / "bills.py").write_text("xpath = \"//table[@id='Table1']\"")
     with pytest.raises(SystemExit, match="live docket layout"):
         tool.load_scraper(str(tmp_path))
+
+
+def test_the_lock_and_the_no_version_re_check_are_two_statements_in_that_order(tmp_path, monkeypatch, capsys):
+    # one statement ("... NOT EXISTS ... FOR UPDATE") does not re-check after a lock wait when only a child row was added
+    assert "NOT EXISTS" not in tool.LOCK_SQL and "FOR UPDATE" in tool.LOCK_SQL
+    assert "NOT EXISTS" in tool.RECHECK_SQL and "FOR UPDATE" not in tool.RECHECK_SQL
+    db = make_db()
+    run(db, make_pages(tmp_path), *commit_args(tmp_path, 4, 8, 16), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    sqls = [s for s, _ in db.statements]
+    assert sqls[sqls.index(tool.LOCK_SQL) + 1] == tool.RECHECK_SQL
+
+
+def test_undo_sql_puts_updated_at_back_only_when_it_was_bumped(tmp_path, monkeypatch, capsys):
+    db = make_db()
+    run(db, make_pages(tmp_path), *commit_args(tmp_path, 4, 8, 16), "--bump-updated-at", monkeypatch=monkeypatch,
+        commit=True, capsys=capsys)
+    sql = (tmp_path / "wayback" / "undo.sql").read_text()
+    for bill_id in db.bills:
+        assert f"UPDATE opencivicdata_bill SET updated_at = '2026-12-10' WHERE id = '{bill_id}';" in sql
+    assert sql.index("DELETE FROM opencivicdata_billversion WHERE") < sql.index("UPDATE opencivicdata_bill")
+    db2 = make_db()
+    sub = tmp_path / "plain"
+    sub.mkdir()
+    run(db2, make_pages(sub), *commit_args(sub, 4, 8, 16), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    assert "UPDATE" not in (sub / "wayback" / "undo.sql").read_text()
+
+
+def test_inserted_lines_print_only_after_the_expect_checks_and_the_commit_pass(tmp_path, monkeypatch, capsys):
+    db = make_db()
+    with pytest.raises(SystemExit, match="aborted, nothing written"):
+        run(db, make_pages(tmp_path), *commit_args(tmp_path, 4, 9, 16), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    assert "inserted" not in capsys.readouterr().out
+    sub = tmp_path / "race"
+    sub.mkdir()
+    db = make_db()
+    first = next(iter(db.bills))
+    db.before_lock = lambda: db.versions.update({"racer": ("racer", "Introduced", first)})
+    with pytest.raises(SystemExit, match="gained a version"):
+        run(db, make_pages(sub), *commit_args(sub, 4, 8, 16), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    assert "inserted" not in capsys.readouterr().out
+
+
+def test_a_database_error_is_one_clear_line_and_nothing_is_written(tmp_path, monkeypatch, capsys):
+    db = make_db()
+    db.fail_on_insert = tool.psycopg2.errors.CheckViolation("new row violates check constraint")
+    with pytest.raises(SystemExit) as exc:
+        run(db, make_pages(tmp_path), *commit_args(tmp_path, 4, 8, 16), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    assert str(exc.value.code) == "database error: new row violates check constraint; rolled back, nothing written"
+    assert db.versions == {} and db.committed == 0 and not (tmp_path / "wayback").exists()
+
+
+def test_a_failure_during_commit_says_the_outcome_is_unknown_not_nothing_written(tmp_path, monkeypatch, capsys):
+    db = make_db()
+    monkeypatch.setattr(FakeConn, "commit", lambda self: (_ for _ in ()).throw(tool.psycopg2.OperationalError("server closed")))
+    with pytest.raises(SystemExit) as exc:
+        run(db, make_pages(tmp_path), *commit_args(tmp_path, 4, 8, 16), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    msg = str(exc.value.code)
+    assert "outcome is UNKNOWN" in msg and "before any retry" in msg and "nothing written" not in msg
+    assert (tmp_path / "wayback.partial").exists()

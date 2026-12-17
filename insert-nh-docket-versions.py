@@ -32,7 +32,7 @@ Usage:
 --commit needs the explicit state, a cap (--max-bills: only the first K bills by LSR are written; trial a few first),
 the exact counts the dry run printed, and the database name the run prints. Everything is one transaction; any count that
 differs aborts with nothing written. The way-back directory (versions.csv, links.csv, bill_updated_at.csv, undo.sql:
-delete the links, then the versions, then put `updated_at` back) takes its name only after the commit.
+delete the links, then the versions, and with --bump-updated-at the UPDATEs that put `updated_at` back) takes its name only after the commit.
 """
 import argparse
 import csv
@@ -72,12 +72,14 @@ BILLS_SQL = """
     WHERE s.jurisdiction_id = %s AND s.identifier = %s
 """
 
-# Inside the transaction, with the rows locked: of the chosen bills, those that still have no version.
-LOCK_SQL = """
+# Inside the transaction: lock the chosen bills, then (a second statement, so it takes a fresh snapshot: under READ
+# COMMITTED a wait on a row lock does not re-check a NOT EXISTS when only a child row was added) of those, the ones that
+# still have no version.
+LOCK_SQL = "SELECT b.id FROM opencivicdata_bill b WHERE b.id = ANY(%s) FOR UPDATE"
+RECHECK_SQL = """
     SELECT b.id FROM opencivicdata_bill b
     WHERE b.id = ANY(%s)
       AND NOT EXISTS (SELECT 1 FROM opencivicdata_billversion v WHERE v.bill_id = b.id)
-    FOR UPDATE
 """
 OLD_TS_SQL = "SELECT id, updated_at FROM opencivicdata_bill WHERE id = ANY(%s)"
 INSERT_VERSION_SQL = (
@@ -252,7 +254,7 @@ def summary_line(p, verb, state, session):
             f"{len(p['refused'])} pages not read; {len(p['skipped'])} bills skipped (already have versions)")
 
 
-def write_wayback(directory, p, old_ts):
+def write_wayback(directory, p, old_ts, bump=False):
     """Way-back files, written under .partial names inside `directory` + '.partial' and renamed after the commit."""
     os.makedirs(directory, exist_ok=False)
     versions = [(v, c["bill"]["id"]) for c in p["chosen"] for v in c["versions"]]
@@ -272,11 +274,14 @@ def write_wayback(directory, p, old_ts):
     version_ids = ", ".join(f"'{v['id']}'" for v, _ in versions)
     with open(os.path.join(directory, "undo.sql"), "x") as f:
         f.write(
-            "-- links first: the foreign key points from link to version. Then put updated_at back from\n"
-            "-- bill_updated_at.csv if --bump-updated-at was used (UPDATE opencivicdata_bill SET updated_at = <old> WHERE id = <id>).\n"
+            "-- links first: the foreign key points from link to version.\n"
             f"DELETE FROM opencivicdata_billversionlink WHERE id IN ({link_ids});\n"
             f"DELETE FROM opencivicdata_billversion WHERE id IN ({version_ids});\n"
         )
+        if bump:  # --bump-updated-at was used: put every updated_at back (the same values as bill_updated_at.csv)
+            f.write("-- updated_at back to what it was before --bump-updated-at:\n")
+            for bill_id, ts in sorted(old_ts.items()):
+                f.write(f"UPDATE opencivicdata_bill SET updated_at = '{ts}' WHERE id = '{bill_id}';\n")
 
 
 def commit(conn, p, bump, wayback):
@@ -286,6 +291,7 @@ def commit(conn, p, bump, wayback):
     partial = f"{wayback}.partial"
     with conn.cursor() as cur:
         cur.execute(LOCK_SQL, (bill_ids,))
+        cur.execute(RECHECK_SQL, (bill_ids,))
         still_empty = {r[0] for r in cur.fetchall()}
         if still_empty != set(bill_ids):
             conn.rollback()
@@ -312,8 +318,12 @@ def commit(conn, p, bump, wayback):
             if cur.rowcount != k:
                 conn.rollback()
                 sys.exit(f"aborted, nothing written: bumped {cur.rowcount} bills, expected {k}")
-    write_wayback(partial, p, old_ts)
-    conn.commit()
+    write_wayback(partial, p, old_ts, bump)
+    try:
+        conn.commit()
+    except psycopg2.Error as e:  # the one place where the outcome can be unknown (a connection lost during COMMIT)
+        sys.exit(f"database error during COMMIT: {str(e).strip()}; the outcome is UNKNOWN: read the database back (READ-BACK "
+                 f"query, or look for the new versions) before any retry; the way-back files are complete at {partial}")
     try:
         os.rename(partial, wayback)
     except OSError as e:
@@ -351,8 +361,9 @@ def main(argv=None):
     pages, refused_pages = read_pages(args.pages, args.session)
     jurisdiction = STATES[args.state]
 
-    conn = psycopg2.connect(DATABASE_URL) if DATABASE_URL else psycopg2.connect(**DB_CONFIG)
+    conn = None
     try:
+        conn = psycopg2.connect(DATABASE_URL) if DATABASE_URL else psycopg2.connect(**DB_CONFIG)
         dsn = conn.get_dsn_parameters()
         print(f"database: host={dsn.get('host')} dbname={dsn.get('dbname')}")
         if args.commit and args.confirm_db != dsn.get("dbname"):
@@ -369,10 +380,16 @@ def main(argv=None):
         p = plan(bills, pages, scraper_cls, args.session, args.max_bills)
         p["refused"] = refused_pages + p["refused"]
         verb = "inserted" if args.commit else "would insert"
-        for c in p["chosen"]:
-            nv = len(c["versions"])
-            nl = sum(len(v["links"]) for v in c["versions"])
-            print(f"{args.state} {args.session} {c['bill']['identifier']} (LSR {c['lsr']}): {verb} {nv} versions with {nl} links")
+
+        def print_chosen():
+            for c in p["chosen"]:
+                nv = len(c["versions"])
+                nl = sum(len(v["links"]) for v in c["versions"])
+                print(f"{args.state} {args.session} {c['bill']['identifier']} (LSR {c['lsr']}): "
+                      f"{verb} {nv} versions with {nl} links")
+
+        if not args.commit:
+            print_chosen()
         for b in p["no_link"]:
             print(f"{args.state} {args.session} {b['identifier']} (LSR {b['lsr']}): no version link on the page")
         for b in p["skipped"]:
@@ -390,14 +407,18 @@ def main(argv=None):
                 conn.rollback()
                 sys.exit("aborted, nothing written: nothing to insert")
             commit(conn, p, args.bump_updated_at, args.wayback)
+            print_chosen()  # "inserted" lines only now: every --expect-* check and the commit have passed
             print(summary_line(p, "inserted", args.state, args.session) + f"; way back: {args.wayback}")
         else:
             conn.rollback()
             print(summary_line(p, "would insert", args.state, args.session))
             print("Dry run: nothing written.")
         print("read-back: " + READBACK_SQL.format(jur=jurisdiction, session=args.session))
+    except psycopg2.Error as err:  # the connection is closed below, which rolls back anything open
+        sys.exit(f"database error: {str(err).strip()}; rolled back, nothing written")
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 if __name__ == "__main__":
