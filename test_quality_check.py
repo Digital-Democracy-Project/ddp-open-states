@@ -1431,10 +1431,21 @@ def test_single_stored_session_is_checked_against_govbots_sessions_and_passes(mo
     assert symbol == PASS and "2 session(s)" in detail and "no key repeats" in detail
 
 
-def test_a_dedupe_key_repeated_in_two_govbot_sessions_fails_with_examples(monkeypatch, tmp_path):
+def test_a_dedupe_key_repeated_in_two_govbot_sessions_warns_and_names_the_files(monkeypatch, tmp_path):
+    # the repeat is in govbot's fallback files, not in our stored votes: a warning, not a failure
     sessions = {"2025": {"HB1": [_govbot_event(dedupe_key="K")]}, "2026": {"HB9": [_govbot_event(dedupe_key="K")]}}
     symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "sc", sessions)
-    assert symbol == FAIL and "1 key(s) repeat" in detail and "'K'" in detail and "('2025', 'HB1')" in detail
+    assert symbol == WARN and "1 key(s) repeat" in detail and "'K'" in detail and "fallback source" in detail
+    assert "sessions/2025/bills/HB1/vote_event_logs.jsonl" in detail
+    assert "sessions/2026/bills/HB9/vote_event_logs.jsonl" in detail
+
+
+def test_a_dedupe_key_repeated_in_our_stored_votes_still_fails(monkeypatch, tmp_path):
+    # two stored sessions, keyed, and the stored votes repeat a key: FAIL, and govbot is not consulted
+    sessions = {"2025": {"HB1": [_govbot_event(dedupe_key="K")]}, "2026": {"HB9": [_govbot_event(dedupe_key="K")]}}
+    db = ({"K": [("2025", "HB1"), ("2026", "HB9")]}, 2)
+    symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "sc", sessions, db=db)
+    assert symbol == FAIL and "dedupe_key(s) repeat" in detail and "govbot" not in detail
 
 
 def test_the_same_vote_rescraped_into_one_session_and_bill_is_not_a_collision(monkeypatch, tmp_path):
@@ -1443,17 +1454,17 @@ def test_the_same_vote_rescraped_into_one_session_and_bill_is_not_a_collision(mo
     assert symbol == PASS
 
 
-def test_a_key_shared_by_two_bills_in_one_session_fails(monkeypatch, tmp_path):
+def test_a_key_shared_by_two_bills_in_one_session_warns(monkeypatch, tmp_path):
     sessions = {"2026": {"HB1": [_govbot_event(dedupe_key="K")], "HB2": [_govbot_event(dedupe_key="K")]}}
     symbol, _, _ = _run_govbot_gate(monkeypatch, tmp_path, "oh", sessions)
-    assert symbol == FAIL
+    assert symbol == WARN
 
 
 def test_unkeyed_votes_use_the_derived_key_and_say_so(monkeypatch, tmp_path):
     # Alaska/Tennessee shape: no dedupe_key. Same bill number, same day, same words, same tally in two sessions.
     sessions = {"33": {"HB1": [_govbot_event()]}, "34": {"HB1": [_govbot_event()]}}
     symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path, "ak", sessions, db=({}, 0), keyed=(0, 9))
-    assert symbol == FAIL and "'derived'" in detail
+    assert symbol == WARN and "'derived'" in detail
     ok = {"33": {"HB1": [_govbot_event()]}, "34": {"HB1": [_govbot_event(date="2027-02-10")]}}
     symbol, _, detail = _run_govbot_gate(monkeypatch, tmp_path / "b", "ak", ok, db=({}, 0), keyed=(0, 9))
     assert symbol == PASS and "2 have no dedupe_key" in detail and "(derived)" in detail
