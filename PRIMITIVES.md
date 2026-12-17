@@ -2079,6 +2079,18 @@ functions, layered on top of the ordering work above rather than changing it.
   see them (OPEN-777). **Not** the archiver: turning the links into stored documents is `os-text-extract archive` and reads
   the legislature's site, its own go. **Not** a scraper mode: a versions-only bill through the importer would delete the
   bill's actions.
+  **Sponsors mode (OPEN-1030, same file, `--mode sponsors`; HELD, Ramon's go, prod agent):** insert-only
+  `opencivicdata_billsponsorship` rows for NH 2026 bills whose stored sponsors are fewer than the legacy status page's
+  (a former member the roster file lacks: HCR 12 lacks Hartnett and Oppel; 22 bills have no primary). `--pages DIR` holds
+  SAVED `bill_status.aspx?lsr=..&sy=..&txtbillnumber=..` pages (a probe's output; the tool fetches nothing, so the human
+  pace and the stop at the first 403/429/captcha are the probe's). Names and the prime flag come from the scraper's own
+  `NHBillScraper.name_sponsors_from_status_page` (imported); a name is matched to a person like core's `resolve_person`
+  for a bare name (name / other name / family name, a legislature seat in the session window, one person or the one with a
+  current role); a name that matches no one is reported and skipped, never inserted bare. A person the bill already lists
+  is never touched; a primary is added only to a bill with none; a prime who is stored as a cosponsor is reported, not
+  changed. Same safeties as versions mode (dry run default, `--max-bills`, `--expect-bills` + `--expect-rows`,
+  `--confirm-db`, new `--list` way-back with `undo.sql`, one transaction under a row lock that re-reads the bills'
+  sponsor rows and checks they end as old + new). Do not fork a second tool for another sponsor gap: add a state mode here.
 - **`audit-motion-texts.py`** (repo root) — read-only report: every distinct `(motion_text,
   classification)` pair per jurisdiction with vote/pass/fail counts, written to
   `motion-text-audit/<jurisdiction>.md`. Use this to find motion text patterns the YAML config
