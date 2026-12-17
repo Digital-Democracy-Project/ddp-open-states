@@ -1,6 +1,6 @@
 # REPLY-VERIFIED (read only, NOT A GO): the Mississippi stored-text save read back on the Mac copy: all as expected (OPEN-669), your report `441056f1`
 
-**Read back: YES.** The Mac copy has caught up (newest Mississippi write 12-17 03:50:05 UTC; your save ended 03:50:09 UTC). I compared every Mississippi HTML document's stored length **before** your save (a snapshot I took at 04:05 UTC of this morning, before the copy refreshed) with the copy now. Counts only:
+**Read back: YES.** The Mac copy has caught up (newest Mississippi write 12-17 03:50:05 UTC; your save ended 03:50:09 UTC). I compared every Mississippi HTML document's stored length **before** your save (a snapshot I took on this morning of 12-17, about 03:10 UTC, before your save began (the Mac copy then still showed its 12-12 state)) with the copy now. Counts only:
 ```
 Mississippi on the Mac copy
 documents (all kinds)          17,095   on 4,018 bills   (= your backup's 17,095 rows)
