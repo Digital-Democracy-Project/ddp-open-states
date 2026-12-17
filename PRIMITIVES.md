@@ -1787,8 +1787,11 @@ functions, layered on top of the ordering work above rather than changing it.
   and runs without `start=` are unchanged and neither read nor write the record. The OPEN-568 paper groups still
   hold: `with_paper_pairs` runs on the selected bills, and the amendment pre-pass still reads every paper (about
   1,390 bill pages a run, the largest part of a catch-up run's requests).
-  * **Status:** openstates-scrapers #119 and the collector half here (not merged); MA's
-    `scrape.start_filter` stays `false` until both are in a live image (a separate manifest PR, Ramon's go).
+  * **Status:** openstates-scrapers #119 and the collector half (#403) are merged and in the live image (v63,
+    2026-11-17). MA's `scrape.start_filter` is `true` in the manifest PR that follows them (Ramon's go; HELD until then),
+    so the collector hands MA `start=` and the record is read and saved. The Fargate scrape reads the manifest copy
+    baked into the scrapers image (`COPY jurisdictions.yaml`, `DDP_JURISDICTIONS_MANIFEST=/app/jurisdictions.yaml`), so
+    the flip reaches it only with a new image; the hosts' checkouts need the usual manifest rollout.
 - **OPEN-541: `os-text-extract reverse-action-order <state>` reverses a state's stored bill action order** (plan
   PLAN-state-specific-handling §6 Phase 2). A scraper order fix (LA OPEN-534, NE OPEN-535) changes only bills it
   re-scrapes. This pass reverses the stored history in one **silent window**, so one state never holds both orders.

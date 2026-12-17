@@ -362,8 +362,8 @@ def test_real_manifest_matches_known_live_config_values():
     for code in ("us", "fl", "wa", "va", "mi", "ut", "az", "ma"):
         assert data[code]["scrape"]["votes_scraper"] is False
 
-    # OPEN-128: MA's start= filter was deleted 2026-08-25
-    assert data["ma"]["scrape"]["start_filter"] is False
+    # OPEN-128 deleted MA's start= filter (2026-08-25); OPEN-609's catch-up runs switch it back on (Ramon's go)
+    assert data["ma"]["scrape"]["start_filter"] is True
 
     # OPEN-462: openstates-core text_extract.py's apply_prediff_cleaning() dispatch
     # (check-jurisdiction-drift.py --openstates-core-root enforces this against the real code)
