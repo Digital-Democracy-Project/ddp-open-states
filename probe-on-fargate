@@ -49,6 +49,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REGION = "us-east-1"
 CLUSTER = "ddp-scrapers"
 TASK_DEFINITION = "ddp-scrapers"
+TASK_FAMILY_RE = re.compile(r"[A-Za-z0-9_-]{1,255}")  # OPEN-1066: ECS family names are letters, digits, hyphens and underscores
 CONTAINER = "scraper"
 # ddp-sync's cloud_path.fargate values (config/sync_schedule.yaml): public subnets and the scraper-task security group.
 SUBNETS = ["subnet-0fdc71c33a5cb60bc", "subnet-0dbb01bb8fd1cd1e8", "subnet-087136704d428e5f2"]
@@ -202,11 +203,11 @@ def client_token(prefix, run_id):
 
 
 def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_documents=0, save_pages=None, bill_pages=None, record_responses=0,
-               vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False, only_bills=None, browser_headed=False, session=None):
+               vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False, only_bills=None, browser_headed=False, session=None, task_family=None):
     """Start one probe task. Returns (task id, None, revision) or (None, why it did not start, None)."""
     try:
         resp = ecs.run_task(
-            cluster=CLUSTER, taskDefinition=TASK_DEFINITION, launchType="FARGATE",
+            cluster=CLUSTER, taskDefinition=task_family or TASK_DEFINITION, launchType="FARGATE",
             clientToken=client_token(prefix, run_id),
             networkConfiguration={"awsvpcConfiguration": {
                 "subnets": SUBNETS, "securityGroups": SECURITY_GROUPS, "assignPublicIp": "ENABLED",
@@ -223,7 +224,7 @@ def launch_one(ecs, state, run_id, prefix, sample_bills, max_objects, save_docum
 
 
 def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_pause, sleep=time.sleep, checkpoint=None,
-               save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False, only_bills=None, browser_headed=False, session=None):
+               save_documents=0, save_pages=None, bill_pages=None, record_responses=0, vote_pages=False, also_host=None, max_page_mb=None, browser_pages=None, browser_cookies=False, browser_cookies_ua=False, only_bills=None, browser_headed=False, session=None, task_family=None):
     """Launch in waves of `wave` tasks. A state that could not be placed is retried once after the last wave (with
     the same idempotency token). `checkpoint(entries)` is called before the first launch and after every one, so
     an interruption leaves a record of every task that was started.
@@ -236,7 +237,7 @@ def launch_all(ecs, states, date, prefix, sample_bills, max_objects, wave, wave_
         for state in batch:
             e = entries[state]
             e["task_id"], e["error"], e["revision"] = launch_one(ecs, state, e["run_id"], prefix, sample_bills, max_objects, save_documents, save_pages, bill_pages, record_responses,
-                                                                  vote_pages, also_host, max_page_mb, browser_pages, browser_cookies, browser_cookies_ua, only_bills, browser_headed, session=session)
+                                                                  vote_pages, also_host, max_page_mb, browser_pages, browser_cookies, browser_cookies_ua, only_bills, browser_headed, session=session, task_family=task_family)
             if checkpoint:
                 checkpoint(entries)
 
@@ -321,6 +322,7 @@ def main(argv=None):
     parser.add_argument("--record-responses", type=int, default=0, metavar="N", help="also save the raw bodies of the first N (at most 40) status-200 responses the scraper's own requests got, GET and POST, into each sample, plus up to 5 raised HTTP errors as error_*.http (OPEN-1127) (default 0: none; needs an image built after OPEN-1127)")
     parser.add_argument("--only-bills", default=None, metavar="IDS", help="one state only: sample exactly these bills (comma list of the scraper's own bill identifiers, e.g. A317,S12; at most 200; each needs room under --sample-bills) instead of the first N in scraper order. Inline in the task command; no file. Default: the first N (OPEN-1415; needs an image built after it)")
     parser.add_argument("--session", default=None, metavar="SESSION", help="one state only: dry-scrape this session instead of the one verify-jurisdiction picks (passed to its own --session; a plain identifier such as 114 or 2025R; every other limit and guard unchanged; default: its own pick; OPEN-1686; the image's verify-jurisdiction already has --session)")
+    parser.add_argument("--task-family", default=None, metavar="NAME", help="the ECS task definition family to run the probe in (letters, digits, hyphen, underscore; default ddp-scrapers). California needs ddp-scrapers-ca: its scraper builds a MySQL engine the shared image cannot (the manifest's scrape.task_family names it). OPEN-1066")
     parser.add_argument("--wave", type=int, default=DEFAULT_WAVE, help=f"tasks launched per wave (default {DEFAULT_WAVE})")
     parser.add_argument("--wave-pause", type=int, default=30, help="seconds between waves (default 30)")
     parser.add_argument("--scrapers-dir", default=None, help="the openstates-scrapers/scrapers directory (default: first PYTHONPATH entry)")
@@ -341,6 +343,8 @@ def main(argv=None):
         if len(ids) > args.sample_bills:
             parser.error(f"--only-bills: {len(ids)} bills but --sample-bills is {args.sample_bills}; raise --sample-bills; nothing was launched")
         args.only_bills = ",".join(ids)
+    if args.task_family is not None and not TASK_FAMILY_RE.fullmatch(args.task_family):  # OPEN-1066: refused before AWS
+        parser.error(f"--task-family '{args.task_family}' is not a task family name (letters, digits, hyphen, underscore only); nothing was launched")
     if args.session is not None:  # OPEN-1686: refused before AWS: one state (a session code belongs to one state), a plain identifier
         if args.all or len(args.states) != 1:
             parser.error("--session needs exactly one state (a session code belongs to one state), not --all; nothing was launched")
@@ -443,6 +447,8 @@ def main(argv=None):
     print(f"{len(states)} state(s) -> memory prefix {prefix}, {args.sample_bills} bills / {args.max_objects} objects each, "
           f"waves of {args.wave}: {' '.join(states)}")
     if args.dry_run:
+        if args.task_family:  # OPEN-1066
+            print(f"task family: {args.task_family}")
         if args.save_documents or args.save_pages or args.max_page_mb or bill_pages or args.save_vote_pages or args.record_responses or args.browser_pages or args.only_bills or args.session:  # OPEN-1206/1011/1021/1096/1122/1107: show the command each task would run; the default output is unchanged
             command = task_command("<state>", args.sample_bills, args.max_objects, args.save_documents, args.save_pages, bill_pages, args.record_responses,
                                    args.save_vote_pages, args.also_host, args.max_page_mb, args.browser_pages, args.browser_cookies, args.browser_cookies_ua, args.only_bills, args.browser_headed, session=args.session)
@@ -464,6 +470,7 @@ def main(argv=None):
         with open(tmp, "w") as f:
             json.dump({"date": args.date, "prefix": prefix, "sample_bills": args.sample_bills,
                        "max_objects": args.max_objects, "entries": entries,
+                       **({"task_family": args.task_family} if args.task_family else {}),
                        **({"save_documents": args.save_documents} if args.save_documents else {}),
                        **({"save_pages": args.save_pages} if args.save_pages else {}), **({"also_host": args.also_host} if args.also_host else {}), **({"max_page_mb": args.max_page_mb} if args.max_page_mb else {}),
                        **({"save_bill_pages": args.save_bill_pages} if bill_pages else {}), **({"save_vote_pages": True} if args.save_vote_pages else {}),
@@ -475,7 +482,7 @@ def main(argv=None):
     entries = launch_all(_ecs_client(), states, args.date, prefix, args.sample_bills, args.max_objects,
                          args.wave, args.wave_pause, checkpoint=checkpoint, save_documents=args.save_documents,
                          save_pages=args.save_pages, bill_pages=bill_pages, vote_pages=args.save_vote_pages, record_responses=args.record_responses,
-                         also_host=args.also_host, max_page_mb=args.max_page_mb, browser_pages=args.browser_pages, browser_cookies=args.browser_cookies, browser_cookies_ua=args.browser_cookies_ua, only_bills=args.only_bills, browser_headed=args.browser_headed, session=args.session)
+                         also_host=args.also_host, max_page_mb=args.max_page_mb, browser_pages=args.browser_pages, browser_cookies=args.browser_cookies, browser_cookies_ua=args.browser_cookies_ua, only_bills=args.only_bills, browser_headed=args.browser_headed, session=args.session, task_family=args.task_family)
     failed = [s for s, e in entries.items() if not e["task_id"]]
     print(f"launched {len(states) - len(failed)} task(s); written to {launched_path}")
     for s in failed:

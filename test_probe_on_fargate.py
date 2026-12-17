@@ -774,3 +774,52 @@ def test_launch_records_session_in_launched_json(tmp_path):
         assert pof.main(["tn", "--session", "114", "--date", "20261213", "--prefix", "dev-probe-tn-20261213", "--out", out]) == 0
     assert json.load(open(os.path.join(out, "launched.json")))["session"] == "114"
     assert ecs.calls[0]["overrides"]["containerOverrides"][0]["command"][-2:] == ["--session", "114"]
+
+
+# ── OPEN-1066: --task-family NAME picks the ECS task definition family (California: ddp-scrapers-ca) ──
+def test_default_task_family_is_unchanged():
+    ecs = _FakeEcs()
+    pof.launch_one(ecs, "tn", "r", "dev-probe-x", 5, 200)
+    assert ecs.calls[0]["taskDefinition"] == "ddp-scrapers"
+
+
+def test_task_family_flag_reaches_the_run_task_call(tmp_path):
+    out = str(tmp_path / "o")
+    ecs = _FakeEcs()
+    with patch.object(pof, "_ecs_client", return_value=ecs):
+        assert pof.main(["tn", "--task-family", "ddp-scrapers-ca", "--date", "20261217", "--prefix", "dev-probe-x", "--out", out]) == 0
+    assert ecs.calls[0]["taskDefinition"] == "ddp-scrapers-ca"
+    assert ecs.calls[0]["cluster"] == "ddp-scrapers"  # the cluster is not the family
+    assert json.load(open(os.path.join(out, "launched.json")))["task_family"] == "ddp-scrapers-ca"
+
+
+def test_without_the_flag_main_uses_the_default_family_and_records_nothing(tmp_path):
+    out = str(tmp_path / "o")
+    ecs = _FakeEcs()
+    with patch.object(pof, "_ecs_client", return_value=ecs):
+        assert pof.main(["tn", "--date", "20261217", "--prefix", "dev-probe-x", "--out", out]) == 0
+    assert ecs.calls[0]["taskDefinition"] == "ddp-scrapers"
+    assert "task_family" not in json.load(open(os.path.join(out, "launched.json")))
+
+
+def test_a_bad_task_family_is_refused_before_any_launch(tmp_path):
+    for bad in ("ddp scrapers", "a;b", "a/b", "$(x)", "", "ddp-scrapers\n", "x" * 256, "--import"):
+        out = str(tmp_path / f"o{abs(hash(bad))}")
+        ecs = _FakeEcs()
+        with patch.object(pof, "_ecs_client", return_value=ecs):
+            try:
+                pof.main(["tn", "--task-family", bad, "--date", "20261217", "--out", out])
+            except SystemExit as exc:
+                assert exc.code == 2
+            else:
+                raise AssertionError(f"{bad!r} was accepted")
+        assert ecs.calls == []
+        assert not os.path.exists(out)
+
+
+def test_dry_run_shows_the_task_family(tmp_path, capsys):
+    out = str(tmp_path / "o")
+    assert pof.main(["tn", "--task-family", "ddp-scrapers-ca", "--dry-run", "--out", out]) == 0
+    assert "task family: ddp-scrapers-ca" in capsys.readouterr().out
+    assert pof.main(["tn", "--dry-run", "--out", out]) == 0
+    assert "task family" not in capsys.readouterr().out
