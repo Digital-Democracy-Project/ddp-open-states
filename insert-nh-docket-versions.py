@@ -24,10 +24,26 @@ Dry run (default; read-only session, nothing written) prints one line per bill a
 A real run prints the same with "inserted". Read-back (printed at the end, run it on the replica after it syncs):
 bills with no versions 232 -> B; versions +N; every other bill unchanged. See READBACK_SQL.
 
+SPONSORS MODE (`--mode sponsors`, OPEN-1030; the same tool, the same safeties): adds the missing `opencivicdata_billsponsorship`
+rows of NH 2026 bills whose stored sponsors are fewer than the legacy status page's (a former member the roster file lacks:
+Vose, Oppel, St. Clair, Hartnett, Murray, Haskins). `--pages DIR` holds SAVED status pages (a probe's output, the address the
+scraper reads: `bill_status/legacy/bs2016/bill_status.aspx?lsr=..&sy=..&txtsessionyear=..&txtbillnumber=..`); the tool fetches
+nothing, so the human pace and the stop at the first 403/429/captcha are the probe's. The names and the prime flag come from
+the scraper's own `NHBillScraper.name_sponsors_from_status_page` (imported, saved bytes through a stand-in `get`). A name is
+matched to a person as core's `resolve_person` does for a bare name (name, other name or family name, a seat in the state's
+legislature in the session window, one person or the one with a current role); a name that matches no one, or several, is
+REPORTED and skipped, never inserted bare. Only a missing row is inserted: a person the bill already lists (by person or by
+first+last name) is never touched, and a primary is added only to a bill that has no primary. Never updates or deletes.
+Cap/count/database/way-back rules are the versions mode's: `--expect-bills K --expect-rows N` instead of the version counts;
+way-back files: sponsorships.csv, bill_updated_at.csv, undo.sql (delete those sponsorship ids).
+
 Usage:
     python3 insert-nh-docket-versions.py --state NH --pages DIR [--session 2026] [--scrapers DIR]         # dry run
     python3 insert-nh-docket-versions.py --state NH --pages DIR --commit --max-bills K --expect-bills K \\
         --expect-versions N --expect-links M --confirm-db DBNAME --list WAYBACK_DIR [--bump-updated-at]
+    python3 insert-nh-docket-versions.py --state NH --mode sponsors --pages DIR                      # dry run
+    python3 insert-nh-docket-versions.py --state NH --mode sponsors --pages DIR --commit --max-bills K --expect-bills K \\
+        --expect-rows N --confirm-db DBNAME --list WAYBACK_DIR [--bump-updated-at]
 
 --commit needs the explicit state, a cap (--max-bills: only the first K bills by LSR are written; trial a few first),
 the exact counts the dry run printed, and the database name the run prints. Everything is one transaction; any count that
@@ -62,6 +78,7 @@ STATES = {"NH": "ocd-jurisdiction/country:us/state:nh/government"}
 NOTE_MAX, URL_MAX, VERSIONS_MAX = 300, 2000, 20  # column limits, and a sanity cap (existing NH bills average 2)
 MEDIA_TYPES = {"text/html", "application/pdf"}
 HOST = "gc.nh.gov"
+STATUS_PAGE = "bill_status.aspx"
 
 # Every 2026 bill of the state with its LSR (the extras key) and how many versions it has now.
 BILLS_SQL = """
@@ -105,26 +122,30 @@ class Refused(Exception):
     """A saved page that cannot be used: reported, never silently skipped."""
 
 
-def load_scraper(scrapers_dir):
-    """The scraper's own NH class, from a scrapers checkout that has the live-layout docket fix (#644)."""
+def load_scraper(scrapers_dir, mode="versions"):
+    """The scraper's own NH class, from a scrapers checkout that has the live-layout docket fix (#644); for the sponsors
+    mode, the one that has `name_sponsors_from_status_page` (OPEN-1030)."""
     path = os.path.join(scrapers_dir, "scrapers")
     bills_py = os.path.join(path, "nh", "bills.py")
     if not os.path.exists(bills_py):
         sys.exit(f"aborted, nothing written: {bills_py} not found (--scrapers names an openstates-scrapers checkout)")
     if "docket-table" not in open(bills_py).read():
         sys.exit("aborted, nothing written: that scrapers checkout does not read the live docket layout (#644)")
+    if mode == "sponsors" and "def name_sponsors_from_status_page" not in open(bills_py).read():
+        sys.exit("aborted, nothing written: that scrapers checkout has no status-page sponsor reader (OPEN-1030)")
     sys.path.insert(0, path)
     from nh.bills import NHBillScraper
 
     return NHBillScraper
 
 
-def page_key(url, session):
-    """(lsr, year) of a docket address; refuses anything that is not that session's docket page."""
+def page_key(url, session, page="bill_docket.aspx"):
+    """The LSR of a docket (or, with page="bill_status.aspx", a status page) address; refuses anything that is not that
+    session's page of that kind."""
     parsed = urlparse(url)
     q = parse_qs(parsed.query)
-    if parsed.netloc != HOST or not parsed.path.lower().endswith("bill_docket.aspx"):
-        raise Refused(f"not a docket page address: {url}")
+    if parsed.netloc != HOST or not parsed.path.lower().endswith(page):
+        raise Refused(f"not a {page} address: {url}")
     lsr, sy, txt = (q.get(k, [""])[0] for k in ("lsr", "sy", "txtsessionyear"))
     if not re.fullmatch(r"\d{4}", lsr):
         raise Refused(f"LSR is not four digits: {lsr!r}")
@@ -133,7 +154,7 @@ def page_key(url, session):
     return lsr
 
 
-def read_pages(pages_dir, session):
+def read_pages(pages_dir, session, mode="versions"):
     """[(lsr, url, bytes)] for the usable saved pages and [(url_or_file, reason)] for the refused ones."""
     with open(os.path.join(pages_dir, "summary.json")) as f:
         summary = json.load(f)
@@ -145,8 +166,9 @@ def read_pages(pages_dir, session):
         try:
             if e.get("status", 200) != 200:
                 raise Refused(f"status {e['status']}")
-            lsr = page_key(e["url"], session)
-            if e.get("redirected_to") and page_key(e["redirected_to"], session) != lsr:
+            page = STATUS_PAGE if mode == "sponsors" else "bill_docket.aspx"
+            lsr = page_key(e["url"], session, page)
+            if e.get("redirected_to") and page_key(e["redirected_to"], session, page) != lsr:
                 raise Refused(f"redirected to {e['redirected_to']}")
             if e["url"] in seen:
                 raise Refused("the same address listed twice")
@@ -160,7 +182,10 @@ def read_pages(pages_dir, session):
             text = html.decode("utf-8", "replace")
             if "<head></head>" in text:
                 raise Refused("the site's empty shell (needs another probe run)")
-            if "docket-table" not in text and "Table1" not in text:
+            if mode == "sponsors":
+                if "sponsor-list" not in text:
+                    raise Refused("not a bill status page (no sponsor list)")
+            elif "docket-table" not in text and "Table1" not in text:
                 raise Refused("not a docket page (no docket table)")
             pages.append((lsr, e["url"], html))
         except (Refused, KeyError) as err:
@@ -331,10 +356,307 @@ def commit(conn, p, bump, wayback):
                  "Do not run again: the commit is done")
 
 
+# ---- sponsors mode (OPEN-1030) ----
+
+SESSION_SQL = "SELECT start_date, end_date FROM opencivicdata_legislativesession WHERE jurisdiction_id = %s AND identifier = %s"
+STORED_SPONSORS_SQL = (
+    'SELECT id, bill_id, name, person_id, classification, "primary" FROM opencivicdata_billsponsorship '
+    "WHERE bill_id = ANY(%s)"
+)
+# core's resolve_person for a bare name: name, an other name or the family name (case-insensitive) of a person with a seat
+# in the state's legislature whose term overlaps the session (core's bounds: ends after the start, starts before the end).
+ROSTER_SQL = """
+    SELECT DISTINCT p.id, p.current_role IS NOT NULL AS current
+    FROM opencivicdata_person p
+    JOIN opencivicdata_membership m ON m.person_id = p.id
+    JOIN opencivicdata_organization o ON o.id = m.organization_id
+    WHERE o.jurisdiction_id = %(jur)s AND o.classification IN ('upper', 'lower', 'legislature')
+      AND (m.end_date = '' OR m.end_date > %(start)s) AND (m.start_date = '' OR m.start_date < %(end)s)
+      AND (lower(p.name) = lower(%(name)s) OR lower(p.family_name) = lower(%(name)s)
+           OR EXISTS (SELECT 1 FROM opencivicdata_personname n WHERE n.person_id = p.id AND lower(n.name) = lower(%(name)s)))
+"""
+SPONSOR_IDS_SQL = "SELECT id, bill_id FROM opencivicdata_billsponsorship WHERE bill_id = ANY(%s)"
+INSERT_SPONSOR_SQL = (
+    "INSERT INTO opencivicdata_billsponsorship (id, name, entity_type, person_id, bill_id, classification, \"primary\") "
+    "VALUES (%s, %s, 'person', %s, %s, %s, %s)"
+)
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+
+
+def name_key(name):
+    """(first, last) of a printed name, lower case, no dots or commas, no Jr/Sr: "Mike S Belcher" and "Mike Belcher" meet."""
+    words = [w for w in re.sub(r"[.,]", "", name).lower().split() if w not in SUFFIXES]
+    return (words[0], words[-1]) if words else ("", "")
+
+
+def make_resolver(cur, jurisdiction, session_dates):
+    """name -> person id or None, by ROSTER_SQL; one match, or the one with a current role, else None (never a guess)."""
+    start, end = session_dates
+    cache = {}
+
+    def resolve(name):
+        name = re.sub(r"\s+", " ", name).strip()
+        if name not in cache:
+            cur.execute(ROSTER_SQL, dict(jur=jurisdiction, start=start, end=end, name=name))
+            rows = cur.fetchall()
+            ids = {r[0] for r in rows}
+            current = {r[0] for r in rows if r[1]}
+            cache[name] = ids.pop() if len(ids) == 1 else current.pop() if len(current) == 1 else None
+        return cache[name]
+
+    return resolve
+
+
+def parse_sponsors(scraper_cls, lsr, session, identifier, html):
+    """[(name, is_prime)] by the scraper's own `name_sponsors_from_status_page`. A stand-in `get` hands it the saved bytes
+    for this bill's status address and raises for any other address, so this can never reach the network. (That method
+    keeps the old list unless the page names as many sponsors as the roster file has rows; the page's own count is
+    passed, so it always takes the page's list.)"""
+    import lxml.html
+    from openstates.scrape import Bill
+
+    scraper = scraper_cls.__new__(scraper_cls)
+    scraper.logger = logging.getLogger("insert-nh-docket-versions")
+    scraper.warning = scraper.logger.warning
+
+    def get(url, **kwargs):
+        parsed = urlparse(url)
+        q = parse_qs(parsed.query)
+        if (parsed.netloc, parsed.path.lower().rsplit("/", 1)[-1], q.get("lsr"), q.get("txtbillnumber")) != (
+                HOST, STATUS_PAGE, [lsr], [identifier]):
+            raise RuntimeError(f"refusing to fetch {url}: this tool reads saved pages only")
+        return type("Saved", (), {"content": html})()
+
+    scraper.get = get
+    count = len(lxml.html.fromstring(html).xpath("//ul[@class='sponsor-list']/li"))
+    bill = Bill(identifier, session, "saved page")
+    scraper.name_sponsors_from_status_page(bill, lsr, session, count, [])
+    return [(sp["name"], bool(sp["primary"])) for sp in bill.sponsorships]
+
+
+def plan_sponsors(bills, stored, pages, scraper_cls, session, resolve, max_bills=None):
+    """The insert plan. bills: rows of BILLS_SQL; stored: bill id -> its sponsorship rows (dicts); resolve: name -> person
+    id or None. Returns dict(chosen, complete, unmatched, conflicts, refused). A chosen bill has `rows`: dicts
+    (id, name, person_id, classification, primary)."""
+    by_lsr = {}
+    for b in bills:
+        if b["lsr"]:
+            by_lsr.setdefault(b["lsr"], []).append(b)
+    dupes = sorted(lsr for lsr, rows in by_lsr.items() if len(rows) > 1)
+    if dupes:
+        sys.exit(f"aborted, nothing written: more than one {session} bill for LSR {dupes[:5]}")
+    chosen, complete, unmatched, conflicts, refused = [], [], [], [], []
+    for lsr, url, html in sorted(pages):
+        bill = (by_lsr.get(lsr) or [None])[0]
+        if bill is None:
+            refused.append((url, f"no {session} bill has LSR {lsr}"))
+            continue
+        want = parse_qs(urlparse(url).query).get("txtbillnumber", [""])[0]
+        if re.sub(r"\s+", "", want).upper() != re.sub(r"\s+", "", bill["identifier"]).upper():  # ownership: this bill's page
+            refused.append((url, f"the page is for {want!r}, the bill with LSR {lsr} is {bill['identifier']!r}"))
+            continue
+        try:
+            sponsors = parse_sponsors(scraper_cls, lsr, session, want, html)
+        except Exception as err:  # the scraper's parser or the stand-in `get`; the page is reported, never half-read
+            refused.append((url, f"sponsors not read: {err}"))
+            continue
+        if not sponsors:
+            refused.append((url, "the sponsor list is empty"))
+            continue
+        have = stored.get(bill["id"], [])
+        have_people = {r["person_id"] for r in have if r["person_id"]}
+        have_keys = {name_key(r["name"]) for r in have}
+        has_primary = any(r["primary"] for r in have)
+        rows, seen_names = [], set()
+        for name, is_prime in sponsors:
+            key = name_key(name)
+            if key in seen_names:  # a name printed twice on the page counts once
+                continue
+            seen_names.add(key)
+            person = None if key in have_keys else resolve(name)
+            if key in have_keys or person in have_people:
+                if is_prime and not any(r["primary"] and (name_key(r["name"]) == key or r["person_id"] == person)
+                                        for r in have):
+                    conflicts.append((bill, name, "the page names this member prime, the bill stores them as a "
+                                                  "cosponsor or stores another primary: not changed"))
+                continue
+            if person is None:
+                unmatched.append((bill, name))
+                continue
+            if person in {r["person_id"] for r in rows}:
+                continue
+            if is_prime and has_primary:
+                conflicts.append((bill, name, "the page names this member prime, the bill already stores another "
+                                              "primary: not changed"))
+                continue
+            rows.append(dict(id=str(uuid.uuid4()), name=name, person_id=person,
+                             classification="primary" if is_prime else "cosponsor", primary=is_prime))
+            has_primary = has_primary or is_prime  # a second prime on the page meets the one just planned
+        if rows:
+            chosen.append(dict(bill=bill, lsr=lsr, rows=rows, seen=sorted(r["id"] for r in have)))
+        else:
+            complete.append(bill)
+    if max_bills is not None:
+        chosen = chosen[:max_bills]
+    return dict(chosen=chosen, complete=complete, unmatched=unmatched, conflicts=conflicts, refused=refused)
+
+
+def sponsor_totals(p):
+    return len(p["chosen"]), sum(len(c["rows"]) for c in p["chosen"])
+
+
+def counts_by_name(p):
+    counts = {}
+    for c in p["chosen"]:
+        for r in c["rows"]:
+            counts[r["name"]] = counts.get(r["name"], 0) + 1
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def sponsor_summary_line(p, verb):
+    k, n = sponsor_totals(p)
+    names = ", ".join(f"{name} {c}" for name, c in counts_by_name(p)) or "none"
+    return (f"{verb} {n} sponsor rows for {k} bills ({names}); {len(p['unmatched'])} names not matched to a person "
+            f"(skipped); {len(p['conflicts'])} prime-sponsor conflicts (not changed); {len(p['complete'])} bills "
+            f"complete; {len(p['refused'])} pages not read")
+
+
+def write_sponsor_wayback(directory, p, old_ts, bump=False):
+    os.makedirs(directory, exist_ok=False)
+    rows = [(r, c["bill"]["id"]) for c in p["chosen"] for r in c["rows"]]
+    with open(os.path.join(directory, "sponsorships.csv"), "x", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "bill_id", "person_id", "name", "classification"])
+        w.writerows([r["id"], bill_id, r["person_id"], r["name"], r["classification"]] for r, bill_id in rows)
+    with open(os.path.join(directory, "bill_updated_at.csv"), "x", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "updated_at"])
+        w.writerows(sorted(old_ts.items()))
+    ids = ", ".join(f"'{r['id']}'" for r, _ in rows)
+    with open(os.path.join(directory, "undo.sql"), "x") as f:
+        f.write(f"DELETE FROM opencivicdata_billsponsorship WHERE id IN ({ids});\n")
+        if bump:
+            f.write("-- updated_at back to what it was before --bump-updated-at:\n")
+            for bill_id, ts in sorted(old_ts.items()):
+                f.write(f"UPDATE opencivicdata_bill SET updated_at = '{ts}' WHERE id = '{bill_id}';\n")
+
+
+def commit_sponsors(conn, p, bump, wayback):
+    """One transaction: lock the bills, check their sponsor rows are exactly what the plan read, insert, check that the
+    rows now stored are exactly those plus the new ones (nothing else moved), then commit."""
+    k, n = sponsor_totals(p)
+    bill_ids = [c["bill"]["id"] for c in p["chosen"]]
+    partial = f"{wayback}.partial"
+    seen = {i for c in p["chosen"] for i in c["seen"]}
+    new = {r["id"] for c in p["chosen"] for r in c["rows"]}
+    with conn.cursor() as cur:
+        cur.execute(LOCK_SQL, (bill_ids,))
+        cur.execute(SPONSOR_IDS_SQL, (bill_ids,))  # a second statement: a fresh snapshot after the lock wait
+        if {r[0] for r in cur.fetchall()} != seen:
+            conn.rollback()
+            sys.exit("aborted, nothing written: a chosen bill's sponsors changed since the plan was read")
+        cur.execute(OLD_TS_SQL, (bill_ids,))
+        old_ts = {r[0]: str(r[1]) for r in cur.fetchall()}
+        inserted = 0
+        for c in p["chosen"]:
+            for r in c["rows"]:
+                cur.execute(INSERT_SPONSOR_SQL, (r["id"], r["name"], r["person_id"], c["bill"]["id"],
+                                                 r["classification"], r["primary"]))
+                inserted += cur.rowcount
+        if inserted != n:
+            conn.rollback()
+            sys.exit(f"aborted, nothing written: planned {n} sponsor rows, inserted {inserted}")
+        cur.execute(SPONSOR_IDS_SQL, (bill_ids,))
+        if {r[0] for r in cur.fetchall()} != seen | new:  # the insert-only guard
+            conn.rollback()
+            sys.exit("aborted, nothing written: the stored sponsor rows are not exactly the old ones plus the new ones")
+        if bump:
+            cur.execute(BUMP_SQL, (bill_ids,))
+            if cur.rowcount != k:
+                conn.rollback()
+                sys.exit(f"aborted, nothing written: bumped {cur.rowcount} bills, expected {k}")
+    write_sponsor_wayback(partial, p, old_ts, bump)
+    try:
+        conn.commit()
+    except psycopg2.Error as e:
+        sys.exit(f"database error during COMMIT: {str(e).strip()}; the outcome is UNKNOWN: read the database back before "
+                 f"any retry; the way-back files are complete at {partial}")
+    try:
+        os.rename(partial, wayback)
+    except OSError as e:
+        sys.exit(f"COMMITTED, but the way-back directory could not take its name ({e}); it is complete at {partial}. "
+                 "Do not run again: the commit is done")
+
+
+def run_sponsors(args, conn, jurisdiction, pages, refused_pages, scraper_cls):
+    with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
+        cur.execute(BILLS_SQL, (jurisdiction, args.session))
+        bills = [dict(r) for r in cur.fetchall()]
+        cur.execute(SESSION_SQL, (jurisdiction, args.session))
+        dates = cur.fetchone()
+        if not dates:
+            sys.exit(f"aborted, nothing written: no {args.session} session for {args.state}")
+        by_lsr = {b["lsr"]: b["id"] for b in bills if b["lsr"]}
+        ids = [by_lsr[lsr] for lsr, _, _ in pages if lsr in by_lsr]
+        cur.execute(STORED_SPONSORS_SQL, (ids,))
+        stored = {}
+        for r in cur.fetchall():
+            stored.setdefault(r["bill_id"], []).append(dict(r))
+        resolve = make_resolver(cur, jurisdiction, (dates[0], dates[1]))
+        p = plan_sponsors(bills, stored, pages, scraper_cls, args.session, resolve, args.max_bills)
+    p["refused"] = refused_pages + p["refused"]
+    verb = "inserted" if args.commit else "would insert"
+
+    def print_chosen():
+        for c in p["chosen"]:
+            print(f"{args.state} {args.session} {c['bill']['identifier']} (LSR {c['lsr']}): {verb} {len(c['rows'])} rows")
+            for r in c["rows"]:
+                print(f"    {r['classification']} {r['name']} -> {r['person_id']}")
+
+    if not args.commit:
+        print_chosen()
+    for bill, name in p["unmatched"]:
+        print(f"{args.state} {args.session} {bill['identifier']} (LSR {bill['lsr']}): {name!r} matches no single person: "
+              "skipped, not inserted")
+    for bill, name, why in p["conflicts"]:
+        print(f"{args.state} {args.session} {bill['identifier']} (LSR {bill['lsr']}): {name}: {why}")
+    for label, reason in p["refused"]:
+        print(f"not read: {label}: {reason}")
+    k, n = sponsor_totals(p)
+    if args.commit:
+        for name, got, want in (("bills", k, args.expect_bills), ("rows", n, args.expect_rows)):
+            if got != want:
+                conn.rollback()
+                sys.exit(f"aborted, nothing written: {got} {name}, --expect-{name} {want}")
+        if not k:
+            conn.rollback()
+            sys.exit("aborted, nothing written: nothing to insert")
+        commit_sponsors(conn, p, args.bump_updated_at, args.wayback)
+        print_chosen()
+        print(sponsor_summary_line(p, "inserted") + f"; way back: {args.wayback}")
+    else:
+        conn.rollback()
+        print(sponsor_summary_line(p, "would insert"))
+        print("Dry run: nothing written.")
+    print("read-back: " + SPONSOR_READBACK_SQL.format(jur=jurisdiction, session=args.session))
+
+
+SPONSOR_READBACK_SQL = (
+    "SELECT count(*) AS sponsor_rows, count(*) FILTER (WHERE sp.\"primary\") AS primaries, count(DISTINCT b.id) FILTER "
+    "(WHERE NOT EXISTS (SELECT 1 FROM opencivicdata_billsponsorship x WHERE x.bill_id = b.id AND x.\"primary\")) "
+    "AS bills_without_primary FROM opencivicdata_bill b JOIN opencivicdata_legislativesession s ON s.id = "
+    "b.legislative_session_id LEFT JOIN opencivicdata_billsponsorship sp ON sp.bill_id = b.id WHERE s.jurisdiction_id = "
+    "'{jur}' AND s.identifier = '{session}'"
+)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--state", required=True, choices=sorted(STATES), help="explicit state (only NH exists)")
     ap.add_argument("--session", default="2026")
+    ap.add_argument("--mode", choices=("versions", "sponsors"), default="versions",
+                    help="versions (default): missing bill versions from docket pages; sponsors: missing sponsorship rows "
+                         "from status pages (OPEN-1030)")
     ap.add_argument("--pages", required=True, help="directory with the saved docket pages and summary.json")
     ap.add_argument("--scrapers", default=os.path.join(HERE, "openstates-scrapers"), help="openstates-scrapers checkout")
     ap.add_argument("--commit", action="store_true", help="write (without it: a dry run)")
@@ -342,6 +664,7 @@ def main(argv=None):
     ap.add_argument("--expect-bills", type=int)
     ap.add_argument("--expect-versions", type=int)
     ap.add_argument("--expect-links", type=int)
+    ap.add_argument("--expect-rows", type=int, help="sponsors mode: the sponsor rows the dry run printed")
     ap.add_argument("--confirm-db", help="the database name this run prints (required with --commit)")
     ap.add_argument("--list", dest="wayback", help="way-back directory (new; required with --commit)")
     ap.add_argument("--bump-updated-at", action="store_true",
@@ -349,16 +672,17 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     if args.commit:
-        missing = [n for n, v in (("--max-bills", args.max_bills), ("--expect-bills", args.expect_bills),
-                                   ("--expect-versions", args.expect_versions), ("--expect-links", args.expect_links),
-                                   ("--confirm-db", args.confirm_db), ("--list", args.wayback)) if v is None]
+        counts = ((("--expect-rows", args.expect_rows),) if args.mode == "sponsors" else
+                  (("--expect-versions", args.expect_versions), ("--expect-links", args.expect_links)))
+        missing = [n for n, v in (("--max-bills", args.max_bills), ("--expect-bills", args.expect_bills), *counts,
+                                  ("--confirm-db", args.confirm_db), ("--list", args.wayback)) if v is None]
         if missing:
             ap.error(f"--commit needs {', '.join(missing)}")
     if args.wayback and (os.path.exists(args.wayback) or os.path.exists(f"{args.wayback}.partial")):
         ap.error(f"{args.wayback} already exists; an earlier way-back is never overwritten")
 
-    scraper_cls = load_scraper(args.scrapers)
-    pages, refused_pages = read_pages(args.pages, args.session)
+    scraper_cls = load_scraper(args.scrapers, args.mode)
+    pages, refused_pages = read_pages(args.pages, args.session, args.mode)
     jurisdiction = STATES[args.state]
 
     conn = None
@@ -374,6 +698,8 @@ def main(argv=None):
             conn.set_session(isolation_level="READ COMMITTED")
         else:
             conn.set_session(readonly=True)
+        if args.mode == "sponsors":
+            return run_sponsors(args, conn, jurisdiction, pages, refused_pages, scraper_cls)
         with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
             cur.execute(BILLS_SQL, (jurisdiction, args.session))
             bills = [dict(r) for r in cur.fetchall()]
