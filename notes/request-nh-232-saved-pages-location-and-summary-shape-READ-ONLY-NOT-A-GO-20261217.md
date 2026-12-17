@@ -1,0 +1,9 @@
+# REQUEST, READ-ONLY, NOT A GO (listing and reading files on the host; nothing run, nothing written): where are the saved docket pages of the New Hampshire 232 probe, what does their `summary.json` look like, and can the insert-only tool run on the host or only in the Fargate scrapers image?
+## What I need from you
+1. **Where the saved pages live on this host:** the probe's output folders for parts 00 to 03 (prefixes `dev-probe-nh232-part00` to `part03` with the 20261217 date: the `_probe/nh/pages/` folders) and trial 5: the absolute paths, how many saved page files each holds, and the total (expected: 232 pages read, no block).
+2. **The real shape of each folder's `summary.json`** (the tool assumes a list of `{file, url, status, redirected_to}` entries): paste the keys of one entry and the top-level shape (a list or an object), with the values replaced by `...` (no need for the page text). Say if a folder has no summary file or a different name.
+3. **Can the tool run on this host?** The tool (ddp-open-states PR #793, a draft, not merged: `insert-nh-docket-versions.py`) needs a scrapers checkout that holds fix #644 (`docket-table`), a Python with the data service's database driver, and the saved pages. Please say: (a) is there a scrapers checkout on this host at or after #644 (its path and commit); (b) is Python with the driver available; (c) **which is realistic: running it on this host from a worktree of the PR branch, or inside the Fargate scrapers task image (which carries the scrapers code but would not hold the saved pages unless they are copied to S3)**; and (d) which database name the host's connection points at (the tool needs `--confirm-db NAME`).
+4. **Say plainly that you wrote and ran nothing.**
+## Not authorized
+Running the tool (dry run included, until Ramon's words name the NH run), any import, scrape, archive, write or restore.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
