@@ -3272,7 +3272,7 @@ vt:
     cooldown_after_failures: null
     cooldown_s: null
   quality:
-    diff_cleaner: none  # OPEN-1236: none. No Vermont text has been read for a measured need (gate C: application/pdf and text/html); revisit after the first scrape (checklist, text checks)
+    diff_cleaner: clean_vt_text  # OPEN-1742: the stored-text page footers ("Page N of M") are dropped from both sides of a comparison (_stored_text.clean_lines, ddp_states/vt.py; core #326); was none (OPEN-1236)
   chambers:  # OPEN-1236: confirmed 2026-12-03 on the legislature's own home page (https://legislature.vermont.gov/, one plain GET, HTTP 200): its section headings read "The House of Representatives" and "The Senate". Vermont is bicameral: one General Assembly (150 Representatives, 30 Senators)
     unicameral: false
     upper: Senate
