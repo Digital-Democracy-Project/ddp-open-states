@@ -1,0 +1,14 @@
+# REQUEST, NOT A GO (a dry run is read-only; every COMMIT below needs Ramon's own words naming it): South Carolina's cleanup after the "Current" rename: `remove-stale-documents`, then `recompute-diff-order`
+## When (not before)
+**After** scrapers image v218 is live and **after South Carolina's next scheduled (daily) run has loaded and archived the renamed versions**, so the stale rows are exactly the old-name rows. Not before: ask me or read the run's closing line first. Never 05:00 to 07:00 UTC.
+## How it runs (the route, from the code)
+* **`remove-stale-documents` is NOT in ddp-sync's backfill allow-list** (`reextract`, `refresh-extraction`, `recompute-diff-order` only), and its commit needs `--list FILE` (a new file, the record of every removal and the only way back) which a Fargate task's local disk would lose. **So run `os-text-extract remove-stale-documents` directly on this host, as for Alabama on 2026-11-15** (core's docstring, OPEN-528): the one-transaction run that re-reads its plan inside the transaction and aborts if anything changed since the dry run.
+* **`recompute-diff-order sc` CAN go through the trigger:** `POST /ddp-sync/v1/trigger/openstates-backfill/sc?subcommand=recompute-diff-order&mode=dry-run` and then `mode=commit` (a plain commit needs no `--list`). (Or directly too, if you prefer: say which you used.)
+## What I need from you
+1. **The dry run (read-only, no go needed):** `os-text-extract remove-stale-documents sc` (no `--commit`; add `--session <code>` if South Carolina has more than one session with stale rows). Report its printed counts. **Expected from the dev's read-back kit (WU): 4,962 old rows to remove, taking the documents from 17,309 to 12,347 (17,309 - 4,962 = 12,347).** If the count differs a lot, stop and report: do not commit.
+2. **The commit (ONLY on Ramon's own words naming it):** `os-text-extract remove-stale-documents sc --commit --expect <the dry-run count> --list <a NEW file on this host, e.g. under the logs folder: it must not exist yet>`. **Keep that list file: it is the way back** (it names each removed row and the copy that stays; the files and the S3 archive copies are untouched). Report the printed result and the list's path and row count.
+3. **Then `recompute-diff-order sc`:** a dry run first (read-only; report its counts: how many comparisons it would restamp), then the commit (also only on Ramon's own words naming it).
+4. **Read-back after each commit** (SELECT only): South Carolina's document count (expect 12,347 after the removal), no document left whose version note no longer exists on its bill, every kept document's comparison baseline set; and say plainly what you wrote.
+## Not authorized
+Any commit without Ramon's own words naming it; any other state; any scrape or archive; a second `remove-stale-documents` commit after one that printed "aborted: the plan changed" (report instead).
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
