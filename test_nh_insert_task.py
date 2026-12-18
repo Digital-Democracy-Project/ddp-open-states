@@ -40,7 +40,7 @@ class Memory:
 def test_pages_of_every_folder_land_flat_in_one_directory_and_nothing_else_is_extracted(tmp_path):
     mem = Memory(tmp_path, {
         "a": {INNER + PAGE % "0001": b"x", INNER + PAGE % "0010": b"y", "bill_0f.json": b"{}",
-              INNER + "other.html": b"z",
+              INNER + "other.html": b"z", INNER + "page_notes.txt": b"t",
               INNER + "page_dir/" + PAGE % "0011": b"s"},
         "b": {INNER + PAGE % "0020": b"w"}})
     dest = tmp_path / "pages"
@@ -101,3 +101,19 @@ def test_both_files_are_copied_into_the_image_and_the_runner_has_no_dependency_t
         assert any(name in c for c in copies), name
     reqs = open(os.path.join(HERE, "requirements-openstates.txt")).read()
     assert "psycopg2-binary==" in reqs and "feedparser==" in reqs and "boto3" in reqs
+
+
+def test_the_same_page_twice_in_one_folder_is_refused(tmp_path):
+    tgz = tmp_path / "t.tgz"
+    with tarfile.open(tgz, "w:gz") as tar:
+        for data in (b"first", b"second"):
+            info = tarfile.TarInfo(INNER + PAGE % "0001")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+
+    class Mem:
+        def fetch(self, key, dest):
+            os.replace(tgz, dest)
+            return "found"
+    with pytest.raises(RuntimeError, match="in two folders"):
+        task.fetch_pages(Mem(), ["a"], str(tmp_path))

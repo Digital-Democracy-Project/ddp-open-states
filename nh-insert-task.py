@@ -37,7 +37,7 @@ def fetch_pages(memory, folders, dest):
         with tarfile.open(tgz) as tar:
             for m in tar.getmembers():
                 name = m.name.lstrip("./")
-                if not (m.isfile() and name.startswith(INNER) and name[len(INNER):].startswith("page_")
+                if not (m.isfile() and name.startswith(INNER) and name[len(INNER):].startswith("page_") and name.endswith(".html")
                         and "/" not in name[len(INNER):]):
                     continue
                 base = name[len(INNER):]
