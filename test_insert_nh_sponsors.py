@@ -563,3 +563,12 @@ def test_other_file_names_and_other_years_are_reported_not_read_in_sponsors_mode
     shutil.copy(src, d / docket)
     out = run(make_db(("HB1036.html",)), folder, monkeypatch=monkeypatch, capsys=capsys)
     assert "page_other.html" in out and "expected 2026" in out and "docket-aspx" in out and "3 pages not read" in out
+
+
+def test_the_title_match_is_the_whole_bill_number_and_ignores_case_and_spacing(tmp_path, monkeypatch, capsys):
+    for title, ok in (("HB103", False), ("HB10360", False), ("SB1036", False), ("hb 1036", True)):
+        folder, d = make_probe_pages(tmp_path, files=("HB1036.html",), name=f"x{title}")
+        path = d / probe_status_name("0456", "HB 1036")
+        path.write_bytes(path.read_bytes().replace(b"<title>HB1036 (2026)", f"<TITLE>{title} (2026)".encode()))
+        out = run(make_db(("HB1036.html",)), folder, monkeypatch=monkeypatch, capsys=capsys)
+        assert (f"the page is for '{title}'" not in out) == ok, title
