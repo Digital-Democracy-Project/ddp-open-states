@@ -205,7 +205,7 @@ def entries_from_file_names(pages_dir):
                    f"?lsr={lsr}&sy={sy}&sortoption=&txtsessionyear={txt}")
             entries.append({"file": name, "url": url, "status": 200})
         elif name.endswith(".html"):
-            entries.append({"file": name})
+            entries.append({"file": name, "status": "not the probe's docket page file name"})
     return entries
 
 
@@ -249,8 +249,7 @@ def read_pages(pages_dir, session, mode="versions"):
                 raise Refused("not a docket page (no docket table)")
             pages.append((lsr, e["url"], html))
         except (Refused, KeyError) as err:
-            refused.append((label, str(err) if isinstance(err, Refused) else f"entry lacks {err} (a file name that is not "
-                            "a probe docket page name has no address)" if "url" in str(err) else f"entry lacks {err}"))
+            refused.append((label, str(err) if isinstance(err, Refused) else f"entry lacks {err}"))
     return pages, refused
 
 
