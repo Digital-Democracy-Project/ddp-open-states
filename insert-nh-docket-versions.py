@@ -17,6 +17,12 @@ file name; nine of the 232 share an LSR with a bill of another session, so the s
 Saved pages: a directory with a `summary.json` (a list, or {"pages": [...]}) of {"file", "url", optional "status",
 "redirected_to"} like the probe's own summary; only listed files are read. The real saved pages are on prod (the probe's
 output), so the prod agent runs the dry run there, or sends the files for a dry run on the Mac replica first.
+Without a `summary.json` (versions mode only; the probe's tarballs hold none) the pages are the files named like the probe's
+own, `page_bill-status-legacy-bs2016-bill-docket-aspx-lsr-NNNN-sy-YYYY-sortoption-txtsessionyear-YYYY.html`, in `--pages`
+or in its `_probe/nh/bill-pages` folder (an extracted probe tarball). The LSR and the year come from the file name, the
+address is rebuilt from them, and every such page must also name its own bill ("Official Docket of HB54") as the bill the
+database holds for that LSR, or it is REFUSED: a file name alone never identifies a page. Only the scraper's own address
+shape is read: any other .html file name is reported as not read.
 
 Dry run (default; read-only session, nothing written) prints one line per bill and a total:
     NH 2026 HB 54 (LSR 0010): would insert 2 versions with 4 links
@@ -57,6 +63,7 @@ import logging
 import os
 import re
 import sys
+import types
 import uuid
 from urllib.parse import parse_qs, urlparse
 
@@ -134,8 +141,25 @@ def load_scraper(scrapers_dir, mode="versions"):
     if mode == "sponsors" and "def name_sponsors_from_status_page" not in open(bills_py).read():
         sys.exit("aborted, nothing written: that scrapers checkout has no status-page sponsor reader (OPEN-1030)")
     sys.path.insert(0, path)
-    from nh.bills import NHBillScraper
+    try:
+        from nh.bills import NHBillScraper
+    except ModuleNotFoundError as err:
+        if err.name != "feedparser":
+            sys.exit(f"aborted, nothing written: the scrapers checkout needs the Python module {err.name!r}, "
+                     "which is not installed here")
+        # feedparser is imported at the top of nh/bills.py but used only by the RSS listing (`scrape_from_web`), never by
+        # the docket or status-page parsers this tool calls: a placeholder that fails loudly on any use lets them load.
+        placeholder = types.ModuleType("feedparser")
 
+        def unavailable(name):
+            raise ImportError("feedparser is not installed: this tool reads saved pages and never runs the RSS listing")
+
+        placeholder.__getattr__ = unavailable
+        sys.modules["feedparser"] = placeholder
+        from nh.bills import NHBillScraper
+    needed = "name_sponsors_from_status_page" if mode == "sponsors" else "scrape_versions_from_docket"
+    if not hasattr(NHBillScraper, needed) or not hasattr(NHBillScraper, "docket_url"):
+        sys.exit(f"aborted, nothing written: the scrapers checkout's NHBillScraper has no {needed} (needs #644 / OPEN-1030)")
     return NHBillScraper
 
 
@@ -154,11 +178,47 @@ def page_key(url, session, page="bill_docket.aspx"):
     return lsr
 
 
+PAGE_DIR_IN_PROBE = os.path.join("_probe", "nh", "bill-pages")
+PROBE_PAGE_NAME = re.compile(r"page_bill-status-legacy-bs2016-bill-docket-aspx-lsr-(\d{4})-sy-(\d{4})-sortoption-"
+                             r"txtsessionyear-(\d{4})\.html")
+
+
+def resolve_pages_dir(pages_dir):
+    """`--pages` as given, or its `_probe/nh/bill-pages` folder when it is an extracted probe tarball."""
+    inner = os.path.join(pages_dir, PAGE_DIR_IN_PROBE)
+    return inner if os.path.isdir(inner) and not os.path.exists(os.path.join(pages_dir, "summary.json")) else pages_dir
+
+
+def has_summary(pages_dir):
+    return os.path.exists(os.path.join(pages_dir, "summary.json"))
+
+
+def entries_from_file_names(pages_dir):
+    """Without a summary.json: one entry per probe-named docket page. The address is rebuilt from the name; a page of any
+    other .html name becomes an entry with no url (refused, reported)."""
+    entries = []
+    for name in sorted(os.listdir(pages_dir)):
+        m = PROBE_PAGE_NAME.fullmatch(name)
+        if m:
+            lsr, sy, txt = m.groups()
+            url = (f"https://{HOST}/bill_status/legacy/bs2016/bill_docket.aspx"
+                   f"?lsr={lsr}&sy={sy}&sortoption=&txtsessionyear={txt}")
+            entries.append({"file": name, "url": url, "status": 200})
+        elif name.endswith(".html"):
+            entries.append({"file": name})
+    return entries
+
+
 def read_pages(pages_dir, session, mode="versions"):
     """[(lsr, url, bytes)] for the usable saved pages and [(url_or_file, reason)] for the refused ones."""
-    with open(os.path.join(pages_dir, "summary.json")) as f:
-        summary = json.load(f)
-    entries = summary["pages"] if isinstance(summary, dict) else summary
+    if has_summary(pages_dir):
+        with open(os.path.join(pages_dir, "summary.json")) as f:
+            summary = json.load(f)
+        entries = summary["pages"] if isinstance(summary, dict) else summary
+    elif mode == "sponsors":
+        sys.exit("aborted, nothing written: sponsors mode needs a summary.json (the status page's address names the bill)")
+    else:
+        entries = entries_from_file_names(pages_dir)
     root = os.path.realpath(pages_dir)
     pages, refused, seen = [], [], set()
     for e in entries:
@@ -189,7 +249,8 @@ def read_pages(pages_dir, session, mode="versions"):
                 raise Refused("not a docket page (no docket table)")
             pages.append((lsr, e["url"], html))
         except (Refused, KeyError) as err:
-            refused.append((label, str(err) if isinstance(err, Refused) else f"entry lacks {err}"))
+            refused.append((label, str(err) if isinstance(err, Refused) else f"entry lacks {err} (a file name that is not "
+                            "a probe docket page name has no address)" if "url" in str(err) else f"entry lacks {err}"))
     return pages, refused
 
 
@@ -231,8 +292,22 @@ def check_plausible(lsr, versions, session):
                 raise Refused(f"LSR {lsr}: link year is neither {session} nor the year before: {url}")
 
 
-def plan(bills, pages, scraper_cls, session, max_bills=None):
-    """The insert plan. bills: rows of BILLS_SQL. Returns dict(chosen, skipped, no_link, refused)."""
+DOCKET_OWNER = re.compile(r"Official Docket of\s*<strong>\s*([A-Za-z]+\s*\d+)", re.I)
+
+
+def docket_owner(html):
+    """The bill a docket page says it is for ("HB54"), or None."""
+    m = DOCKET_OWNER.search(html.decode("utf-8", "replace"))
+    return m.group(1) if m else None
+
+
+def squash(identifier):
+    return re.sub(r"\s+", "", identifier).upper()
+
+
+def plan(bills, pages, scraper_cls, session, max_bills=None, check_owner=False):
+    """The insert plan. bills: rows of BILLS_SQL. Returns dict(chosen, skipped, no_link, refused). With check_owner (pages
+    named by file name, no summary.json) a page must say it is for the bill the database holds for its LSR."""
     by_lsr = {}
     for b in bills:
         if b["lsr"]:
@@ -247,6 +322,11 @@ def plan(bills, pages, scraper_cls, session, max_bills=None):
             refused.append((url, f"no {session} bill has LSR {lsr}"))
             continue
         bill = rows[0]
+        if check_owner:
+            owner = docket_owner(html)
+            if owner is None or squash(owner) != squash(bill["identifier"]):
+                refused.append((url, f"the page is for {owner!r}, the bill with LSR {lsr} is {bill['identifier']!r}"))
+                continue
         if bill["versions"]:
             skipped.append(bill)
             continue
@@ -657,7 +737,9 @@ def main(argv=None):
     ap.add_argument("--mode", choices=("versions", "sponsors"), default="versions",
                     help="versions (default): missing bill versions from docket pages; sponsors: missing sponsorship rows "
                          "from status pages (OPEN-1030)")
-    ap.add_argument("--pages", required=True, help="directory with the saved docket pages and summary.json")
+    ap.add_argument("--pages", required=True,
+                    help="directory with the saved docket pages and summary.json (or probe-named pages, or an extracted "
+                         "probe tarball)")
     ap.add_argument("--scrapers", default=os.path.join(HERE, "openstates-scrapers"), help="openstates-scrapers checkout")
     ap.add_argument("--commit", action="store_true", help="write (without it: a dry run)")
     ap.add_argument("--max-bills", type=int, help="cap: only the first K bills by LSR (required with --commit)")
@@ -682,7 +764,9 @@ def main(argv=None):
         ap.error(f"{args.wayback} already exists; an earlier way-back is never overwritten")
 
     scraper_cls = load_scraper(args.scrapers, args.mode)
-    pages, refused_pages = read_pages(args.pages, args.session, args.mode)
+    pages_dir = resolve_pages_dir(args.pages)
+    check_owner = not has_summary(pages_dir)
+    pages, refused_pages = read_pages(pages_dir, args.session, args.mode)
     jurisdiction = STATES[args.state]
 
     conn = None
@@ -703,7 +787,7 @@ def main(argv=None):
         with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
             cur.execute(BILLS_SQL, (jurisdiction, args.session))
             bills = [dict(r) for r in cur.fetchall()]
-        p = plan(bills, pages, scraper_cls, args.session, args.max_bills)
+        p = plan(bills, pages, scraper_cls, args.session, args.max_bills, check_owner)
         p["refused"] = refused_pages + p["refused"]
         verb = "inserted" if args.commit else "would insert"
 
