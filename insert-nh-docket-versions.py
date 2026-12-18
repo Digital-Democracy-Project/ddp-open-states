@@ -17,8 +17,11 @@ file name; nine of the 232 share an LSR with a bill of another session, so the s
 Saved pages: a directory with a `summary.json` (a list, or {"pages": [...]}) of {"file", "url", optional "status",
 "redirected_to"} like the probe's own summary; only listed files are read. The real saved pages are on prod (the probe's
 output), so the prod agent runs the dry run there, or sends the files for a dry run on the Mac replica first.
-Without a `summary.json` (versions mode only; the probe's tarballs hold none) the pages are the files named like the probe's
-own, `page_bill-status-legacy-bs2016-bill-docket-aspx-lsr-NNNN-sy-YYYY-sortoption-txtsessionyear-YYYY.html`, in `--pages`
+Without a `summary.json` (the probe's tarballs hold none) the pages are the files named like the probe's own: versions mode
+`page_bill-status-legacy-bs2016-bill-docket-aspx-lsr-NNNN-sy-YYYY-sortoption-txtsessionyear-YYYY.html`, sponsors mode
+`page_bill-status-legacy-bs2016-bill-status-aspx-lsr-NNNN-sy-YYYY-sortoption-txtsessionyear-YYYY-\
+txtbillnumber-HB-201036.html` (the bill number is the last part: `HB 1036`; a status page's `<title>` must also name the
+bill, "HB1036 (2026)"), in `--pages`
 or in its `_probe/nh/bill-pages` folder (an extracted probe tarball). The LSR and the year come from the file name, the
 address is rebuilt from them, and every such page must also name its own bill ("Official Docket of HB54") as the bill the
 database holds for that LSR, or it is REFUSED: a file name alone never identifies a page. Only the scraper's own address
@@ -193,19 +196,29 @@ def has_summary(pages_dir):
     return os.path.exists(os.path.join(pages_dir, "summary.json"))
 
 
-def entries_from_file_names(pages_dir):
-    """Without a summary.json: one entry per probe-named docket page. The address is rebuilt from the name; a page of any
-    other .html name becomes an entry with no url (refused, reported)."""
+STATUS_PAGE_NAME = re.compile(r"page_bill-status-legacy-bs2016-bill-status-aspx-lsr-(\d{4})-sy-(\d{4})-sortoption-"
+                              r"txtsessionyear-(\d{4})-txtbillnumber-([A-Z]+)-20(\d+)\.html")  # "-20" is the encoded space
+
+
+def entries_from_file_names(pages_dir, mode="versions"):
+    """Without a summary.json: one entry per probe-named page of the mode's kind. The address is rebuilt from the name (a
+    status page's bill number is the name's last part: HB-201036 is `HB 1036`); a page of any other .html name becomes an
+    entry with no url (refused, reported)."""
     entries = []
     for name in sorted(os.listdir(pages_dir)):
-        m = PROBE_PAGE_NAME.fullmatch(name)
-        if m:
+        m = (STATUS_PAGE_NAME if mode == "sponsors" else PROBE_PAGE_NAME).fullmatch(name)
+        if m and mode == "sponsors":
+            lsr, sy, txt, kind, number = m.groups()
+            url = (f"https://{HOST}/bill_status/legacy/bs2016/bill_status.aspx"
+                   f"?lsr={lsr}&sy={sy}&sortoption=&txtsessionyear={txt}&txtbillnumber={kind}%20{number}")
+            entries.append({"file": name, "url": url, "status": 200})
+        elif m:
             lsr, sy, txt = m.groups()
             url = (f"https://{HOST}/bill_status/legacy/bs2016/bill_docket.aspx"
                    f"?lsr={lsr}&sy={sy}&sortoption=&txtsessionyear={txt}")
             entries.append({"file": name, "url": url, "status": 200})
         elif name.endswith(".html"):
-            entries.append({"file": name, "status": "not the probe's docket page file name"})
+            entries.append({"file": name, "status": "not the probe's page file name for this mode"})
     return entries
 
 
@@ -215,10 +228,8 @@ def read_pages(pages_dir, session, mode="versions"):
         with open(os.path.join(pages_dir, "summary.json")) as f:
             summary = json.load(f)
         entries = summary["pages"] if isinstance(summary, dict) else summary
-    elif mode == "sponsors":
-        sys.exit("aborted, nothing written: sponsors mode needs a summary.json (the status page's address names the bill)")
     else:
-        entries = entries_from_file_names(pages_dir)
+        entries = entries_from_file_names(pages_dir, mode)
     root = os.path.realpath(pages_dir)
     pages, refused, seen = [], [], set()
     for e in entries:
@@ -289,6 +300,15 @@ def check_plausible(lsr, versions, session):
                 raise Refused(f"LSR {lsr}: media type {media!r}")
             if parse_qs(parsed.query).get("sy", [session])[0] not in years:
                 raise Refused(f"LSR {lsr}: link year is neither {session} nor the year before: {url}")
+
+
+STATUS_OWNER = re.compile(r"<title>\s*([A-Za-z]+\s*\d+)\s*\(", re.I)  # "<title>HB1036 (2026) - Bill Status - ..."
+
+
+def status_owner(html):
+    """The bill a status page says it is for ("HB1036"), or None."""
+    m = STATUS_OWNER.search(html.decode("utf-8", "replace"))
+    return m.group(1) if m else None
 
 
 DOCKET_OWNER = re.compile(r"Official Docket of\s*<strong>\s*([A-Za-z]+\s*\d+)", re.I)
@@ -513,7 +533,7 @@ def parse_sponsors(scraper_cls, lsr, session, identifier, html):
     return [(sp["name"], bool(sp["primary"])) for sp in bill.sponsorships]
 
 
-def plan_sponsors(bills, stored, pages, scraper_cls, session, resolve, max_bills=None):
+def plan_sponsors(bills, stored, pages, scraper_cls, session, resolve, max_bills=None, check_owner=False):
     """The insert plan. bills: rows of BILLS_SQL; stored: bill id -> its sponsorship rows (dicts); resolve: name -> person
     id or None. Returns dict(chosen, complete, unmatched, conflicts, refused). A chosen bill has `rows`: dicts
     (id, name, person_id, classification, primary)."""
@@ -534,6 +554,11 @@ def plan_sponsors(bills, stored, pages, scraper_cls, session, resolve, max_bills
         if re.sub(r"\s+", "", want).upper() != re.sub(r"\s+", "", bill["identifier"]).upper():  # ownership: this bill's page
             refused.append((url, f"the page is for {want!r}, the bill with LSR {lsr} is {bill['identifier']!r}"))
             continue
+        if check_owner:  # pages named by file name: the page itself must say which bill it is too
+            owner = status_owner(html)
+            if owner is None or squash(owner) != squash(bill["identifier"]):
+                refused.append((url, f"the page is for {owner!r}, the bill with LSR {lsr} is {bill['identifier']!r}"))
+                continue
         try:
             sponsors = parse_sponsors(scraper_cls, lsr, session, want, html)
         except Exception as err:  # the scraper's parser or the stand-in `get`; the page is reported, never half-read
@@ -667,7 +692,7 @@ def commit_sponsors(conn, p, bump, wayback):
                  "Do not run again: the commit is done")
 
 
-def run_sponsors(args, conn, jurisdiction, pages, refused_pages, scraper_cls):
+def run_sponsors(args, conn, jurisdiction, pages, refused_pages, scraper_cls, check_owner=False):
     with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
         cur.execute(BILLS_SQL, (jurisdiction, args.session))
         bills = [dict(r) for r in cur.fetchall()]
@@ -682,7 +707,7 @@ def run_sponsors(args, conn, jurisdiction, pages, refused_pages, scraper_cls):
         for r in cur.fetchall():
             stored.setdefault(r["bill_id"], []).append(dict(r))
         resolve = make_resolver(cur, jurisdiction, (dates[0], dates[1]))
-        p = plan_sponsors(bills, stored, pages, scraper_cls, args.session, resolve, args.max_bills)
+        p = plan_sponsors(bills, stored, pages, scraper_cls, args.session, resolve, args.max_bills, check_owner)
     p["refused"] = refused_pages + p["refused"]
     verb = "inserted" if args.commit else "would insert"
 
@@ -782,7 +807,7 @@ def main(argv=None):
         else:
             conn.set_session(readonly=True)
         if args.mode == "sponsors":
-            return run_sponsors(args, conn, jurisdiction, pages, refused_pages, scraper_cls)
+            return run_sponsors(args, conn, jurisdiction, pages, refused_pages, scraper_cls, check_owner)
         with conn.cursor(cursor_factory=psycopg2.extras.DictCursor) as cur:
             cur.execute(BILLS_SQL, (jurisdiction, args.session))
             bills = [dict(r) for r in cur.fetchall()]

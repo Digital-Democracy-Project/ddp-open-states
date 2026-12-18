@@ -6,6 +6,7 @@ import csv
 import importlib.util
 import json
 import os
+import shutil
 
 import pytest
 
@@ -492,3 +493,73 @@ def test_two_primes_on_one_page_plan_one_primary_and_report_the_other(tmp_path, 
     out = run(db, p, monkeypatch=monkeypatch, capsys=capsys)
     assert "primary Michael Vose" in out and "primary Bob Lynn" not in out
     assert "would insert 1 sponsor rows" in out and "Bob Lynn: the page names this member prime, the bill already stores" in out
+
+
+# OPEN-1030: the status-page probe's tarball has no summary.json; the bill is named by the file name AND by the page itself.
+def probe_status_name(lsr, ident, sy="2026"):
+    kind, number = ident.split()
+    return (f"page_bill-status-legacy-bs2016-bill-status-aspx-lsr-{lsr}-sy-{sy}-sortoption-txtsessionyear-{sy}"
+            f"-txtbillnumber-{kind}-20{number}.html")
+
+
+def make_probe_pages(tmp_path, files=tuple(PAGES), nested=True, name="extracted"):
+    root = tmp_path / name
+    d = root / "_probe" / "nh" / "bill-pages" if nested else root
+    d.mkdir(parents=True)
+    for f in files:
+        lsr, ident, _ = PAGES[f]
+        (d / probe_status_name(lsr, ident)).write_bytes(open(os.path.join(FIX, f), "rb").read())
+    (root / "bill_0f3e.json").write_text("{}")
+    return str(root if nested else d), d
+
+
+@pytest.mark.parametrize("nested", [True, False])
+def test_probe_named_status_pages_give_the_same_plan_as_the_summary_route(tmp_path, monkeypatch, capsys, nested):
+    by_summary = run(make_db(**USUAL), make_pages(tmp_path), monkeypatch=monkeypatch, capsys=capsys)
+    by_name = run(make_db(**USUAL), make_probe_pages(tmp_path, nested=nested)[0], monkeypatch=monkeypatch, capsys=capsys)
+    lines = lambda out: [ln for ln in out.splitlines() if not ln.startswith("database:")]  # noqa: E731
+    assert lines(by_name) == lines(by_summary) and "would insert 3 sponsor rows for 2 bills" in by_name
+
+
+def test_probe_named_status_pages_commit_the_same_rows_as_the_summary_route(tmp_path, monkeypatch, capsys):
+    a, b = make_db(**USUAL), make_db(**USUAL)
+    run(a, make_pages(tmp_path), *commit_args(tmp_path, 2, 3, name="w1"), monkeypatch=monkeypatch, commit=True,
+        capsys=capsys)
+    run(b, make_probe_pages(tmp_path)[0], *commit_args(tmp_path, 2, 3, name="w2"), monkeypatch=monkeypatch, commit=True,
+        capsys=capsys)
+    shape = lambda db: sorted((r["name"], r["classification"], r["bill_id"]) for r in db.stored().values())  # noqa: E731
+    assert shape(a) == shape(b) and len(b.stored()) == len(a.stored())
+
+
+def test_a_status_page_whose_title_names_another_bill_than_its_file_name_is_refused(tmp_path, monkeypatch, capsys):
+    folder, d = make_probe_pages(tmp_path, files=("HB1036.html", "HB232.html"))
+    path = d / probe_status_name("0456", "HB 1036")
+    path.write_bytes(path.read_bytes().replace(b"<title>HB1036 (2026)", b"<title>HB1037 (2026)"))
+    out = run(make_db(("HB1036.html", "HB232.html")), folder, monkeypatch=monkeypatch, capsys=capsys)
+    assert "the page is for 'HB1037', the bill with LSR 0456 is 'HB 1036'" in out and "1 pages not read" in out
+
+
+def test_a_status_page_with_no_title_is_refused_not_guessed(tmp_path, monkeypatch, capsys):
+    folder, d = make_probe_pages(tmp_path, files=("HB1036.html",))
+    path = d / probe_status_name("0456", "HB 1036")
+    path.write_bytes(path.read_bytes().replace(b"<title>", b"<tytle>").replace(b"</title>", b"</tytle>"))
+    out = run(make_db(("HB1036.html",)), folder, monkeypatch=monkeypatch, capsys=capsys)
+    assert "the page is for None, the bill with LSR 0456 is 'HB 1036'" in out and "would insert 0 sponsor rows" in out
+
+
+def test_a_file_name_that_names_another_bill_than_the_database_holds_for_its_lsr_is_refused(tmp_path, monkeypatch, capsys):
+    folder, d = make_probe_pages(tmp_path, files=("HB1036.html",))
+    (d / probe_status_name("0456", "HB 1036")).rename(d / probe_status_name("0456", "HB 1037"))
+    out = run(make_db(("HB1036.html",)), folder, monkeypatch=monkeypatch, capsys=capsys)
+    assert "the page is for 'HB 1037', the bill with LSR 0456 is 'HB 1036'" in out
+
+
+def test_other_file_names_and_other_years_are_reported_not_read_in_sponsors_mode(tmp_path, monkeypatch, capsys):
+    folder, d = make_probe_pages(tmp_path, files=("HB1036.html",))
+    src = os.path.join(FIX, "HB1036.html")
+    shutil.copy(src, d / "page_other.html")
+    shutil.copy(src, d / probe_status_name("0456", "HB 1036", "2025"))
+    docket = "page_bill-status-legacy-bs2016-bill-docket-aspx-lsr-0456-sy-2026-sortoption-txtsessionyear-2026.html"
+    shutil.copy(src, d / docket)
+    out = run(make_db(("HB1036.html",)), folder, monkeypatch=monkeypatch, capsys=capsys)
+    assert "page_other.html" in out and "expected 2026" in out and "docket-aspx" in out and "3 pages not read" in out
