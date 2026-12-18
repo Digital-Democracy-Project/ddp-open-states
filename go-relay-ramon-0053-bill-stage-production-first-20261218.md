@@ -1,4 +1,4 @@
-# GO RELAY (Ramon's own words, his /go pop-ups in the PM session, 2026-12-18 ~01:25 UTC): migration `data.0053_bill_stage` on RDS, production first, the Mac copy follows by itself
+# GO RELAY (Ramon's own words, his /go pop-ups in the PM session, 2026-12-18 about 01:15 UTC): migration `data.0053_bill_stage` on RDS, production first, the Mac copy follows by itself
 
 This is a relay of Ramon's own answers, quoted. It approves exactly what is named below and nothing else. It is not the PM's own decision.
 
