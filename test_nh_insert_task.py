@@ -45,7 +45,7 @@ def test_pages_of_every_folder_land_flat_in_one_directory_and_nothing_else_is_ex
         "b": {INNER + PAGE % "0020": b"w"}})
     dest = tmp_path / "pages"
     dest.mkdir()
-    assert task.fetch_pages(mem, ["a", "b"], str(dest)) == 3  # the sub-folder page, the json and the other .html are not pages
+    assert task.fetch_pages(mem, ["a", "b"], str(dest)) == 3  # not: a page in a sub-folder, the json, other .html
     assert sorted(os.listdir(dest)) == sorted([PAGE % n for n in ("0001", "0010", "0020")])
     assert mem.asked == ["a/sample.tar.gz", "b/sample.tar.gz"]
 
