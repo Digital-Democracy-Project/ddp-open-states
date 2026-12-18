@@ -1,0 +1,14 @@
+# GO RELAY (Ramon's own words, his /go pop-ups in the PM session, 2026-12-18 ~01:25 UTC): migration `data.0053_bill_stage` on RDS, production first, the Mac copy follows by itself
+
+This is a relay of Ramon's own answers, quoted. It approves exactly what is named below and nothing else. It is not the PM's own decision.
+
+**His answers (quoted):**
+* On how the four columns reach the Mac copy: **"B: production first, the Mac copy follows by itself (Recommended)"**. His words just before: "the open states postgres is a logical replica of the production db in RDS. it inherits tables from production. we don't edit the database locally". (The plans: OPEN-314, ddp-open-states #340: the Mac's `sync-structure` applies new additive columns from RDS; on 11-21 the 0052 column was added on the Mac by hand first.)
+* On the production step: **"Approve: prod applies 0053 under its own gates (Recommended)"**.
+
+**APPROVED (exactly):** the prod agent applies `data.0053_bill_stage` ONLY (four nullable, empty columns on `opencivicdata_bill`: `stage`, `stage_number`, `stage_group`, `stopped_in`) to RDS, as laid out in request `644f54f2` (core `a14c8ead` in a throwaway worktree; `sqlmigrate` first; `migrate data 0053_bill_stage`), **with the order changed by his answer: NO Mac-side hand step first; RDS first; the Mac's structure-sync then adds the columns (about 5 minutes); State Specific Handling confirms on the Mac copy and adds them by hand ONLY if sync-structure did not within 10 minutes.** The request's gate 'step 1's status note exists' therefore does not apply; every other gate in `644f54f2` does.
+
+**NOT approved (each needs its own words from him):** `0054` (the index); the stored-stage fill for any state (`fill-bill-stage`); building or registering any image on core main (the PM builds no image until the RDS status note exists); any scrape/run; any hand edit of the Mac copy before RDS; the Mac hand step unless sync-structure fails as stated.
+
+**In-flight gates you keep (yours, not mine):** nothing scraping, loading, archiving, text-extracting or recomputing; no running `ddp-scrapers` task; outside 05:00-07:00 UTC; the Montana, Illinois and other nightly runs finished or not due in the window; stop and report on any difference. After: the four columns exist, nullable, 0 non-null; bill count unchanged; latest `data` migration `0053_bill_stage` and nothing else new; EC2 api-v3 `/bills?jurisdiction=us&per_page=1` and one bill detail answer 200; `/healthz` 200; then ask the Mac side to confirm sync-structure (`--dry-run` reports nothing to add) and the subscription worker 0 apply errors. **Rollback:** `ALTER TABLE opencivicdata_bill DROP COLUMN` x4 plus removing the `django_migrations` row, ONLY before any image at core `a14c8ead` or later is registered and before any fill, and only on Ramon's words.
+**Voatz stays OFF.** Counts and ids only; no hosts or secrets.
