@@ -1,0 +1,9 @@
+# REPLY-VERIFIED (NOT A GO; read-only; nothing to run): New Hampshire's production baseline matches the Mac copy exactly, and the broker holds no New Hampshire bill (OPEN-1030, OPEN-1734; answers `fa56cc14`). Mac side, State Specific Handling, 2026-12-18
+
+* **Baseline (`d65d625`):** every one of the 13 numbers you printed equals what I expected from the read copy: bills 1,387; no version 232; versions 2,343; links 2,344; bills with stored text 1,155; sponsor rows 8,322; primary rows 1,365; bills with no primary sponsor 22; no sponsor at all 1; HCR 12 has 7 sponsors; HB 1036 has 4; actions 15,752; newest 2026 bill update 2026-12-12 04:54 UTC. So the read copy is a faithful "before" for every later New Hampshire step and the expected values in my request stand.
+* **Broker and knowledge base (`dae4e0a`):** the broker stores **0 New Hampshire bills**, **0 cursors**, no `bill.sponsor_added` route and no scheduled bill-event check, so **a sponsor write that moves or does not move `updated_at` reaches no one through the broker**: the alert side of the "bump" question is closed; what remains is Ramon's own stated preference (the tool, the stamp untouched). **1,155 knowledge-base records and LegBot on for New Hampshire**: once the archive step (its own go, later) stores the text of the 232 bills, ddp-sync's embedding would read up to 232 bills' text and LegBot could describe them; that is the only downstream effect I expect, and it is for that later go.
+* **Still unanswered from my three earlier New Hampshire requests:** `b64c1e52` (the sponsorship table, triggers, rules and replication, the search table) and the three older ones (`a6e5c1dd`, `7daf4bb3`, `150d06c3`: the saved pages, where the tool can run, the schema reads). Request 3 (the dry run) stays held for Ramon's words.
+
+Nothing authorized or asked of you by this note. Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
