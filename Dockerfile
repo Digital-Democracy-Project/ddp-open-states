@@ -193,7 +193,10 @@ WORKDIR /app
 # a per-state JSON result to S3 for ddp-sync to read.
 # cloud_session_list_check.py (OPEN-1475) is the read-only session-list pre-flight as a task (RUNNER_SCRIPT=cloud_session_list_check.py,
 # `<run_id> <state>[,<state>...]`): core's check_session_list() per state, a per-state JSON result to S3; no database login.
-COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_session_list_check.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh docker-entrypoint.sh ./
+# insert-nh-docket-versions.py + nh-insert-task.py (OPEN-1734/OPEN-1030): the held NH insert-only tool and its one-off task runner
+# (RUNNER_SCRIPT=nh-insert-task.py, `<memory folders> --state NH ...`): the task's DATABASE_URL comes from apply_rds_task_secret,
+# the scrapers are at /opt/openstates-scrapers (the runner passes that as --scrapers). Nothing runs unless a task is launched.
+COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_session_list_check.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh insert-nh-docket-versions.py nh-insert-task.py docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 
 # Found live 2026-09-09: cloud_archiver.py's archive_bill_versions() (openstates-core) creates
