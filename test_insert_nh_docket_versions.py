@@ -583,3 +583,21 @@ def test_a_checkout_whose_scraper_class_lacks_the_docket_parser_is_refused_after
     _forget_the_nh_modules(monkeypatch)
     with pytest.raises(SystemExit, match="has no scrape_versions_from_docket"):
         tool.load_scraper(str(tmp_path))
+
+
+def test_the_owner_match_is_on_the_whole_bill_number_not_a_prefix_and_ignores_case_and_spacing(tmp_path, monkeypatch, capsys):
+    d = make_probe_pages(tmp_path, files=PAGES[1:2])  # the page says HB54
+    for ident, ok in (("HB 5", False), ("HB 540", False), ("SB 54", False), ("hb 54", True)):
+        db = make_db(PAGES[1:2])
+        next(iter(db.bills.values()))["identifier"] = ident
+        out = run(db, d, monkeypatch=monkeypatch, capsys=capsys)
+        assert ("would insert 2 versions" in out) == ok, ident
+
+
+def test_a_probe_named_page_whose_two_year_numbers_differ_is_refused(tmp_path, monkeypatch, capsys):
+    d = make_probe_pages(tmp_path, files=PAGES[:1])
+    folder = os.path.join(d, "_probe", "nh", "bill-pages")
+    os.rename(os.path.join(folder, probe_name("0001")), os.path.join(folder, probe_name("0001").replace(
+        "txtsessionyear-2026", "txtsessionyear-2025")))
+    out = run(make_db(PAGES[:1]), d, monkeypatch=monkeypatch, capsys=capsys)
+    assert "expected 2026" in out and "1 pages not read" in out
