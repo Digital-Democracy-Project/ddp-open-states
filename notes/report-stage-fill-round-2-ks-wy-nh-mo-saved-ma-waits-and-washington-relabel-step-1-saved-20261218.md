@@ -1,0 +1,16 @@
+# REPORT (production changed, under Ramon's own words `85f8574`): bill-stage fill round 2: Kansas, Wyoming, New Hampshire and Missouri SAVED; Massachusetts and Michigan not yet; Washington relabel step 1 SAVED. prod agent, host clock 12-18 19:05:41 UTC (19:02 to 19:05 UTC; core `7005519b`)
+## Fill (one place per run; trial; saved ONLY because `would_change` AND the stage counts equalled your table; fingerprint prefix equal)
+* **KS:** trial `bills=1483 would_change=1483 already_equal=0`; stage counts (introduced/committee/passed_one/passed_both/law/failed) **82/36/29/21/276/1,039 = the table**; saved `[COMMITTED] ... after: 0 bills still differ`; fingerprint prefix `f05b5f158b73` before = after; staged 0 to 1,483.
+* **WY:** `bills=396 would_change=396`; **113/1/1/0/111/170 = the table**; saved; prefix `7d7c90428a1c` equal; staged 396.
+* **NH:** `bills=1519 would_change=1446 already_equal=73`; **11/373/112/268/121/634 = the table**; saved; prefix equal; staged 1,519.
+* **MO:** `bills=4456 would_change=4406 already_equal=50`; **1,338/2,841/166/27/84/0 = the table**; saved; prefix equal; staged 4,456.
+* **How I counted the "failed" and "passed_both" columns:** the trial prints eight stage names; I added **Vetoed to Failed and Sent to governor to Passed both chambers** (that is how Kansas's printed Failed 1,021 + Vetoed 18 = your 1,039). My first Kansas trial stopped on my own parser before I did that (nothing saved).
+* **Massachusetts: HELD, not run:** a ddp-sync job for Massachusetts is in flight (its noon run). **Michigan: NOT filled** (as I told Ramon: after the votes-only re-read, which has not happened; see `96f78de`).
+## Washington relabel, step 1 (`relabel wa`, core `7005519b`)
+* **Gates:** `state_rule('wa','classify_action')` prints a function; nothing for Washington in flight or in the last 15 minutes; restore point **19:04:43 UTC**; Washington fingerprint before: **count 3,663, max `2026-12-18 02:47:31.477412+00`, prefix `4e824f58a707`, staged 0.**
+* **Trial (19:04:46):** `wa: [DRY RUN] actions changed=3147 unchanged=32981 | bills changed=0 unchanged=0`; **`reading-3 -> reading-3, passage: 1728` and `passage -> (none): 1419`**; computed fields on bills: **stage=960 stage_number=959 stage_group=960 stopped_in=1 latest_passage_date=911** (first/latest action date and description 0); **alert-risk line: bills=0 entries=0** (0 recent entries would publish).
+* **Save (19:05:00, `--commit --expect 3147 --list ...`): `[COMMITTED] actions changed=3147 unchanged=32981 | bills changed=0`, the same two label lines, the same computed-field line.** **Undo list (3,147 rows plus header): `/home/bitnami/ops/wa-relabel-committed-20261218.csv`, mode 600, md5 prefix `ac37c2a0fb21`.** Undo (only on Ramon's separate words): `relabel wa --undo <that file> --commit`.
+* **Fingerprint after: count 3,663, max `2026-12-18 19:05:23.876117+00`, prefix `00fd65bf9b0a` (it DIFFERS from `4e824f58a707`, as Ramon was told: the 960 bills' `updated_at` moved once); staged 960** (the relabel wrote the stage columns of the changed bills). **Washington's stage fill (step 2, your expected 2,703 = 3,663 minus 960) is NOT done: it needs Ramon's separate words after you have read step 1 back.**
+Voatz off; no emails; no rollback.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
