@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import shutil
+import sys
 
 import pytest
 
@@ -474,3 +475,129 @@ def test_a_failure_during_commit_says_the_outcome_is_unknown_not_nothing_written
     msg = str(exc.value.code)
     assert "outcome is UNKNOWN" in msg and "before any retry" in msg and "nothing written" not in msg
     assert (tmp_path / "wayback.partial").exists()
+
+
+# OPEN-1734: the probe's tarballs hold no summary.json; the pages are told apart by their file names.
+def probe_name(lsr, sy="2026"):
+    return f"page_bill-status-legacy-bs2016-bill-docket-aspx-lsr-{lsr}-sy-{sy}-sortoption-txtsessionyear-{sy}.html"
+
+
+def make_probe_pages(tmp_path, files=PAGES, nested=True, name="extracted"):
+    root = tmp_path / name
+    d = root / "_probe" / "nh" / "bill-pages" if nested else root
+    d.mkdir(parents=True)
+    for fixture, lsr, _ in files:
+        shutil.copy(os.path.join(FIX, fixture), d / probe_name(lsr))
+    (root / "bill_0f3e.json").write_text("{}")  # the tarball's own bill object: never read as a page
+    return str(root if nested else d)
+
+
+@pytest.mark.parametrize("nested", [True, False])
+def test_probe_named_pages_work_without_a_summary_in_the_extracted_folder_or_the_bill_pages_folder(
+        tmp_path, monkeypatch, capsys, nested):
+    db = make_db()
+    out = run(db, make_probe_pages(tmp_path, nested=nested), monkeypatch=monkeypatch, capsys=capsys)
+    assert "NH 2026 HB 54 (LSR 0010): would insert 2 versions with 4 links" in out
+    assert ("would insert 8 versions with 16 links for 4 bills; 0 bills with no link; 0 pages not read; "
+            "0 bills skipped (already have versions)") in out
+    assert db.versions == {} and db.committed == 0
+
+
+def test_probe_named_pages_commit_the_same_rows_as_the_summary_route(tmp_path, monkeypatch, capsys):
+    by_summary, by_name = make_db(), make_db()
+    run(by_summary, make_pages(tmp_path), *commit_args(tmp_path, 4, 8, 16, name="wb1"), monkeypatch=monkeypatch,
+        commit=True, capsys=capsys)
+    run(by_name, make_probe_pages(tmp_path), *commit_args(tmp_path, 4, 8, 16, name="wb2"), monkeypatch=monkeypatch,
+        commit=True, capsys=capsys)
+    shape = lambda db: sorted((v[1], db.bills[v[2]]["identifier"]) for v in db.versions.values())  # noqa: E731
+    assert shape(by_name) == shape(by_summary) and len(by_name.links) == len(by_summary.links) == 16
+    urls = lambda db: {ln[2] for ln in db.links.values()}  # noqa: E731
+    assert urls(by_name) == urls(by_summary)  # the rebuilt address changes no link
+
+
+def test_a_probe_named_page_that_names_another_bill_than_the_lsr_is_refused_not_guessed(tmp_path, monkeypatch, capsys):
+    db = make_db()
+    # the file says LSR 0010, the page says HB54
+    next(b for b in db.bills.values() if b["lsr"] == "0010")["identifier"] = "HB 99"
+    out = run(db, make_probe_pages(tmp_path), *commit_args(tmp_path, 3, 6, 12), monkeypatch=monkeypatch, commit=True,
+              capsys=capsys)
+    assert "the page is for 'HB54', the bill with LSR 0010 is 'HB 99'" in out and "1 pages not read" in out
+    assert not any(v[2] == next(i for i, b in db.bills.items() if b["lsr"] == "0010") for v in db.versions.values())
+
+
+def test_a_probe_named_page_that_does_not_say_which_bill_it_is_for_is_refused(tmp_path, monkeypatch, capsys):
+    d = make_probe_pages(tmp_path, files=PAGES[:2])
+    path = os.path.join(d, "_probe", "nh", "bill-pages", probe_name("0001"))
+    text = open(path, encoding="utf-8").read()
+    open(path, "w", encoding="utf-8").write(text.replace("Official Docket of", "Docket of"))
+    out = run(make_db(PAGES[:2]), d, monkeypatch=monkeypatch, capsys=capsys)
+    assert "the page is for None, the bill with LSR 0001 is 'HB 561'" in out
+    assert "would insert 2 versions with 4 links for 1 bills" in out
+
+
+def test_probe_folder_files_that_are_not_the_probes_docket_pages_are_reported_not_read(tmp_path, monkeypatch, capsys):
+    d = make_probe_pages(tmp_path, files=PAGES[:2])
+    folder = os.path.join(d, "_probe", "nh", "bill-pages")
+    src = os.path.join(FIX, "live_HB54_lsr0010.html")
+    shutil.copy(src, os.path.join(folder, "page_other.html"))  # a name that is not the probe's
+    shutil.copy(src, os.path.join(folder, probe_name("0010", "2025")))  # last year's
+    out = run(make_db(PAGES[:2]), d, monkeypatch=monkeypatch, capsys=capsys)
+    assert "page_other.html" in out and "expected 2026" in out and "2 pages not read" in out
+    assert "would insert 3 versions with 6 links for 2 bills" in out
+
+
+def test_sponsors_mode_still_needs_a_summary_because_the_status_address_names_the_bill(tmp_path):
+    with pytest.raises(SystemExit, match="sponsors mode needs a summary.json"):
+        tool.read_pages(make_probe_pages(tmp_path, nested=False), "2026", "sponsors")
+
+
+def _forget_the_nh_modules(monkeypatch):
+    for name in ("nh", "nh.bills", "nh.events", "nh.legacyBills", "nh.actions"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+
+
+def test_without_feedparser_the_parser_still_loads_and_anything_that_uses_feedparser_fails_loudly(monkeypatch):
+    _forget_the_nh_modules(monkeypatch)
+    monkeypatch.setitem(sys.modules, "feedparser", None)  # "not installed"
+    cls = tool.load_scraper(SCRAPERS)
+    html = open(os.path.join(FIX, "live_HB54_lsr0010.html"), "rb").read()
+    assert [n for n, _ in tool.parse_versions(cls, "0010", "2026", html)] == ["Introduced", "Ought to Pass"]
+    with pytest.raises(ImportError, match="feedparser is not installed"):
+        sys.modules["feedparser"].parse(b"")
+
+
+def test_another_missing_module_is_named_in_the_refusal(monkeypatch):
+    _forget_the_nh_modules(monkeypatch)
+    monkeypatch.setitem(sys.modules, "pytz", None)
+    with pytest.raises(SystemExit, match="needs the Python module 'pytz'"):
+        tool.load_scraper(SCRAPERS)
+
+
+def test_a_checkout_whose_scraper_class_lacks_the_docket_parser_is_refused_after_the_import(tmp_path, monkeypatch):
+    nh = tmp_path / "scrapers" / "nh"
+    nh.mkdir(parents=True)
+    (nh / "__init__.py").write_text("")
+    (nh / "bills.py").write_text("# docket-table\nclass NHBillScraper:\n    def docket_url(self, lsr, session):\n"
+                                 "        return ''\n")
+    _forget_the_nh_modules(monkeypatch)
+    with pytest.raises(SystemExit, match="has no scrape_versions_from_docket"):
+        tool.load_scraper(str(tmp_path))
+
+
+def test_the_owner_match_is_on_the_whole_bill_number_not_a_prefix_and_ignores_case_and_spacing(tmp_path, monkeypatch, capsys):
+    d = make_probe_pages(tmp_path, files=PAGES[1:2])  # the page says HB54
+    for ident, ok in (("HB 5", False), ("HB 540", False), ("SB 54", False), ("hb 54", True)):
+        db = make_db(PAGES[1:2])
+        next(iter(db.bills.values()))["identifier"] = ident
+        out = run(db, d, monkeypatch=monkeypatch, capsys=capsys)
+        assert ("would insert 2 versions" in out) == ok, ident
+
+
+def test_a_probe_named_page_whose_two_year_numbers_differ_is_refused(tmp_path, monkeypatch, capsys):
+    d = make_probe_pages(tmp_path, files=PAGES[:1])
+    folder = os.path.join(d, "_probe", "nh", "bill-pages")
+    os.rename(os.path.join(folder, probe_name("0001")), os.path.join(folder, probe_name("0001").replace(
+        "txtsessionyear-2026", "txtsessionyear-2025")))
+    out = run(make_db(PAGES[:1]), d, monkeypatch=monkeypatch, capsys=capsys)
+    assert "expected 2026" in out and "1 pages not read" in out
