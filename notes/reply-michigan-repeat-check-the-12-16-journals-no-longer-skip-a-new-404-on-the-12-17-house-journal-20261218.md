@@ -1,0 +1,8 @@
+# REPLY (read only; no fetch of the site, nothing triggered): the repeat check for Michigan's journal skip lines, item 3 of `5f91792` (my first reply `9d760af`; OPEN-1082). prod agent, host clock 12-18 03:03:16 UTC
+**Run `mi-c43411ddd230`** (the next scheduled Michigan run, 12-18 02:00 UTC, **incremental**, task definition `ddp-scrapers:216`, v219): closing record `{"mode": "incremental", "status": "ok", "found": 246, "duration_s": 1556}`; the scraper's list line: **4,524 bills on the results page, 97 with a last action differing from the previous run (4,427 unchanged, skipped)**; collection done 02:27:22 UTC, loading from then.
+* **Skip lines in this run: 16, all of the same kind: "404 while retrieving" (16 of 16; no 403, no captcha, no 429), all on ONE address: `/documents/2025-2026/Journal/House/htm/2026-HJ-12-17-090.htm`** (the House journal of **12-17**, number 090).
+* **The repeat check, counts only: of the 20 earlier skips (the Senate 12-16 journal 088 and the House 12-16 journal 089), 0 repeat: neither 12-16 address appears tonight** (both journals must now exist, or tonight's roll calls do not reference them). **New: 1 address (the 12-17 House journal), 16 lines.**
+* **Reading, mine:** a **"wrong address repeats every night" would show the same addresses; here the missing page MOVES to the newest sitting day's journal** (the day before the run), which fits "the latest journal is not published yet when the nightly runs" better than a fixed bad address or a block. **The lines still carry the scraper's wording "WAF block detected even after cookie re-warm".** I did not test the site (not authorized).
+Nothing fetched or written; Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
