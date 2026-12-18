@@ -2096,7 +2096,8 @@ functions, layered on top of the ordering work above rather than changing it.
   the memory bucket, puts its `_probe/nh/bill-pages/page_*.html` into one folder (a page name in two folders is refused), gets
   `DATABASE_URL` from `cloud_collector.apply_rds_task_secret()` (only the `ddp-scrapers-db` family carries the login; do not add a
   second DSN builder) and calls the tool's `main()` with `--pages` and `--scrapers /opt/openstates-scrapers` set. Without `--commit` the
-  tool is a dry run in a read-only database session. It adds nothing to what the tool does.
+  tool is a dry run in a read-only database session. It adds nothing to what the tool does. With `--commit` the tool's way-back folder (`--list`, chosen by the runner when absent) is uploaded to the memory bucket under
+  `nh-insert-wayback/<YYYYMMDD>/<run id>/` when the tool ends, however it ends; a failed upload fails the task (exit 3, `WAY-BACK NOT SAVED`).
 - **`audit-motion-texts.py`** (repo root) — read-only report: every distinct `(motion_text,
   classification)` pair per jurisdiction with vote/pass/fail counts, written to
   `motion-text-audit/<jurisdiction>.md`. Use this to find motion text patterns the YAML config

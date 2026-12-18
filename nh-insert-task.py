@@ -11,13 +11,19 @@ nothing to what the tool does: without --commit the tool is a dry run in a read-
 Usage:  python3 nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...     (no --pages / --scrapers: they are set here)
   FOLDER: a probe's folder in MEMORY_BUCKET holding sample.tar.gz; only its `_probe/nh/bill-pages/page_*.html` are read.
   The same page file name in two folders is refused (the folders must not overlap).
-Exit: 2 = could not set up (nothing run); otherwise the tool's own exit status.
+With --commit the tool's way-back folder (--list; this runner picks /tmp/nh-wayback-<run id> when none is given) is uploaded
+to MEMORY_BUCKET under nh-insert-wayback/<YYYYMMDD>/<run id>/ when the tool ends, however it ends (the task's disk is thrown
+away, so the undo list would be lost). A dry run uploads nothing. If the upload fails the task FAILS (exit 3, "WAY-BACK NOT
+SAVED"), even when the commit succeeded: the rows are then written with no undo file; the printed lines are the record.
+Exit: 2 = could not set up (nothing run); 3 = way-back not saved; otherwise the tool's own exit status.
 """
+import datetime
 import importlib.util
 import os
 import sys
 import tarfile
 import tempfile
+import uuid
 
 import boto3
 
@@ -51,6 +57,43 @@ def fetch_pages(memory, folders, dest):
     return len(names)
 
 
+def upload_wayback(memory, directory, key_prefix):
+    """Upload every file of the way-back folder (and of its .partial twin, which the tool leaves if the commit's outcome is
+    unknown); returns (files, bytes). Raises if any upload fails. An absent folder means the tool wrote nothing: (0, 0)."""
+    files = total = 0
+    for folder in (directory, f"{directory}.partial"):
+        if not os.path.isdir(folder):
+            continue
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if os.path.isfile(path):
+                tag = ".partial" if folder.endswith(".partial") else ""
+                memory.store(path, f"{key_prefix}/{name}{tag}")
+                files += 1
+                total += os.path.getsize(path)
+    return files, total
+
+
+def save_wayback(memory, directory, key_prefix):
+    """True when the way-back is saved (or there was nothing to save); False, loudly, when it is not."""
+    try:
+        files, total = upload_wayback(memory, directory, key_prefix)
+    except Exception as err:  # noqa: BLE001 -- any failure to save is the same loud answer
+        print(f"WAY-BACK NOT SAVED ({type(err).__name__}): if the tool committed, the rows ARE written and there is no undo "
+              "file; the tool's printed per-bill lines in this log are the record of what was added", file=sys.stderr)
+        return False
+    print(f"way-back uploaded: {files} files, {total} bytes, key prefix {key_prefix}")
+    return True
+
+
+def with_wayback_dir(args, run_id):
+    """(tool args, the way-back directory) for a --commit run: the caller's --list, or one chosen here."""
+    if "--list" in args and args.index("--list") + 1 < len(args):
+        return args, args[args.index("--list") + 1]
+    directory = f"/tmp/nh-wayback-{run_id}"
+    return [*args, "--list", directory], directory
+
+
 def main(argv):
     if len(argv) < 2 or argv[0].startswith("-"):
         print("usage: nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...", file=sys.stderr)
@@ -71,10 +114,19 @@ def main(argv):
             spec = importlib.util.spec_from_file_location("insert_nh", os.path.join(HERE, "insert-nh-docket-versions.py"))
             tool = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(tool)
+            args, wayback = argv[1:], None
+            run_id = os.environ.get("RUN_ID") or f"{datetime.datetime.utcnow():%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
+            if "--commit" in args:
+                args, wayback = with_wayback_dir(args, run_id)
+            code = 0
             try:
-                tool.main([*argv[1:], "--pages", pages, "--scrapers", SCRAPERS])
+                tool.main([*args, "--pages", pages, "--scrapers", SCRAPERS])
             except SystemExit as err:
-                return err.code if isinstance(err.code, int) else (print(err.code, file=sys.stderr) or 1)
+                code = err.code if isinstance(err.code, int) else (print(err.code, file=sys.stderr) or 1)
+            finally:  # also when the tool died after writing: the list is most needed then
+                saved = wayback is None or save_wayback(
+                    memory, wayback, f"nh-insert-wayback/{datetime.datetime.utcnow():%Y%m%d}/{run_id}")
+            return code if saved else (code or 3)
     except (RuntimeError, ValueError, OSError, tarfile.TarError) as err:
         print(f"ERROR: {type(err).__name__}: {err}", file=sys.stderr)
         return 2
