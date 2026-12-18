@@ -216,4 +216,37 @@ def test_a_partial_folder_left_by_an_unknown_commit_outcome_is_uploaded_too(tmp_
            "    open(os.path.join(d, 'undo.sql'), 'w').write('DELETE;')\n"
            "    raise SystemExit('the outcome is UNKNOWN')\n")
     code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
-    assert code == 1 and [k.rsplit("/", 1)[1] for k in store.stored] == ["undo.sql.partial"]
+    assert code == 1 and [k.rsplit("/", 1)[1] for k in store.stored] == ["undo.sql"] and "/partial/" in list(store.stored)[0]
+
+
+def test_a_run_that_reports_success_but_left_no_undo_file_fails_the_task(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = "def main(argv):\n    print('INSERTED')\n"  # claims success, writes no way-back folder
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 3 and "WAY-BACK NOT SAVED" in capsys.readouterr().err
+
+
+def test_a_normal_file_and_a_partial_file_of_the_same_name_do_not_share_a_key(tmp_path, monkeypatch):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = ("import os\n"
+           "def main(argv):\n"
+           "    d = argv[argv.index('--list') + 1]\n"
+           "    for folder in (d, d + '.partial'):\n"
+           "        os.makedirs(folder)\n"
+           "        open(os.path.join(folder, 'undo.sql'), 'w').write(folder)\n")
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 0 and len(store.stored) == 2
+
+
+def test_a_link_in_the_way_back_folder_is_not_followed(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = WRITES + "    os.symlink('/etc/hosts', os.path.join(d, 'evil.csv'))\n"
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 3 and "evil.csv" not in "".join(store.stored)
+
+
+def test_an_unsafe_run_id_is_replaced_not_used_in_a_path_or_key(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    code = run_main(tmp_path, monkeypatch, WRITES, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store,
+                    run_id="../../x")
+    assert code == 0 and not any(".." in k for k in store.stored)

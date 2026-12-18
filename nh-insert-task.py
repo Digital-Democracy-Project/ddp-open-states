@@ -20,6 +20,7 @@ Exit: 2 = could not set up (nothing run); 3 = way-back not saved; otherwise the 
 import datetime
 import importlib.util
 import os
+import re
 import sys
 import tarfile
 import tempfile
@@ -66,18 +67,23 @@ def upload_wayback(memory, directory, key_prefix):
             continue
         for name in sorted(os.listdir(folder)):
             path = os.path.join(folder, name)
+            if os.path.islink(path):
+                raise OSError(f"{name} in the way-back folder is a link")
             if os.path.isfile(path):
-                tag = ".partial" if folder.endswith(".partial") else ""
-                memory.store(path, f"{key_prefix}/{name}{tag}")
+                sub = "partial/" if folder.endswith(".partial") else ""
+                memory.store(path, f"{key_prefix}/{sub}{name}")
                 files += 1
                 total += os.path.getsize(path)
     return files, total
 
 
-def save_wayback(memory, directory, key_prefix):
-    """True when the way-back is saved (or there was nothing to save); False, loudly, when it is not."""
+def save_wayback(memory, directory, key_prefix, committed=False):
+    """True when the way-back is saved (or there was nothing to save); False, loudly, when it is not. `committed`: the
+    tool ended with success, so a way-back folder holding undo.sql MUST exist."""
     try:
         files, total = upload_wayback(memory, directory, key_prefix)
+        if committed and not os.path.isfile(os.path.join(directory, "undo.sql")):
+            raise OSError("no undo.sql in the way-back folder of a run that reported success")
     except Exception as err:  # noqa: BLE001 -- any failure to save is the same loud answer
         print(f"WAY-BACK NOT SAVED ({type(err).__name__}): if the tool committed, the rows ARE written and there is no undo "
               "file; the tool's printed per-bill lines in this log are the record of what was added", file=sys.stderr)
@@ -115,7 +121,9 @@ def main(argv):
             tool = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(tool)
             args, wayback = argv[1:], None
-            run_id = os.environ.get("RUN_ID") or f"{datetime.datetime.utcnow():%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
+            run_id = os.environ.get("RUN_ID", "")
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", run_id) or run_id.startswith("."):
+                run_id = f"{datetime.datetime.utcnow():%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
             if "--commit" in args:
                 args, wayback = with_wayback_dir(args, run_id)
             code = 0
@@ -125,7 +133,7 @@ def main(argv):
                 code = err.code if isinstance(err.code, int) else (print(err.code, file=sys.stderr) or 1)
             finally:  # also when the tool died after writing: the list is most needed then
                 saved = wayback is None or save_wayback(
-                    memory, wayback, f"nh-insert-wayback/{datetime.datetime.utcnow():%Y%m%d}/{run_id}")
+                    memory, wayback, f"nh-insert-wayback/{datetime.datetime.utcnow():%Y%m%d}/{run_id}", committed=code == 0)
             return code if saved else (code or 3)
     except (RuntimeError, ValueError, OSError, tarfile.TarError) as err:
         print(f"ERROR: {type(err).__name__}: {err}", file=sys.stderr)
