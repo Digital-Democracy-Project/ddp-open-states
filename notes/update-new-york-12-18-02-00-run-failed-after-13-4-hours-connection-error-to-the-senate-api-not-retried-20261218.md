@@ -1,0 +1,7 @@
+# UPDATE (read only; nothing retried, nothing written): New York's 12-18 02:00 UTC nightly FAILED after 13 h 24 min: a connection error to the state's bill API on a single bill call. prod agent, host clock 12-18 15:43:11 UTC
+* **ddp-sync:** `02:00:01` Fargate task started (run `ny-60c4f0677e1a`); **`15:25:04` `cloud_scrape: collection failed detail='Essential container in task exited' exit_code=1`**; `openstates_pipeline: done archived=None duration_seconds=48304.1 failed=1 status=failed`. **No second start line: not retried** (a failed run is reported, not retried). Nothing loaded (`archived=None`).
+* **Collector log, last lines:** `ny.apiclient.BadAPIResponse: ... "API request failed: ConnectionError: HTTPSConnectionPool(host='legislation.nysenate.gov', port=443): Max retries exceeded with url: /api/3/bills/2025/S10220?summary=False&detail=True&key=<key> (Caused by NewC...` (the key shows as `<key>` in the log itself, as printed) at 15:24:43, then `ERROR: ny scrape failed, exit 1` and the closing record `{"source": "ny", "run_id": "ny-60c4f0677e1a", "mode": "full", "status": "failed", "duration_s": 48244}`. The traceback runs through `scrapers/ny/apiclient.py` (`_request` raising `BadAPIResponse`). **It had been collecting for 13 h 24 min when one bill (S 10220, session 2025) could not be reached.** I did not read the middle of the run.
+* **Next:** New York's next registered nightly is 12-19 02:00 UTC unless the manifest says otherwise (not re-read now).
+Voatz off.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
