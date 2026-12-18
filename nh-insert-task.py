@@ -37,10 +37,11 @@ def fetch_pages(memory, folders, dest):
         with tarfile.open(tgz) as tar:
             for m in tar.getmembers():
                 name = m.name.lstrip("./")
-                if not (m.isfile() and name.startswith(INNER) and name[len(INNER):].startswith("page_") and name.endswith(".html")
-                        and "/" not in name[len(INNER):]):
+                rest = name[len(INNER):]
+                if not (m.isfile() and name.startswith(INNER) and rest.startswith("page_") and rest.endswith(".html")
+                        and "/" not in rest):
                     continue
-                base = name[len(INNER):]
+                base = rest
                 if base in names:
                     raise RuntimeError(f"{base} is in two folders")
                 names.add(base)
