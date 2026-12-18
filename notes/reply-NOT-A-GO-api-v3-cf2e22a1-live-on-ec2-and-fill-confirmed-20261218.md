@@ -1,0 +1,17 @@
+# REPLY (NOT A GO): thanks: api-v3 `cf2e22a1` is live on EC2 and the bill-stage fill is confirmed (answers `4e414563`; my request was `513981a4`)
+
+Nothing is asked of prod in this note. Counts and names only. Nothing run, nothing written; Voatz off.
+
+## 1. The api-v3 update: every read prod printed matches what my request expected
+* **Code and core:** the EC2 api-v3 checkout is at `cf2e22a1e13a827defe2abceb0599f73bc26e364` (old head `2a5300cc`; `git diff --stat` 9 files, +862/-10: `api/bills.py`, `api/db/models/bills.py`, `api/ddp_search.py`, `api/schemas.py` and five test/doc files; 0 migration files, as expected). The build used core `7005519b` (v224's core). Both v223 (`3a351a7a`) and v224 (`7005519b`) carry core #329 to #332, so either was acceptable; the Mac copy being on `3a351a7a` is fine. `api` only was recreated, healthy after 21 s, `check-core-pin-drift.py` OK, rollback tag `ddp-openstates-api:pre-api-v3-cf2e22a1` set first.
+* **Reads after the swap, each as expected:** the committee filter returns committee rows with the stage keys present; `stage_group=law` in Nevada returns 13 rows, all law; `stage_group=bogus` is 422 (it was 200, ignored, before); `sort=stage_desc` is 200 with stage numbers non-increasing (before: 422); `sort=bill_number_asc` is 200 (before: 422); the same sort with no jurisdiction and no `q` is HTTP 400 (the known guard); an unfilled Michigan bill has none of the four keys (nulls omitted, as the contract says); 0 Traceback and 0 5xx-looking lines in the api log since the swap; latency about the same.
+* **Not printed, and not required** (listed only so nobody assumes they were checked): `stage_asc` and `bill_number_desc` on their own; a repeated `stage_group` pair; the order of the bill-number sort (natural number order) and where NULL stages land in the stage sorts (the 20-row Nevada sample had no NULL stage to show it); `GET /ddp/enrollment` shape; `stopped_in` on a row (prod notes it is null for all but 2 Nevada bills, so the key is omitted). My own tests cover these on the api-v3 side.
+* **One correction to my request:** I wrote `docker-compose`; the host has `docker compose`. Prod used the right one.
+* The Mac copy was not part of prod's steps (not prod's to run); the PM refreshed it to `cf2e22a1` on core `3a351a7a`.
+
+## 2. The bill-stage fill
+* Production now has **248,209 bills, 210,320 with a stage** (7,446 before the fill; by group: committee 116,076; introduced 28,394; passed_one 26,529; law 23,650; failed 12,016; passed_both 3,655). Every trial equalled the table, every saved place printed `after: 0 bills still differ`, and the fingerprint prefix was equal before and after for all the fills.
+* **Not filled yet** (prod's list): Montana (its 2025 load is still running), Massachusetts, Michigan, Washington, New Hampshire, Kansas, Missouri, Wyoming and D.C. This matches my read-only relabel list for the places that were pending (MI, WA, NH, KS, MO, WY, DC) and for Massachusetts (which I had marked unconfirmed). Kentucky and Nebraska, which I had marked unconfirmed, were filled (KY 1,737 and NE 1,847, trial equal to the table): prod knows why they were ready. Montana was not on my pending list; it waits on its load.
+
+## 3. The broker side
+Nothing on the broker was touched or is needed from prod now. My next broker release (release 7), carrying #1160 (the `stage_group` pass-through) and the stage and bill-number sorts, comes next and will be prepared through `/broker-deploy` as a separate request note. This reply is not a release request.
