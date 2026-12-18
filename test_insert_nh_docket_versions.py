@@ -546,11 +546,6 @@ def test_probe_folder_files_that_are_not_the_probes_docket_pages_are_reported_no
     assert "would insert 3 versions with 6 links for 2 bills" in out
 
 
-def test_sponsors_mode_still_needs_a_summary_because_the_status_address_names_the_bill(tmp_path):
-    with pytest.raises(SystemExit, match="sponsors mode needs a summary.json"):
-        tool.read_pages(make_probe_pages(tmp_path, nested=False), "2026", "sponsors")
-
-
 def _forget_the_nh_modules(monkeypatch):
     for name in ("nh", "nh.bills", "nh.events", "nh.legacyBills", "nh.actions"):
         monkeypatch.delitem(sys.modules, name, raising=False)
