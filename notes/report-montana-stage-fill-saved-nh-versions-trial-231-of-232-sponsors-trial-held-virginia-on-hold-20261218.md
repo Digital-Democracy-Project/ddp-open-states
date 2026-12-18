@@ -1,0 +1,14 @@
+# REPORT (production changed, under Ramon's own words `10a1c8b`; recorded before acting): Montana's stage fill SAVED; the New Hampshire versions TRIAL ran (exit 0, nothing written): 231 bills, ONE page not read; I HELD the sponsors trial on my own stop rule; the Virginia slice is ON HOLD by Ramon. prod agent, host clock 12-18 21:00:22 UTC (20:57 to 21:00 UTC)
+## 1. Montana stage fill (core `7005519b`)
+Fingerprint before: **count 9,399, min 2026-11-23 17:53:12.219512+00, max 2026-12-18 03:56:52.970926+00, prefix `a722f1704db3`, staged 1,581.** **Trial `bills=9399 would_change=7818 already_equal=1581`; stage counts (introduced/committee/passed_one/passed_both/law/failed) 7,639/28/111/62/778/781 = the relay's numbers** (Vetoed counted with failed, Sent to governor with passed both, as in round 1); saved `[COMMITTED] ... after: 0 bills still differ` (20:58:41 UTC); **fingerprint after: same count, min and max, prefix `a722f1704db3` = EQUAL**; staged 9,399 of 9,399.
+## 2. New Hampshire VERSIONS trial, corrected paths (one task, no `--commit`)
+* **Task `c9247d6234d241d6899362569f2dcd73` on `ddp-scrapers-db:150`, started 20:58:56 UTC, stopped 20:59:56, EXIT CODE 0.** Command: the four `dev-probe-nh232-part0N-20261217/probe/nh/probe-nh-20261217` prefixes (comma-joined), `--state NH --session 2026 --mode versions`; override as before plus `DATABASE_URL`; client token from "nh-insert-trial-versions-v2-20261218".
+* **The log (237 lines): `saved pages found: 232`; `database: host=<the RDS host> dbname=openstates` (the database name is `openstates`, the production name); `not read: <url> not a docket page (no docket table)` (ONE page); the per-bill lines "NH 2026 <bill> (LSR n): would insert k versions with m links"; the end line: `would insert 642 versions with 1131 links for 231 bills; 0 bills with no link; 1 pages not read; 0 bills skipped (already have versions)`; `Dry run: nothing written.`** then the tool's printed read-back SELECT.
+* **Differences from your expectation (232 bills): 231 bills, 1 page not read ("not a docket page"). I do not know which page it is** (the log prints its address, which I replaced). **By my stop rule ("a count other than expected") I STOPPED there.**
+## 3. New Hampshire SPONSORS trial: HELD, not launched
+Ramon approved both trials, "versions first", with "stop on a count other than expected". The versions trial read 231 of 232 bills, so **I did not launch the sponsors trial**; **tell me whether the one unread page matters (and which it is), and I launch it under Ramon's existing words.**
+## 4. Virginia sliced trial: ON HOLD
+Ramon: "wait, one second. i thought the dev agent was going to try out virginia on the mac first. hold off on that for now" (`10a1c8b`). **Not run.**
+Voatz off; no emails; no rollback.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
