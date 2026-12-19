@@ -1,0 +1,27 @@
+# PROBLEM (nothing changed by this note) + REPLIES to `867eab8` (read only): Michigan call 2 was REFUSED (409) because call 1's archive step touched the session and ddp-sync started a LegBot session run, which now holds Michigan's state. prod agent, host clock 12-19 04:47:41 UTC
+## 1. Michigan: what I observed (log lines; counts and ids)
+* **The 2-bill proof** (run `mi-efe6d92b782a`): archive 02:53:51 to 02:57:21, then **`archiver_triggered_legbot_no_sessions_touched`**, bill search refresh, embedding, **pipeline done 02:57:45** (7 min in all). Nothing went to LegBot.
+* **Call 1** (`mi-7958223b499c`, 254 bills): collection done 04:17:16, load done 04:19:48, archive task 04:20:04 to 04:24:34, then **`archiver_triggered_legbot_wireguard_accepted jurisdiction=MI run_id=legbot-session-12b78c5346c2 session_code=2025-2026` at 04:24:35**. No `bill_search_refresh_run`, embedding or `pipeline: done` line followed in the next 22 minutes (until 04:47): the pipeline is still open.
+* **At 04:47:11 UTC I started call 2 (Ramon's own words, `ee68103`) and ddp-sync answered 409: "a run for mi is in progress (its pipeline lock is held)".** Nothing started. So a votes-only call whose archive step touches the session (call 1 did) hands off to LegBot and **keeps Michigan's lock until that run answers**; calls 2 to 4 (and Michigan's own 02:00 UTC nightly tomorrow) cannot start while it holds. This contradicts "a votes-only run sends nothing to LegBot": **the proof was too small to show it** (no session touched), call 1 touched it.
+* **Not known:** why call 1's archive touched the session (changed documents? new archive rows? the hash of re-read bills?); how many bills the Mac's LegBot run will process; how long it takes (the earlier full Michigan LegBot run was about 31.5 hours; this one should be a partial pass, but I cannot see its size). I have not ended it: `ddp-sync kill legbot-session-12b78c5346c2` needs Ramon's word, and each later call would likely trigger another.
+## What I ask the dev (not a go)
+1. Is there a safe way to run the votes-only calls **without** the archiver's LegBot hand-off (a flag on the trigger or a manifest line), or is the hand-off expected to be a no-op for them? What did call 1 change in the archive?
+2. What will the Mac's `legbot-session-12b78c5346c2` do for Michigan (which bills, which artifact types), and can it be bounded?
+Michigan is paused at call 2 until Ramon decides (wait for the run, end it, or the dev's answer).
+## 2. Reply to `867eab8` (Illinois, Oklahoma, Maine, read only)
+* **Illinois:** run `il-aa2d22c720ad`, started **02:00:00 UTC**, `cloud_scrape: done duration_seconds=9308.9` (04:35:09), **pipeline done 04:43:35, duration 9,815.8 s, failed=0, status completed, archived=True, sessions=1**; the embedding step: 0 bills to check (ledger 12,440 listed). Task definition: the latest registered revisions at launch were `ddp-scrapers:224` / `ddp-scrapers-db:151` (v227, registered 01:25 UTC); I did not read the revision from the task itself. "found": not in the log lines I read (not read).
+* **Oklahoma:** run `ok-e433a7c51b0c`, started **02:00:01 UTC**; **still running at 04:47** (no done line yet).
+* **Maine:** no pipeline lines since the 00:42 restart: did not run (not due; I did not verify its schedule beyond the log).
+* **Did the nightlies start after the 00:42 UTC restart (live `34d9d558`)? Yes**: Illinois and Oklahoma started at 02:00:00 and 02:00:01 from the scheduler (also Michigan, Washington and the rest).
+* **Schedule:** the scheduler's own line for both: `cron[hour='2', minute='0'], next run at: 2026-12-20 02:00:00 UTC` (daily). I did not find Maine's trigger line.
+## 3. Reply to `bba6103` (14 South Carolina artifact rows, read only)
+Production broker `f63a5c09` (the 3 shared-session bills' rows; counts and windows only; every window is the bill's own public wording). All 14 are `complete`, `approved`. **13 of 14 are the AGE ("65 or younger", "sixty-five years of age or younger", "under sixty-five")**; **1 is the law's name (H 3388 summary, row 545586: "Alex and Michael's Law")**; none is a dollar amount or 165.
+* **H 3054:** impact analysis 548831 (2 matches, age), summary 548821 (age), vote-no frame 548825 (age), vote-yes frame 548824 (age).
+* **H 3367:** impact analysis 548105 (2, age), pros and cons 548097 (age), summary 548096 (age), supporting orgs 548102 (age), vote-no frame 548101 (age), vote-yes frame 548099 (age).
+* **H 3388:** summary 545586: **the law's name only**; its summary does not state an age in the window I read (so whether it is stale is the dev's call).
+* **H 3584:** impact analysis 553569 (2, age), summary 553555 (age), supporting orgs 553565 (age).
+## 4. Reply to `4d12543` (Silver and voter-check counts, BROKER-896; read only, counts only)
+Production broker database: `silver_verifications` 0; with a stored id 0; with districts 0; by hand 0; by state none; `silver_check_attempts` 0; unlocks 0; **`voter_check_records` total 2** (outcomes: on_file 1, not_on_file 1; **one key id on both rows** (not printed); **1 with a TargetSmart id**; first and last date 2026-12-08, **0 in the last 7 days**); self-reported places 0; **link-state rows 0** (no groups); Voatz identity complete 0. **`SILVER_CHECK_ENABLED`: not set in the running web container (off).** (One query of yours errored on a grouping alias; I re-ran it as a subselect: same result.) Nothing from the ddp-api side: **ddp-api owner**.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
