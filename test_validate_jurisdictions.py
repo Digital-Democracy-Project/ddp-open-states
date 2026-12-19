@@ -912,11 +912,11 @@ def test_new_york_is_a_live_entry():
     assert (e["chambers"]["upper"], e["chambers"]["lower"]) == ("Senate", "Assembly")
 
 
-def test_new_hampshire_is_a_live_entry_with_legbot_off():
+def test_new_hampshire_is_a_live_entry_with_legbot_on():
     """OPEN-1030: the New Hampshire entry as the held switch-on draft sets it (status live; was scraping). The hold
     (Ramon's own go naming New Hampshire) is a process hold, not a manifest property, so this asserts the configuration only:
     the five lines advance-jurisdiction sets (status, archive.enabled, people_refresh, cloud_path, scrape.load_on_fargate)
-    legbot_replica OFF (OPEN-1734, Ramon 2026-12-18: 'Turn it off for NH now, with the manifest rollout'; it was on since #749);
+    plus legbot_replica on (already true since #749; Ramon 2026-12-14: 'Turn LegBot on with the switch-on', as relayed by the PM);
     every other enrollment switch stays off."""
     nh = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))["nh"]
     assert nh["status"] == "live"
@@ -924,8 +924,8 @@ def test_new_hampshire_is_a_live_entry_with_legbot_off():
     assert nh["scrape"]["load_on_fargate"] is True   # OPEN-1441 / #679: the fifth line; false fails the validator for scraping
     assert len(nh["enrollment"]) == 9  # OPEN-1724: + embedding_sessions
     on = {k for k, v in nh["enrollment"].items() if v is True}
-    assert on == {"people_refresh", "cloud_path", "search_refresh", "embedding"}  # OPEN-1022: search table filled; OPEN-1734: no LegBot
-    assert nh["enrollment"]["legbot_replica"] is False
+    assert on == {"people_refresh", "cloud_path", "legbot_replica", "search_refresh", "embedding"}  # OPEN-1022: search table filled
+    assert nh["enrollment"]["legbot_replica"] is True
     assert nh["waf"]["fargate_safe"] is True
     assert (nh["chambers"]["upper"], nh["chambers"]["lower"]) == ("Senate", "House of Representatives")
 
