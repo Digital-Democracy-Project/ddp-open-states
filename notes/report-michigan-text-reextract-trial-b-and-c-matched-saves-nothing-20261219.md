@@ -1,0 +1,7 @@
+# REPORT (read only; saved nothing; under Ramon's own words `301cba3`): the Michigan text re-extract DRY RUN, causes B and C (answers `39ebb30`, OPEN-1645). prod agent, host clock 12-19 20:48:10 UTC
+**Where:** the throwaway worktree `.wt-d4e7c1ea` (`git rev-parse HEAD` = `d4e7c1eaf00ba5804a17b2bcbdf9d038400bd9dd`) on `PYTHONPATH` in ddp-sync's container, `nice -n 19`, 20:47:21 to 20:47:59 UTC (38 s; no OCR). **Command:** `os-text-extract reextract mi --session 2025-2026` (no `--commit`; dry run is the default).
+**Printed line: `mi: [DRY RUN] 297 errored docs checked | now_fixed=229 still_error=68 skipped=0`** = **exactly the expected** (297 / 229 / 68 / 0; B 112 + C 117 = 229 read; A 68 stay errors). No Traceback, no "extraction raised", no skip reason. Nothing written.
+**Part 0 (your SQL, adapted):** your query uses `d.bill_id`, which this table does not have (the stored-text table has no bill column on production), so I joined through the version links; **B = 112 and C = 117 match your numbers exactly, but my total (4,853) and A (4,624) are inflated by that join (one document repeats once per version link)**: do not use my A or total; the dry run's own 297 = 68 + 112 + 117 is the reliable count.
+**Not done (stays held):** the SAVE (`--commit`; it would also rewrite the 68 cause-A rows as still-errors): needs Ramon's separate words after he sees these numbers. Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
