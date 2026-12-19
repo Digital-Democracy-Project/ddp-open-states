@@ -36,6 +36,9 @@ class Memory:
         make_tgz(dest, self.folders[folder])
         return "found"
 
+    def store(self, path, key):  # the runner's preflight marker; Store below records it
+        pass
+
 
 def test_pages_of_every_folder_land_flat_in_one_directory_and_nothing_else_is_extracted(tmp_path):
     mem = Memory(tmp_path, {
@@ -121,13 +124,18 @@ def test_the_same_page_twice_in_one_folder_is_refused(tmp_path):
 
 # OPEN-1734: the real run's way-back folder is uploaded before the task's disk is thrown away.
 class Store(Memory):
-    def __init__(self, tmp, folders, fail=False):
+    def __init__(self, tmp, folders, fail=False, fail_preflight=False):
         super().__init__(tmp, folders)
-        self.stored, self.fail = {}, fail
+        self.stored, self.fail, self.fail_preflight, self.preflight = {}, fail, fail_preflight, {}
 
     def store(self, path, key):
-        if self.fail:
+        preflight = key.endswith("/preflight.ok")  # the marker is kept apart from the way-back files
+        if self.fail_preflight if preflight else self.fail:
             raise OSError("denied")
+        if preflight:
+            self.preflight[key] = open(path).read()
+            open(os.path.join(self.tmp, "preflight_seen"), "w").write("1")
+            return
         self.stored[key] = open(path, "rb").read()
 
 
@@ -196,7 +204,7 @@ def test_a_dry_run_uploads_nothing_and_adds_no_list(tmp_path, monkeypatch, capsy
     src = "def main(argv):\n    print('ARGS', argv)\n"
     code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH"], store)
     out = capsys.readouterr().out
-    assert code == 0 and store.stored == {} and "--list" not in out and "way-back" not in out
+    assert code == 0 and store.stored == {} and "--list" not in out and "way-back uploaded" not in out
 
 
 def test_a_commit_that_aborted_before_writing_has_nothing_to_upload_and_is_not_a_failure_of_the_upload(
@@ -250,3 +258,36 @@ def test_an_unsafe_run_id_is_replaced_not_used_in_a_path_or_key(tmp_path, monkey
     code = run_main(tmp_path, monkeypatch, WRITES, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store,
                     run_id="../../x")
     assert code == 0 and not any(".." in k for k in store.stored)
+
+
+# OPEN-1734: preflight write-proof, before the tool runs, on every run.
+SEES = ("import os\n"
+        "def main(argv):\n"
+        "    print('TOOL saw preflight', os.path.exists(os.environ['SEEN']))\n")
+
+
+@pytest.mark.parametrize("extra", [[], ["--commit", "--list", "WB"]])
+def test_the_preflight_marker_is_written_before_the_tool_on_a_dry_run_and_a_commit_run(tmp_path, monkeypatch, capsys, extra):
+    monkeypatch.setenv("SEEN", str(tmp_path / "preflight_seen"))
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = SEES if not extra else (SEES + "    d = argv[argv.index('--list') + 1]\n    os.makedirs(d)\n"
+                                  "    open(os.path.join(d, 'undo.sql'), 'w').write('D')\n")
+    argv = ["a", "--state", "NH", *[str(tmp_path / "wb") if x == "WB" else x for x in extra]]
+    code = run_main(tmp_path, monkeypatch, src, argv, store)
+    out = capsys.readouterr().out
+    day = task.datetime.datetime.utcnow().strftime("%Y%m%d")
+    mode = "commit" if extra else "dry"
+    assert code == 0 and "TOOL saw preflight True" in out
+    assert list(store.preflight) == [f"nh-insert-wayback/{day}/run1/preflight.ok"]
+    assert store.preflight[f"nh-insert-wayback/{day}/run1/preflight.ok"] == f"run run1 {day[:4]}-{day[4:6]}-{day[6:]} {mode}\n"
+    assert f"way-back preflight ok: nh-insert-wayback/{day}/run1" in out
+
+
+@pytest.mark.parametrize("extra", [[], ["--commit"]])
+def test_a_failing_preflight_write_exits_3_and_the_tool_is_never_called(tmp_path, monkeypatch, capsys, extra):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}}, fail_preflight=True)
+    src = "def main(argv):\n    print('TOOL RAN')\n"
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", *extra], store)
+    out = capsys.readouterr()
+    assert code == 3 and "TOOL RAN" not in out.out and "preflight write FAILED" in out.err
+    assert "nh-insert-wayback/" in out.err and "denied" not in out.err

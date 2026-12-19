@@ -13,9 +13,11 @@ Usage:  python3 nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...     (no --page
   The same page file name in two folders is refused (the folders must not overlap).
 With --commit the tool's way-back folder (--list; this runner picks /tmp/nh-wayback-<run id> when none is given) is uploaded
 to MEMORY_BUCKET under nh-insert-wayback/<YYYYMMDD>/<run id>/ when the tool ends, however it ends (the task's disk is thrown
-away, so the undo list would be lost). A dry run uploads nothing. If the upload fails the task FAILS (exit 3, "WAY-BACK NOT
-SAVED"), even when the commit succeeded: the rows are then written with no undo file; the printed lines are the record.
-Exit: 2 = could not set up (nothing run); 3 = way-back not saved; otherwise the tool's own exit status.
+away, so the undo list would be lost). Before the tool runs, on any run, a small preflight.ok marker is written to the same
+prefix (so a dry run proves the task role can WRITE it; a failed write exits 3 before anything is saved); a dry run uploads
+nothing else. If the upload fails the task FAILS (exit 3, "WAY-BACK NOT SAVED"), even when the commit succeeded: the rows
+are then written with no undo file; the printed lines are the record.
+Exit: 2 = could not set up (nothing run); 3 = way-back not saved or preflight write failed; otherwise the tool's own exit status.
 """
 import datetime
 import importlib.util
@@ -126,14 +128,25 @@ def main(argv):
                 run_id = f"{datetime.datetime.utcnow():%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:8]}"
             if "--commit" in args:
                 args, wayback = with_wayback_dir(args, run_id)
+            today = datetime.datetime.utcnow()  # one clock read: the key date and the marker's date cannot disagree
+            prefix = f"nh-insert-wayback/{today:%Y%m%d}/{run_id}"
+            try:  # prove the task role can WRITE the way-back prefix before the tool runs (a dry run uploads nothing else)
+                with tempfile.NamedTemporaryFile("w", suffix=".ok") as marker:  # not in `pages`: the tool reads that folder
+                    marker.write(f"run {run_id} {today:%Y-%m-%d} {'commit' if wayback else 'dry'}\n")
+                    marker.flush()
+                    memory.store(marker.name, f"{prefix}/preflight.ok")
+            except Exception as err:  # noqa: BLE001 -- any failure is the same answer: stop before the tool runs
+                print(f"ERROR: way-back preflight write FAILED ({type(err).__name__}) for key prefix {prefix}; nothing was run "
+                      "or saved", file=sys.stderr)
+                return 3
+            print(f"way-back preflight ok: {prefix}")
             code = 0
             try:
                 tool.main([*args, "--pages", pages, "--scrapers", SCRAPERS])
             except SystemExit as err:
                 code = err.code if isinstance(err.code, int) else (print(err.code, file=sys.stderr) or 1)
             finally:  # also when the tool died after writing: the list is most needed then
-                saved = wayback is None or save_wayback(
-                    memory, wayback, f"nh-insert-wayback/{datetime.datetime.utcnow():%Y%m%d}/{run_id}", committed=code == 0)
+                saved = wayback is None or save_wayback(memory, wayback, prefix, committed=code == 0)
             return code if saved else (code or 3)
     except (RuntimeError, ValueError, OSError, tarfile.TarError) as err:
         print(f"ERROR: {type(err).__name__}: {err}", file=sys.stderr)
