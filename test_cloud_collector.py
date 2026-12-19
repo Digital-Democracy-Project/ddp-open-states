@@ -1856,3 +1856,158 @@ def test_wyoming_probes_the_bill_list_service_host_as_well_as_the_site():
     manifest, problems = load_and_validate(str(cc.REPO_ROOT / "jurisdictions.yaml"))
     assert problems == []
     assert manifest["wy"]["scrape"]["probe_urls"] == ["https://wyoleg.gov", "https://lsoservice.wyoleg.gov"]
+
+
+# ── SYNC-275: a long `bill_no=` list must not make the key too long for a file name or an S3 key ───────────────────
+
+# ---- SYNC-275 golden table: IDENTICAL in ddp-open-states (test_cloud_collector.py) and ddp-sync
+# (tests/test_sync_275_loader_lock_key_long_bill_no.py). A key is `<source>` + the command's `key=value` words as the
+# collector receives them. The short rows are what origin/main produced before SYNC-275, byte for byte (resume records
+# and the S3 memory of runs in flight use them); the long rows are the new folded form. Change both files together.
+_MI_254 = (
+    "HB4001,HB4002,HB4003,HB4004,HB4007,HB4010,HB4011,HB4012,HB4013,HB4014,HB4017,HB4018,"
+    "HB4023,HB4024,HB4025,HB4026,HB4027,HB4028,HB4029,HB4032,HB4033,HB4034,HB4039,HB4042,"
+    "HB4044,HB4045,HB4046,HB4047,HB4048,HB4052,HB4053,HB4060,HB4062,HB4063,HB4064,HB4065,"
+    "HB4066,HB4071,HB4072,HB4073,HB4076,HB4077,HB4078,HB4079,HB4080,HB4081,HB4089,HB4090,"
+    "HB4098,HB4099,HB4100,HB4101,HB4103,HB4104,HB4105,HB4107,HB4108,HB4113,HB4114,HB4115,"
+    "HB4116,HB4118,HB4122,HB4124,HB4125,HB4126,HB4127,HB4128,HB4129,HB4135,HB4136,HB4141,"
+    "HB4145,HB4147,HB4149,HB4150,HB4151,HB4153,HB4154,HB4156,HB4157,HB4158,HB4159,HB4160,"
+    "HB4161,HB4162,HB4170,HB4178,HB4179,HB4180,HB4181,HB4182,HB4183,HB4184,HB4185,HB4186,"
+    "HB4187,HB4189,HB4192,HB4195,HB4201,HB4203,HB4207,HB4208,HB4214,HB4218,HB4219,HB4220,"
+    "HB4221,HB4222,HB4223,HB4225,HB4226,HB4229,HB4230,HB4233,HB4234,HB4235,HB4238,HB4239,"
+    "HB4240,HB4241,HB4242,HB4245,HB4246,HB4255,HB4256,HB4257,HB4258,HB4259,HB4260,HB4261,"
+    "HB4262,HB4263,HB4265,HB4267,HB4276,HB4277,HB4279,HB4282,HB4283,HB4284,HB4285,HB4287,"
+    "HB4288,HB4301,HB4302,HB4303,HB4306,HB4307,HB4309,HB4314,HB4315,HB4328,HB4338,HB4339,"
+    "HB4340,HB4341,HB4342,HB4343,HB4344,HB4345,HB4346,HB4347,HB4349,HB4350,HB4351,HB4352,"
+    "HB4353,HB4354,HB4355,HB4356,HB4358,HB4359,HB4361,HB4362,HB4367,HB4369,HB4375,HB4376,"
+    "HB4380,HB4390,HB4391,HB4392,HB4394,HB4395,HB4396,HB4397,HB4398,HB4401,HB4402,HB4403,"
+    "HB4408,HB4412,HB4413,HB4414,HB4415,HB4417,HB4418,HB4419,HB4420,HB4421,HB4422,HB4426,"
+    "HB4427,HB4434,HB4445,HB4464,HB4466,HB4467,HB4468,HB4469,HB4470,HB4471,HB4481,HB4482,"
+    "HB4483,HB4484,HB4486,HB4492,HB4493,HB4506,HB4509,HB4515,HB4517,HB4518,HB4522,HB4523,"
+    "HB4524,HB4530,HB4539,HB4540,HB4543,HB4549,HB4551,HB4556,HB4557,HB4572,HB4576,HB4577,"
+    "HB4578,HB4579,HB4580,HB4582,HB4583,HB4584,HB4591,HB4593,HB4594,HB4595,HB4596,HB4598,"
+    "HB4599,HB4602"
+)
+_BILLS = _MI_254.split(",")
+
+
+def _bills(n):
+    return ",".join(_BILLS[:n])
+
+
+_MI = "session=2025-2026 bill_no="
+GOLDEN_KEYS = [
+    ("fl", "session=2026", "fl_2026"),
+    ("ut", "session=2025S2", "ut_2025S2"),
+    ("wa", "", "wa"),
+    ("usa", "session=119 chamber=lower", "usa_119_lower"),
+    ("usa", "chamber=upper session=119", "usa_119_upper"),
+    ("ak", "session=34 bill_no=SB21", "ak_34_SB21"),
+    ("mi", _MI + "HB4001", "mi_2025-2026_HB4001"),
+    ("mi", _MI + "HB4001,HB4002", "mi_2025-2026_HB4001,HB4002"),
+    ("mi", "session=2025-2026 bill_no=HB4001,SB21 start=2026-01-01", "mi_2025-2026_HB4001,SB21_2026-01-01"),
+    ("mi", _MI + _bills(30), "mi_2025-2026_" + _bills(30)),  # 222 characters: unchanged
+    ("mi", _MI + _bills(32), "mi_2025-2026_HB4001-HB4060-n32-88fed4399400"),
+    ("mi", _MI + _bills(64), "mi_2025-2026_HB4001-HB4124-n64-2e323305d54e"),
+    ("mi", _MI + _MI_254, "mi_2025-2026_HB4001-HB4602-n254-a356cc954e53"),
+    ("mi", _MI + ",".join(reversed(_BILLS)), "mi_2025-2026_HB4602-HB4001-n254-45b1bbfdd390"),
+]
+
+
+def _key_of(source, arg):
+    return cc.derive_scrape_key(source, cc.parse_kv_args(arg.split()))
+
+
+@pytest.mark.parametrize(("source", "arg", "expected"), GOLDEN_KEYS)
+def test_sync275_golden_keys(source, arg, expected):
+    assert _key_of(source, arg) == expected
+
+
+@pytest.mark.parametrize("n", [1, 30, 64, 254])
+def test_sync275_every_file_and_s3_name_built_from_the_key_fits(tmp_path, n):
+    key = _key_of("mi", _MI + _bills(n))
+    # file names the run writes or downloads: `<key>.ts|.count|.imported`, `.ts.pending|.current`, `.fetch.<pid>`
+    longest = f"{key}.ts.pending.fetch.1234567"
+    assert len(longest.encode()) < 255
+    (tmp_path / f"{key}.imported").write_text("x")  # a real file system agrees
+    mem = cc.S3Memory(FakeS3Client(), "bucket", "a-realistic-memory-prefix-of-about-forty")
+    assert len(mem.key("mi", key, f"{key}.imported").encode()) < 1024
+    assert len(mem.pending_watermark_key("a-realistic-work-prefix/for-the-pending-files", "mi", "mi-0123456789ab", key)
+               .encode()) < 1024
+
+
+def test_sync275_a_254_bill_key_is_about_forty_characters_and_readable():
+    key = _key_of("mi", _MI + _MI_254)
+    assert key == "mi_2025-2026_HB4001-HB4602-n254-a356cc954e53" and len(key) < 50
+
+
+def test_sync275_the_hash_is_the_sha256_of_the_exact_value():
+    import hashlib
+    digest = hashlib.sha256(_MI_254.encode("utf-8")).hexdigest()[:12]
+    assert _key_of("mi", _MI + _MI_254).endswith(f"-n254-{digest}")
+    assert cc.fold_bill_no(_MI_254).endswith(digest)
+
+
+def test_sync275_a_different_list_or_order_is_a_different_key():
+    assert _key_of("mi", _MI + _bills(253)) != _key_of("mi", _MI + _bills(254))
+    assert _key_of("mi", _MI + ",".join(reversed(_BILLS))) != _key_of("mi", _MI + _MI_254)
+
+
+def test_sync275_the_key_is_the_same_in_another_process_with_another_hash_seed():
+    import subprocess
+    code = ("import sys; sys.path.insert(0, %r); import cloud_collector as cc; "
+            "print(cc.derive_scrape_key('mi', {'session': '2025-2026', 'bill_no': sys.argv[1]}))"
+            % os.path.dirname(os.path.abspath(__file__)))
+    outs = {subprocess.run([sys.executable, "-c", code, _MI_254], capture_output=True, text=True,
+                           env={**os.environ, "PYTHONHASHSEED": seed}).stdout.strip() for seed in ("0", "1", "random")}
+    assert outs == {"mi_2025-2026_HB4001-HB4602-n254-a356cc954e53"}
+
+
+def test_sync275_the_threshold_is_exact_230_stays_231_folds():
+    def key_with_length(n):
+        # one-bill-id items of 6 characters plus commas; pad the last id to hit the exact key length
+        base = "mi_2025-2026_"
+        value = ",".join(["HB4001"] * ((n - len(base)) // 7))
+        value += "X" * (n - len(base) - len(value))
+        return value, base + value
+    value, plain = key_with_length(230)
+    assert len(plain) == 230 and cc.derive_scrape_key("mi", {"session": "2025-2026", "bill_no": value}) == plain
+    value, plain = key_with_length(231)
+    folded = cc.derive_scrape_key("mi", {"session": "2025-2026", "bill_no": value})
+    assert len(plain) == 231 and folded != plain and len(folded) < 60
+
+
+def test_sync275_only_bill_no_is_folded():
+    long_other = "x" * 400
+    assert cc.derive_scrape_key("mi", {"session": "2025-2026", "chamber": long_other}) == "mi_2025-2026_" + long_other
+    # a long list next to another parameter: the other parameter's value stays as it is, in the same (sorted) place
+    key = cc.derive_scrape_key("mi", {"session": "2025-2026", "bill_no": _MI_254, "chamber": "lower"})
+    assert key == "mi_2025-2026_HB4001-HB4602-n254-a356cc954e53_lower"
+
+
+def test_sync275_the_loader_uses_the_same_function():
+    import cloud_loader
+    assert cloud_loader.derive_scrape_key is cc.derive_scrape_key
+
+
+def test_sync275_a_254_bill_collection_runs_and_every_name_it_writes_fits(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MEMORY_BUCKET", "bucket")
+    monkeypatch.setenv("MEMORY_PREFIX", "dev-open201")
+    argv_file = tmp_path / "argv.txt"
+    monkeypatch.setenv("OS_UPDATE", _fake_os_update(tmp_path, bill_files=2, argv_file=argv_file))
+    client = FakeS3Client()
+    client.objects["dev-open201/mi/_cache/mi_last_actions_2025-2026.json"] = b"[]"
+    client.objects["dev-open201/mi/_cache/mi_waf_cookies.json"] = _fresh_mi_cookie_body()
+    rc = cc.main(["mi", "session=2025-2026", "bill_no=" + _MI_254], s3_client=client)
+    assert rc == 0, capsys.readouterr().err
+    assert client.put_calls and all(len(k.encode()) < 1024 for k in client.put_calls)
+    assert all(len(k.rsplit("/", 1)[-1].encode()) < 255 for k in client.put_calls)
+    assert any("mi_2025-2026_HB4001-HB4602-n254-a356cc954e53.ts" in k for k in client.put_calls)
+    assert "bill_no=" + _MI_254 in argv_file.read_text().splitlines()  # the scraper still gets the whole list
+
+
+def test_sync275_the_limit_counts_bytes_not_characters():
+    # 120 two-byte characters in the list: 13 + 120 = 133 characters but 253 bytes -> folded
+    value = "\u00e9" * 120
+    assert cc.derive_scrape_key("mi", {"session": "2025-2026", "bill_no": value}).startswith("mi_2025-2026_")
+    assert len(cc.derive_scrape_key("mi", {"session": "2025-2026", "bill_no": value})) < 80
