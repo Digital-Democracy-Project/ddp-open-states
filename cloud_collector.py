@@ -36,10 +36,12 @@ credentials came from.
 """
 
 import datetime
+import hashlib
 import ipaddress
 import json
 import math
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -910,8 +912,35 @@ def derive_scrape_key(source, params):
     parts = [source]
     if session:
         parts.append(session)
-    parts.extend(v for _, v in sorted(extra.items()))
-    return "_".join(parts)
+    values = [(k, v) for k, v in sorted(extra.items())]
+    plain = "_".join(parts + [v for _, v in values])
+    # SYNC-275: a long `bill_no=` list (Michigan's 254-bill entries) would make the key, which is also a file name
+    # (`<key>.imported` plus a download suffix, 255-byte limit) and an S3 key (1,024-byte limit), too long. Only such a
+    # key changes; every key of MAX_PLAIN_KEY_LEN characters or fewer stays exactly as it always was.
+    if len(plain.encode("utf-8")) > MAX_PLAIN_KEY_LEN and any(k == "bill_no" for k, _ in values):
+        values = [(k, fold_bill_no(v) if k == "bill_no" else v) for k, v in values]
+        return "_".join(parts + [v for _, v in values])
+    return plain
+
+
+# SYNC-275. The longest key (in UTF-8 bytes, the file name limit's unit) that is still used as is: 230 + `.imported` (9) + the download's temporary suffix
+# (`.fetch.<pid>`, about 12) stays under the 255-byte file name limit, so any key that works today is unchanged. The
+# S3 key adds `<prefix>/<source>/<key>/<key>.ts` (the key twice), about 2 x 230 + 30 = 490, under 1,024. ddp-sync's
+# `loader_lock_key` (ddp_sync/pipelines/cloud_scrape_trigger.py) mirrors this function and these two numbers: change
+# them together, and keep the golden table in both repos' tests equal.
+MAX_PLAIN_KEY_LEN = 230
+
+
+def fold_bill_no(value):
+    """A long `bill_no` value as `<first>-<last>-n<count>-<12 hex>`: the first and last bill (each cut to 16 characters,
+    anything outside letters, digits, `.`, `_`, `-` turned into `_`), the number of bills, and the first 12 hex digits
+    of the SHA-256 of the EXACT original string (UTF-8), so the same list always gives the same key and a different
+    list or order a different one. About 40 characters for any list."""
+    items = [i for i in value.split(",") if i]
+    clean = lambda i: re.sub(r"[^A-Za-z0-9._-]", "_", i[:16])
+    first, last = (clean(items[0]), clean(items[-1])) if items else ("none", "none")
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+    return f"{first}-{last}-n{len(items)}-{digest}"
 
 
 def main(argv, s3_client=None):
