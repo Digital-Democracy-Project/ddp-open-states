@@ -2725,7 +2725,7 @@ nh:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false    # OPEN-1734 (Ramon 2026-12-18: "Turn it off for NH now, with the manifest rollout"): no LegBot on NH 2026 bills until the 20-bill-sample rule is met; was true since #749. Status, archive and embedding_sessions unchanged
+    legbot_replica: true    # OPEN-1734: Ramon 2026-12-19: leave NH LegBot on for now; kill NH LegBot runs as needed when they are launched (supersedes 2026-12-18 off)
     broker_bill_event_signal: false
   waf:
     profile: none  # NEEDS HUMAN REVIEW (OPEN-1300): from the 10-31 probe gate B ("WAF resilience profile: none"); the site does ban scraping from 06:00 to 21:00 Eastern (the scraper warns) and answered 403 then closed the connection in the 10-31 and 11-30 probes, so this is NOT a measured no-WAF result: re-check from the v117 probe read
