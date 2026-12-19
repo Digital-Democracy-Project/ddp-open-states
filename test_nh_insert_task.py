@@ -117,3 +117,136 @@ def test_the_same_page_twice_in_one_folder_is_refused(tmp_path):
             return "found"
     with pytest.raises(RuntimeError, match="in two folders"):
         task.fetch_pages(Mem(), ["a"], str(tmp_path))
+
+
+# OPEN-1734: the real run's way-back folder is uploaded before the task's disk is thrown away.
+class Store(Memory):
+    def __init__(self, tmp, folders, fail=False):
+        super().__init__(tmp, folders)
+        self.stored, self.fail = {}, fail
+
+    def store(self, path, key):
+        if self.fail:
+            raise OSError("denied")
+        self.stored[key] = open(path, "rb").read()
+
+
+def run_main(tmp_path, monkeypatch, tool_src, argv, store, run_id="run1"):
+    (tmp_path / "insert-nh-docket-versions.py").write_text(tool_src)
+    monkeypatch.setattr(task, "HERE", str(tmp_path))
+    monkeypatch.setattr(task.boto3, "client", lambda *a, **k: object())
+    monkeypatch.setattr("cloud_collector.S3Memory", lambda *a, **k: store)
+    monkeypatch.setenv("MEMORY_BUCKET", "b")
+    monkeypatch.setenv("RUN_ID", run_id)
+    monkeypatch.setenv("DATABASE_URL", "x")
+    return task.main(argv)
+
+
+WRITES = ("import os, sys\n"
+          "def main(argv):\n"
+          "    d = argv[argv.index('--list') + 1]\n"
+          "    os.makedirs(d)\n"
+          "    open(os.path.join(d, 'undo.sql'), 'w').write('DELETE;')\n"
+          "    open(os.path.join(d, 'versions.csv'), 'w').write('id\\n1\\n')\n"
+          "    print('INSERTED', argv)\n")
+
+
+def test_a_commit_run_uploads_the_way_back_folder_under_a_dated_run_key(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    wb = str(tmp_path / "wb")
+    code = run_main(tmp_path, monkeypatch, WRITES, ["a", "--state", "NH", "--commit", "--list", wb], store)
+    out = capsys.readouterr().out
+    day = task.datetime.datetime.utcnow().strftime("%Y%m%d")
+    assert code == 0 and set(store.stored) == {f"nh-insert-wayback/{day}/run1/undo.sql",
+                                               f"nh-insert-wayback/{day}/run1/versions.csv"}
+    assert f"way-back uploaded: 2 files, 12 bytes, key prefix nh-insert-wayback/{day}/run1" in out
+
+
+def test_a_commit_run_without_list_gets_one_chosen_by_the_runner(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    code = run_main(tmp_path, monkeypatch, WRITES, ["a", "--state", "NH", "--commit"], store, run_id="r2")
+    assert code == 0 and "/tmp/nh-wayback-r2" in capsys.readouterr().out and len(store.stored) == 2
+    shutil_rm = __import__("shutil").rmtree
+    shutil_rm("/tmp/nh-wayback-r2")
+
+
+def test_a_failing_upload_fails_the_task_loudly_even_after_a_successful_commit(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}}, fail=True)
+    code = run_main(tmp_path, monkeypatch, WRITES, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    err = capsys.readouterr().err
+    assert code == 3 and "WAY-BACK NOT SAVED" in err and "rows ARE written" in err and "printed per-bill lines" in err
+
+
+def test_the_way_back_is_uploaded_when_the_tool_fails_after_writing_and_its_exit_code_is_kept(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = WRITES + "    raise SystemExit('UNKNOWN outcome')\n"
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 1 and len(store.stored) == 2
+
+
+def test_the_way_back_is_uploaded_even_when_the_tool_raises_an_error(tmp_path, monkeypatch):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = WRITES + "    raise RuntimeError('boom')\n"
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 2 and len(store.stored) == 2  # the runner's own error path (exit 2); the list was uploaded first
+
+
+def test_a_dry_run_uploads_nothing_and_adds_no_list(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = "def main(argv):\n    print('ARGS', argv)\n"
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH"], store)
+    out = capsys.readouterr().out
+    assert code == 0 and store.stored == {} and "--list" not in out and "way-back" not in out
+
+
+def test_a_commit_that_aborted_before_writing_has_nothing_to_upload_and_is_not_a_failure_of_the_upload(
+        tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}}, fail=True)  # would fail if anything were uploaded
+    src = "def main(argv):\n    raise SystemExit('aborted, nothing written: count differs')\n"
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 1 and store.stored == {} and "NOT SAVED" not in capsys.readouterr().err
+
+
+def test_a_partial_folder_left_by_an_unknown_commit_outcome_is_uploaded_too(tmp_path, monkeypatch):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = ("import os\n"
+           "def main(argv):\n"
+           "    d = argv[argv.index('--list') + 1] + '.partial'\n"
+           "    os.makedirs(d)\n"
+           "    open(os.path.join(d, 'undo.sql'), 'w').write('DELETE;')\n"
+           "    raise SystemExit('the outcome is UNKNOWN')\n")
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 1 and [k.rsplit("/", 1)[1] for k in store.stored] == ["undo.sql"] and "/partial/" in list(store.stored)[0]
+
+
+def test_a_run_that_reports_success_but_left_no_undo_file_fails_the_task(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = "def main(argv):\n    print('INSERTED')\n"  # claims success, writes no way-back folder
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 3 and "WAY-BACK NOT SAVED" in capsys.readouterr().err
+
+
+def test_a_normal_file_and_a_partial_file_of_the_same_name_do_not_share_a_key(tmp_path, monkeypatch):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = ("import os\n"
+           "def main(argv):\n"
+           "    d = argv[argv.index('--list') + 1]\n"
+           "    for folder in (d, d + '.partial'):\n"
+           "        os.makedirs(folder)\n"
+           "        open(os.path.join(folder, 'undo.sql'), 'w').write(folder)\n")
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 0 and len(store.stored) == 2
+
+
+def test_a_link_in_the_way_back_folder_is_not_followed(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    src = WRITES + "    os.symlink('/etc/hosts', os.path.join(d, 'evil.csv'))\n"
+    code = run_main(tmp_path, monkeypatch, src, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store)
+    assert code == 3 and "evil.csv" not in "".join(store.stored)
+
+
+def test_an_unsafe_run_id_is_replaced_not_used_in_a_path_or_key(tmp_path, monkeypatch, capsys):
+    store = Store(tmp_path, {"a": {INNER + PAGE % "0001": b"x"}})
+    code = run_main(tmp_path, monkeypatch, WRITES, ["a", "--state", "NH", "--commit", "--list", str(tmp_path / "wb")], store,
+                    run_id="../../x")
+    assert code == 0 and not any(".." in k for k in store.stored)
