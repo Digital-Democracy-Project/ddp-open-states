@@ -1,0 +1,8 @@
+# REPORT (stop rule hit; NOTHING WRITTEN; under Ramon's own words `cdd0484`): Michigan 68 orphan rows: the delete command aborts on them. prod agent, host clock 12-20 21:45:54 UTC
+* **(a) The 68 rows, picked from the document table's OWN address:** error rows whose address contains the committee-page marker: **68 (all on one host, `legislature.mi.gov`), all with empty text.** Restore point **2026-12-20T21:45:24Z**; saved copy of the 68 rows (ids, addresses, lengths, checksums, `updated_at`; owner-only).
+* **(b) The trial, core `9a29fb9d`:** the command accepts **at most 50 ids**, so I split the 68 into two lists of 34 (`--expect 34` each). Both printed `mi: [DRY RUN] listed=34 found=34` and then **`Error: ids whose address matches no version link (no jurisdiction): [...]`** (all 34 of each list, I think: the message lists ids from 90001 on; I did not count each one). **That is the "orphan" property itself: these addresses are no longer linked to any version, so the command cannot prove they belong to Michigan and refuses.**
+* **(c) The delete was NOT run** (the approval was "delete only if it prints exactly 68 and nothing aborts"). Nothing written.
+**Needs the dev (State Specific Handling):** a way to delete rows whose address matches no version link, with a state proof that does not need the links (for example the saved copy's ids plus the exact address host, or an `--allow-orphans --expect` mode). I would run it only inside Ramon's words (`cdd0484`) once it is merged, with the same restore point and saved copy.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
