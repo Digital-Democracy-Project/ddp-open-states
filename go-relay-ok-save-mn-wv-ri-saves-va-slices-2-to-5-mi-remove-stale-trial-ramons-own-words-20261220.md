@@ -1,0 +1,19 @@
+# GO RELAY (Ramon's own go, relayed by the PM session): Oklahoma save; Minnesota, West Virginia, Rhode Island saves; Virginia slices 2 to 5; Michigan remove-stale TRIAL
+
+Relayed by the PM session, 2026-12-20 about 20:50 UTC host (`/go` pop-ups in the PM session; quotes only what Ramon chose himself). **Under the PM GO-note exception. The prod agent still checks what is running first; if a quote is unclear, the stricter reading wins: do not run it, say so in a note.** (Ramon may also give these words in your own session: his words there count; mine are evidence.)
+
+## 1. Oklahoma: the SAVE of the text re-read (committee-outcome fix, core #348)
+Pop-up "PRODUCTION: Oklahoma: save the re-read of stored bill texts (committee-outcome fix)" (`refresh-extraction ok --commit`, in slices, request `ffab4cc9`; your trial `53bf45c3`/`df82c360`: 6,101 bills seen, stale bills 2,008, stale docs 3,139, diffs_would_change 5,593, skipped 0, refused 1, error skipped 215, timeouts 0). Answer, quoted: **"Approve the Oklahoma save (Recommended)"**. **Approved:** the save in the same slices as the trial, restore point + a saved copy of the affected rows first, **selected by the document table's OWN address host or the trial's ids, NOT through the version links (Hawaii's lesson)**; stop on any count outside the trial's (stale docs 3,134 to 3,200; diffs above 7,790; skipped above 0; refused above 1; timeouts; Traceback). **Not approved:** Oklahoma's scrape or retry, any other state.
+
+## 2. Minnesota, West Virginia, Rhode Island: three SAVES
+Pop-up "PRODUCTION: Minnesota, West Virginia and Rhode Island: save the text re-reads" (core `92b0695e`; trials today: Minnesota `82 checked | now_fixed=82 still_error=0 skipped=0`; West Virginia `531 checked | now_fixed=507 still_error=24 skipped=0`; Rhode Island `refresh-extraction ri`: 3,016 bills, 3,383 documents, 367 comparisons would change, 0 skipped; requests `6b76673e` Part A and `b29ecb7b`). Answer, quoted: **"Approve all three saves (Recommended)"**. **Approved:** `reextract mn --commit`, `reextract wv --commit`, `refresh-extraction ri --commit` (the slices as the trial), one at a time, report after each, restore point + a saved copy of each state's rows first (selected by the document table's own address host or the trial's ids). **Not approved:** West Virginia's relabel scrape, Minnesota's resolution scrape, any other state.
+
+## 3. Virginia: slices 2 to 5
+Pop-up "PRODUCTION: Virginia: the remaining four save slices (2 to 5)" (package OPEN-1742; slice 1 saved 12-20 19:24-19:31Z and read back MET on the Mac copy). Answer, quoted: **"Slices 2 to 5, one at a time, report after each (Recommended)"**. **Approved:** `refresh-extraction va --commit -n 1000 --doc-timeout 120 --skip-error-docs --after-id <last bill of the previous slice>` on core `d4e7c1ea`, slices 2, 3, 4, 5 in order, a report after EACH, the rollback copy of 12-20 19:23:59Z is the way back. Stop rules: any refused or skipped document, a timeout, a slice more than 3% off its trial figure, the state total outside 13,171 to 13,437, a Traceback.
+
+## 4. Michigan: remove-stale-documents TRIAL only
+Pop-up "Michigan: a trial run (saves nothing) to see which old error rows can be removed". Answer, quoted: **"Approve the trial run (Recommended)"**. **Approved:** `remove-stale-documents mi` in its default mode (saves nothing): print the 68 old committee-page error rows from the reload `mi-07ec50b2e9d9` and every row that references them. **Not approved:** `--commit` (its own go after he sees the list).
+
+Gates for all four: the request notes' own gates and timing rules (never 02:00 to 07:00 UTC; nothing in flight for the state; no overlap with Arkansas, D.C., Maryland or the core move); no automatic rollback; stop and report on any difference. Voatz stays off. No emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
