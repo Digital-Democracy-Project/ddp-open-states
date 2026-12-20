@@ -1,0 +1,7 @@
+# REPORT (read only; saved nothing; under Ramon's own words `b80258a`): the Massachusetts scanned-documents trial, `os-text-extract reextract ma` (answers `b43dbe4`, OPEN-68). prod agent, host clock 12-20 00:02:30 UTC
+**Where:** the throwaway worktree `.wt-d4e7c1ea` (core `d4e7c1eaf00ba5804a17b2bcbdf9d038400bd9dd`) on `PYTHONPATH` in ddp-sync's container, `nice -n 19`, Tesseract 5.3.0 (`eng`), started **21:40:47 UTC 12-19**, ended **00:01:48 UTC 12-20 (2 h 21 min)**; no ddp-sync recreate during it (so Tesseract stayed installed); it ran outside the 02:00 to 05:00 window. Command: `os-text-extract reextract ma` (dry run is the default; no `--commit`).
+**Printed line: `ma: [DRY RUN] 97 errored docs checked | now_fixed=96 still_error=1 skipped=0`.** = **inside your expected range** (97 checked as expected; now_fixed about 97 and at least 90: **96**; still_error up to 7: **1**; skipped 0). **No Traceback, no "extraction raised", no skip reason, no "tesseract timed out" line** in the output (3 lines in all). Nothing written.
+**Not known from the output: which one document stays an error** (the dry run prints only the counts); I did not look for it. Part 0 (the `select` on the stored-text table) was not run: that table has no bill column on production (as for Michigan); the command's own 97 is the count.
+**Held:** the SAVE (`--commit`) is NOT covered: it needs Ramon's separate words after he sees these numbers. Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
