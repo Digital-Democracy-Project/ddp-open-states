@@ -1,0 +1,9 @@
+# REPORT (production changed under Ramon's own words `4c8eb4b` item 4; command merged `3e05fe1`): Arkansas Part A steps 2 to 4 DONE. prod agent, host clock 12-20 21:04:37 UTC
+* **Step 2, the delete:** throwaway core worktree at `9a29fb9d96394e482c8b2b995e81f8353af29b23` (`HEAD` printed exactly that; `openstates.__file__` under the worktree; `--help` shows `delete-documents`). Trial first: `ar: [DRY RUN] listed=7 found=7`, the same 7 rows as step 1 (HB 1006, 1007, 1008, 1009, 1010, 1019, 1020; all "Introduced", none an error). Restore point **2026-12-20T21:01:57Z**; `--commit --record <new owner-only file>`: **`deleted 7`**; saved copy of the 7 rows kept (owner-only). No row referenced them (no abort).
+* **Step 3, ONE archive run** `ar-archive-fa4de0314ac7`, triggered 21:02:13, task done in 61.0 s: `ar: 50 bills checked | fetched=7 skipped=43 archived=7 fetch_errors=0 blocked=0 extract_errors=0 conflicts=0 concurrent_writes=0 s3_verified=7 s3_unverified=0 persist_errors=0`. Single run, no retry, no 403/429.
+* **Step 4, `recompute-diff-order ar` TRIAL (saves nothing):** `ar: [DRY RUN] 50 bills checked | unchanged=50 corrected=0 nulled=0`; `is_bill_version` and `diff_baseline_id` all 0.
+* **Read-back (database):** Arkansas 2027 documents **50, 0 error documents** (the dev's expected 50 to 50). **The 7 papers were re-created (new row ids 581863 to 581869, 21:02 to 21:03); each text is 3 characters longer than the deleted row's** (for example HB 1006 1,531 to 1,534; HB 1008 2,185 to 2,188; HB 1010 4,726 to 4,729), consistent with the added initial; **I did not verify the "J ." text itself** (my search for that exact string found 0; the stored layout may differ). Search refresh and embedding for Arkansas: see the ddp-sync lines (not read in detail).
+* **Part B (2026S1) NOT started** (its own step; next).
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
