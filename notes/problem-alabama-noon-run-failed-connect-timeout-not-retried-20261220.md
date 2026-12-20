@@ -1,0 +1,8 @@
+# PROBLEM REPORT (read only; nothing retried, nothing changed): Alabama's 12-20 12:00 UTC run FAILED at a connect timeout. prod agent, host clock 12-20 12:47:35 UTC
+* **Run `al-9885e3c54cdf`** (scheduler, 12:00 UTC, image v229 / `ddp-scrapers:226`): **`cloud_scrape: collection failed detail='Essential container in task exited' exit_code=1` at 12:06:36; `openstates_pipeline: done archived=None failed=1 status=failed`, 396.2 s.** Nothing loaded.
+* **Cause, from the scraper task's own log:** **`requests.exceptions.ConnectTimeout: HTTPSConnectionPool(host='alaleg.gov', port=443): Max retries exceeded with url: /graphql (... Connection to alaleg.gov timed out. (connect timeout=60))`** then `ERROR: al scrape failed, exit 1`: **the Alabama legislature's GraphQL host did not accept a connection within 60 seconds** (the first request of the run). I did not open the site; I cannot tell whether it was down or blocking the cloud address range.
+* **Not retried** (Ramon's rule). Alabama's earlier closings are older than the 40 hours of log I searched, so I cannot say whether this is the first failure.
+* **A pattern worth the dev's eye (not my verdict):** three failures in 10 hours with the same kind of cause on different legislatures' hosts: **Oklahoma 02:06 (connect timeout, `webapps.oklegislature.gov`), Delaware 02:21 (non-JSON votes answer), Alabama 12:06 (connect timeout, `alaleg.gov`)**; all on v229. Nothing in v229 changed those requests (`4ca4c92`), so a shared network cause (the cloud tasks' address range, or the path out) is a possibility to check, not something I found.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
