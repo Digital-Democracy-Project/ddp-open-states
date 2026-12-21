@@ -2843,7 +2843,7 @@ dc:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true    # OPEN-1801: owner 2026-12-21: "just turn them all on in the Legbot manifest, now that we're passed the Dec 20th sine die date" (lifts the OPEN-1083 waiver of 2026-12-15 for D.C. only)
     broker_bill_event_signal: false
   waf:
     profile: none  # no refusal, 403, 429 or challenge in the 10-31, v110 or v112 probes (prod notes 5417ca9, 27afd83). Revisit if a scrape is refused

@@ -1537,7 +1537,7 @@ def test_open1801_legbot_flag_for_new_york_ohio_and_dc():
     expected value is on its own line and each pull request flips only its own. Replaces test_open1083_legbot_is_off_for_new_york_ohio_and_dc."""
     expected = {
         # D.C.: OPEN-1801 part 1
-        "dc": False,
+        "dc": True,
         # Ohio: OPEN-1801 part 2
         "oh": False,
         # New York: OPEN-1801 part 3
