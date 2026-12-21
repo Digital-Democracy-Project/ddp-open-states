@@ -1531,10 +1531,10 @@ def test_enrollment_embedding_sessions_is_optional_and_a_non_empty_list_of_ident
     assert any("only meaningful with embedding: true" in e for e in validate({"ts": entry}))
 
 
-def test_open1083_legbot_is_off_for_new_york_ohio_and_dc():
-    """OPEN-1083 (Ramon 2026-12-15/16: no LegBot on 2026 bills, only current until 2026-12-31): New York, Ohio and D.C. went nightly, so
-    `enrollment.legbot_replica` is false for exactly these three and a LegBot hand-off for them is refused. Revisit after 2027-01-01;
-    flip them back and change this test in the same PR."""
+def test_open1801_legbot_is_on_for_new_york_ohio_and_dc():
+    """OPEN-1801 (Ramon 2026-12-21: "just turn them all on in the Legbot manifest, now that we're passed the Dec 20th sine die date"):
+    the OPEN-1083 waiver (legbot_replica false for these three since 2026-12-15) is lifted, so `enrollment.legbot_replica` is true for
+    New York, Ohio and D.C. again. Replaces test_open1083_legbot_is_off_for_new_york_ohio_and_dc."""
     data = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))
     for code in ("ny", "oh", "dc"):
-        assert data[code]["enrollment"]["legbot_replica"] is False, code
+        assert data[code]["enrollment"]["legbot_replica"] is True, code
