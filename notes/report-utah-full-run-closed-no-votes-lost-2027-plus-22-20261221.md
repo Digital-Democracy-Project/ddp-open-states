@@ -1,0 +1,6 @@
+# REPORT (production run under Ramon's own words `2d786a8`): Utah full run `ut-0c6d15c02baf` CLOSED; as expected, nothing lost. prod agent, host clock 12-21 05:48:30 UTC
+Launched 12-20 23:55:16 UTC (`full=true`, v230); collection 05:29:30 (about 5.5 h); `cloud_scrape: done` 05:34:03; archive `ut-archive-022e58311997` 05:34:28 to 05:37:58; embedding and refresh followed. **Baselines (12-20 23:54:57Z restore point): vote events 1,917 (2026 1,907 + 2025S2 10), passage-labelled 1,567, fail 51, person votes (2026) 93,345; 2027 bills 198; broker Utah Motions 47.**
+**After:** **2027 bills 198 to 220 (+22, as the dev expected)**; 2026 bills 1,016 (same); 2025S2 5; **vote events 2026 1,907 + 2025S2 10 = 1,917 (equal); passage-labelled 1,557 + 10 = 1,567 (equal); person votes 93,345 and 520 (equal); result not pass 2026 51 to 53 (the two corrections: HB 212 now has a `fail` event beside its `pass`, and HB 596 now reads `fail` only)**; vote events written since 05:25 UTC: 2 (those two); **all Utah vote events remain unkeyed (1,907 and 10), as the dev said, and none was lost**; broker Utah Motions **47 (unchanged; the broker re-reads bills at its next sync)**. No error line.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
