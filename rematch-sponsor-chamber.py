@@ -5,6 +5,13 @@ bill's own chamber settles, by the same tie-break openstates-core's bill importe
 (core PR OPEN-1792: `BillImporter._resolve_sponsor_in_bill_chamber`). HELD: a production tool, not a scrape; a trial and a run each
 need Ramon's own words, run by the prod agent. No network at all.
 
+NC only, by design: core applies this tie-break ONLY to a state whose ETL module declares `SPONSOR_SAME_CHAMBER_TIEBREAK = True`
+(openstates/ddp_states/<st>.py; North Carolina alone, core PR OPEN-1792 "opt-in"), because in states where a bill's sponsor can be a
+member of the OTHER chamber an ambiguous surname would be taken for the bill's own chamber's member. This tool applies the same rule to
+the stored rows of that same one state (ALLOWED_STATES below); another state needs its own opt-in in core, with its own measured
+cross-chamber rate, before it is added here. (North Carolina: 0 of 25,490 resolved person sponsorships are a single-chamber member
+of the other chamber than the bill.)
+
 The rule (core's, IMPORTED and run, never copied into SQL here): for a stored sponsorship with no person, whose bare name the
 session's members of BOTH chambers share (core's plain session lookup leaves it ambiguous), look the name up again among the
 members of the BILL's own chamber (upper or lower) in the bill's session, and take the person only if exactly one fits. A name
