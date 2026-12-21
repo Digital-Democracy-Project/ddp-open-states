@@ -19,6 +19,8 @@ away, so the undo list would be lost). Before the tool runs, on any run, a small
 prefix (so a dry run proves the task role can WRITE it; a failed write exits 3 before anything is saved); a dry run uploads
 nothing else. If the upload fails the task FAILS (exit 3, "WAY-BACK NOT SAVED"), even when the commit succeeded: the rows
 are then written with no undo file; the printed lines are the record.
+        python3 nh-insert-task.py sponsor-words TOOL_ARGS...            (OPEN-1791: runs fix-sponsor-words.py, database only: no saved
+          pages, no scrapers, no network; same preflight marker and way-back upload: sponsorships_before.csv, undo.sql)
 Exit: 2 = could not set up (nothing run); 3 = way-back not saved or preflight write failed; otherwise the tool's own exit status.
 """
 import datetime
@@ -105,14 +107,17 @@ def with_wayback_dir(args, run_id):
 
 
 WIDEN = "widen-links"  # OPEN-1774: the first argument that selects insert-nh-widen-links.py instead of a folder list
+SPONSOR_WORDS = "sponsor-words"  # OPEN-1791: selects fix-sponsor-words.py (stored sponsorship words; no pages, no --scrapers)
 
 
 def main(argv):
     if len(argv) < 2 or argv[0].startswith("-"):
-        print("usage: nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...  |  nh-insert-task.py widen-links TOOL_ARGS...", file=sys.stderr)
+        print("usage: nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...  |  nh-insert-task.py widen-links TOOL_ARGS...  |  "
+              "nh-insert-task.py sponsor-words TOOL_ARGS...", file=sys.stderr)
         return 2
     widen = argv[0] == WIDEN
-    folders = [] if widen else [f for f in argv[0].split(",") if f]
+    sponsor = argv[0] == SPONSOR_WORDS
+    folders = [] if widen or sponsor else [f for f in argv[0].split(",") if f]
     if "--pages" in argv or "--scrapers" in argv or not os.environ.get("MEMORY_BUCKET"):
         print("ERROR: --pages/--scrapers are set here, and MEMORY_BUCKET is required", file=sys.stderr)
         return 2
@@ -123,9 +128,10 @@ def main(argv):
         apply_rds_task_secret()  # sets DATABASE_URL from the task's secret before the tool reads it at import
         memory = S3Memory(boto3.client("s3"), os.environ["MEMORY_BUCKET"], "nh-insert")
         with tempfile.TemporaryDirectory(prefix="nh-pages-") as pages:
-            count = 0 if widen else fetch_pages(memory, folders, pages)
+            count = 0 if widen or sponsor else fetch_pages(memory, folders, pages)
             print(f"saved pages found: {count}")
-            tool_file = "insert-nh-widen-links.py" if widen else "insert-nh-docket-versions.py"
+            tool_file = ("insert-nh-widen-links.py" if widen else "fix-sponsor-words.py" if sponsor
+                         else "insert-nh-docket-versions.py")
             spec = importlib.util.spec_from_file_location("insert_nh", os.path.join(HERE, tool_file))
             tool = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(tool)
@@ -149,7 +155,8 @@ def main(argv):
             print(f"way-back preflight ok: {prefix}")
             code = 0
             try:
-                tool.main([*args, "--scrapers", SCRAPERS] if widen else [*args, "--pages", pages, "--scrapers", SCRAPERS])
+                tool.main(args if sponsor else [*args, "--scrapers", SCRAPERS] if widen
+                          else [*args, "--pages", pages, "--scrapers", SCRAPERS])
             except SystemExit as err:
                 code = err.code if isinstance(err.code, int) else (print(err.code, file=sys.stderr) or 1)
             finally:  # also when the tool died after writing: the list is most needed then

@@ -2142,6 +2142,23 @@ functions, layered on top of the ordering work above rather than changing it.
   rows must rise by exactly the planned count. Same runner as the other NH tool: `RUNNER_SCRIPT=nh-insert-task.py`, command
   `widen-links --state NH ...` (no tarball; preflight marker and way-back upload as above). The archive step then stores the new
   PDFs at its own pace. Do not write a second tool for another state's dead links: add the state's scraper function and a mode here.
+- **`fix-sponsor-words.py`** (repo root, OPEN-1791; **HELD: a trial and a run each need Ramon's own words, run by the prod agent**) —
+  puts the standard sponsorship words on the sponsorship rows already stored for California, Indiana, Colorado and Nevada, which hold the
+  legislature's own words (`author`, `coauthor`, `principal coauthor`, `sponsor`: about 45,950 rows on the Mac replica), so a legislator's
+  sponsored-bills list and a role filter (api-v3 `GET /bills?sponsor=..&sponsor_classification=primary|cosponsor`) stop showing 0.
+  **The rule is not here**: it is openstates-core's `openstates/utils/sponsor_words.py` `normalize_sponsorship` (the one the bill importer
+  now runs for NEW data; the tool imports it and refuses to run without it; **do not copy the map**): `primary`/`cosponsor` untouched, a
+  co-author word -> `cosponsor`, any other word by the row's own `primary` flag. Writes `opencivicdata_billsponsorship.classification`
+  ONLY (never `primary`, never `bills.updated_at`: an `updated_since` reader will not re-fetch these bills, a decision for Ramon as in
+  OPEN-1774; never the bill-extras key `ddp_sponsor_original_words` the importer writes: the original word of every row is in
+  `sponsorships_before.csv`). Trial by default (read-only session, counts by state and word -> new word); `--commit` needs `--max-rows`,
+  `--expect-rows` (the trial's number), `--confirm-db` and a NEW `--list` directory; one transaction, rows locked FOR UPDATE and
+  re-read, bills/sponsorships (total and by word)/versions/actions/vote events/person votes counted before and after (anything but the
+  planned word move aborts, printing both); `undo.sql` is one transaction; a second run changes 0. Heap order is irrelevant (an in-place
+  UPDATE by id). No network. Id lists are `::uuid[]` casts (OPEN-1774's lesson); `test_fix_sponsor_words_postgres.py` is the opt-in
+  real-Postgres test (`OPEN1791_TEST_DB`). Runner: `RUNNER_SCRIPT=nh-insert-task.py`, command `sponsor-words --states CA,IN,CO,NV ...`
+  (no pages, no `--scrapers`; the same preflight marker and way-back upload to `nh-insert-wayback/`). Needs a scrapers image that carries
+  core's OPEN-1791 module and this file (Dockerfile COPY).
 - **`audit-motion-texts.py`** (repo root) — read-only report: every distinct `(motion_text,
   classification)` pair per jurisdiction with vote/pass/fail counts, written to
   `motion-text-audit/<jurisdiction>.md`. Use this to find motion text patterns the YAML config
