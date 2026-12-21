@@ -101,14 +101,14 @@ LINKS_SQL = """
     WHERE s.jurisdiction_id = %s AND s.identifier = %s
     ORDER BY l.ctid
 """
-LOCK_SQL = "SELECT id FROM opencivicdata_billversion WHERE id = ANY(%s) FOR UPDATE"
-CURRENT_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s) ORDER BY ctid"
+LOCK_SQL = "SELECT id FROM opencivicdata_billversion WHERE id = ANY(%s::uuid[]) FOR UPDATE"
+CURRENT_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s::uuid[]) ORDER BY ctid"
 # the commit-time re-read locks the link rows themselves (a concurrent edit of one waits, and is then seen as "changed")
 LOCK_LINKS_SQL = CURRENT_LINKS_SQL + " FOR UPDATE"
 # the read api-v3 makes (a selectin on version_id, NO ORDER BY): the new link must come first in this too
-UNORDERED_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s)"
-REFERENCED_SQL = "SELECT count(*) FROM opencivicdata_searchablebill WHERE version_link_id = ANY(%s)"
-DELETE_LINK_SQL = "DELETE FROM opencivicdata_billversionlink WHERE id = ANY(%s)"
+UNORDERED_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s::uuid[])"
+REFERENCED_SQL = "SELECT count(*) FROM opencivicdata_searchablebill WHERE version_link_id = ANY(%s::uuid[])"
+DELETE_LINK_SQL = "DELETE FROM opencivicdata_billversionlink WHERE id = ANY(%s::uuid[])"
 INSERT_LINK_SQL = "INSERT INTO opencivicdata_billversionlink (id, media_type, url, version_id) VALUES (%s, %s, %s, %s)"
 # NH rows of every table this tool must not change, plus the version rows and the link rows (links rise by the plan)
 COUNT_SQL = {

@@ -450,3 +450,11 @@ def test_the_commit_time_read_locks_the_link_rows(tmp_path, monkeypatch, capsys)
     db = FakeDb()
     run(db, Site(), *commit_args(tmp_path, 8), monkeypatch=monkeypatch, commit=True, capsys=capsys)
     assert tool.LOCK_LINKS_SQL.endswith("FOR UPDATE") and any(s == tool.LOCK_LINKS_SQL for s, _ in db.statements)
+
+
+@pytest.mark.parametrize("name", ["LOCK_SQL", "CURRENT_LINKS_SQL", "LOCK_LINKS_SQL", "UNORDERED_LINKS_SQL", "REFERENCED_SQL", "DELETE_LINK_SQL"])
+def test_id_lists_are_cast_to_uuid(name):
+    # OPEN-1786: the ids are sent as a Python list of strings (text[]); the columns are uuid, and Postgres refuses
+    # "uuid = ANY(text[])". The stand-in database above does not check types, so assert the cast on the statement itself.
+    sql = getattr(tool, name)
+    assert "ANY(%s::uuid[])" in sql and "ANY(%s)" not in sql
