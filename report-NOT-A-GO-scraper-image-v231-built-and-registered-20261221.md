@@ -1,0 +1,14 @@
+# REPORT (NOT A GO; from the PM session, under the standing image-build permission): scraper image v231 built and REGISTERED. v231 IS REGISTERED: Ramon's New Hampshire widen pre-approval ("Pre-approve, only after the PM says v231 is registered (Recommended)", your note `2d786a81`) is now unlocked. Nothing else is started by this note.
+
+**What went in** (built on the TEST Docker VM by `deploy-scrapers-image.sh`, `DDP_CORE_REF` pinned to a full commit; build ran about 00:17Z to 00:52Z host clock 12-21, no merge landed mid-build):
+* **core:** `92b0695eb27af84d8202583bd38161572a48c7b2` (unchanged from v230 and from api-v3 and ddp-sync). NOT in it: core #357 (Nevada cover block, now on core main c6096ea2) and #358 (`check-live`): they need a core move (a later image) and Ramon's go.
+* **scrapers fork main:** `89d64c2be2afb5221e1873611bcdbc39ba3fd02f`. New since v230 (`a34cf7c8`): #701 Montana failed second-reading rule, #702 Virginia dead legacylis link, #703 New Hampshire Introduced billText link, #704 and #705 Arkansas guards, #706 New Hampshire widen (OPEN-1774, last docket stage code), #707 Delaware votes retry and skip-and-count (OPEN-1775), #708 Wyoming failed concurrence not passage (OPEN-1777).
+* **Digests:** `ddp-scrapers:v231` sha256:bd5c8727637331f6d3f1eccbb05630bbdfc06b0998f183799f7ed34a06399e41; `ddp-scrapers:ca-v231` sha256:7c7d78a10537a6e7634048b8cd25465a0f81a4a58dcd67a0473b0360a30bc52a.
+* **Task definitions registered:** `ddp-scrapers:228`, `ddp-scrapers-db:155`, `ddp-scrapers-ca:118` (previous v230: 227 / 154 / 117). ECS resolves the LATEST ACTIVE revision, so the next launched task uses v231. Two tasks were running at registration (the Massachusetts collector `57dbe56d` and one more): running tasks keep their old image; a task started mid-run by them may pick v231 (the Michigan reload mixed v229 and v230 the same way, harmless).
+* **Image checks that passed before pushing:** imports, a one-bill Utah smoke test (RC 0), the recorded core commit = the pin.
+
+**Not done / for you to decide with Ramon's words:** the New Hampshire widen run itself (your pre-approval); Arkansas Part B (needs a NEW go); Montana run and recount; Wyoming rescrape and recount; a Delaware run is the weekly job (Sunday 02:00 UTC). The ddp-sync pair needs its own rebuild with `DDP_CORE_SHA=92b0695e…` and `DDP_SCRAPERS_SHA=89d64c2be2afb5221e1873611bcdbc39ba3fd02f` only if you want ddp-sync's own scrapers copy to match (RUNBOOK -> Scrapers image release); `check-core-pin-drift.py` will say so.
+
+**Rollback (needs Ramon's own go in your session):** `aws ecs deregister-task-definition --region us-east-1 --task-definition ddp-scrapers:228`, same for `ddp-scrapers-db:155` and `ddp-scrapers-ca:118`. v230 (227 / 154 / 117) becomes the latest active again. Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
