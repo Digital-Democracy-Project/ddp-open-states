@@ -102,3 +102,9 @@ def test_the_tool_has_no_network_and_never_writes_updated_at_or_the_flag():
     assert not re.search(r"^\s*(import|from)\s+(requests|urllib|http|socket|boto3)", code, re.M)
     sets = re.findall(r"SET\s+([^=]+?)\s*=", " ".join(tool.UPDATE_SQL.split()), re.I)
     assert sets == ["classification"]
+
+
+def test_a_word_with_a_quote_is_escaped_in_the_undo_file(tmp_path):
+    changes, _ = tool.plan([row(1, "co'author", False)], tool.load_rule())
+    tool.write_wayback(str(tmp_path / "wb"), changes)
+    assert "SET classification = 'co''author' WHERE classification = 'cosponsor'" in (tmp_path / "wb" / "undo.sql").read_text()

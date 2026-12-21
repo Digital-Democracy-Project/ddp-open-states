@@ -267,7 +267,10 @@ def main(argv=None):
             if n > args.max_rows:
                 sys.exit(f"aborted, nothing written: {n} rows to change, over --max-rows {args.max_rows}")
             if not n:
-                print("nothing to change (already standard): nothing written")
+                # a no-op way-back (header-only csv, an undo.sql with nothing in it) so the task runner, which requires undo.sql
+                # of a commit run that reports success, ends this idempotent second run green too
+                write_wayback(args.wayback, [])
+                print("nothing to change (already standard): nothing written to the database")
                 return
             conn.set_session(readonly=False, isolation_level="READ COMMITTED")
             before, before_words = commit(conn, changes, jurisdictions, args.wayback)

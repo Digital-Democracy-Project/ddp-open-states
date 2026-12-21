@@ -145,7 +145,11 @@ def test_a_second_run_changes_nothing(db, tmp_path, capsys):
     after_first = snapshot(db)
     tool.main(commit_args(tmp_path, "wb2", expect=0))
     assert "nothing to change" in capsys.readouterr().out
-    assert snapshot(db) == after_first and not (tmp_path / "wb2").exists()
+    assert snapshot(db) == after_first
+    # a no-op way-back, so the task runner (which requires undo.sql of a successful commit run) ends the second run green
+
+    assert "UPDATE" not in (tmp_path / "wb2" / "undo.sql").read_text()
+    assert (tmp_path / "wb2" / "sponsorships_before.csv").read_text().splitlines() == ["id,bill_id,name,old_word,primary"]
 
 
 def test_the_undo_file_puts_the_original_words_back_exactly(db, tmp_path):
