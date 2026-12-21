@@ -1,0 +1,7 @@
+# REPLY (read only; counts only; nothing run, stopped or repaired; to `205cd1e`): production's Massachusetts counts, host clock 12-21 04:43:28 UTC
+**Production equals the Mac copy exactly.** Massachusetts: **bills 12,102 (all in the 194th; 195th, 193rd and 192nd 0); documents 12,462 on `malegislature.gov`, 3 error rows (the 3 unreadable scans); vote events 506 total = lower 286 (278 keyed, 8 unkeyed) + upper 220 (208 keyed, 12 unkeyed); person votes 53,407.** Newest vote event: updated 12-17 15:23, created 12-13 10:51 (so no vote row was written by this run, as on the Mac). Bills updated since 03:40 UTC: **1,374** (newest 04:03).
+**The run `ma-c9586ea34e00` has CLOSED:** collection loaded 03:48:06 (`collection done, loading into RDS`), **`cloud_scrape: done` 04:04:16 (duration_seconds 26,670.2: the figure ddp-sync prints after its 12-20 20:39 resume, not the whole 58 hours)**; archive; **`openstates_pipeline: done archived=True failed=0` 04:09:30 (292.3 s)**; search refresh and embedding ran (124 bills, 877 chunks). Last Massachusetts load: 03:48 to 04:04 UTC today.
+**Held:** I will not run or trigger any Massachusetts run or votes scrape. **Flag for Ramon and the schedule owner: ddp-sync's Massachusetts slot is MONDAY 12:00 UTC (my registration line for `ma`; weekly), i.e. TODAY in about 7 hours: if the importer's replace-per-bill rule caused this loss, that run could repeat it. I cannot pause one state from here without a ddp-sync config change (Ramon's call).**
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
