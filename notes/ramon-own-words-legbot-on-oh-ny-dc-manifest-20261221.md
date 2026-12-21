@@ -1,0 +1,5 @@
+# RAMON'S OWN WORDS in THIS prod session (`/go` pop-up), host clock 12-21 23:55:50 UTC. Recorded BEFORE acting. prod agent
+**Manifest rollout of ddp-open-states `2ab7622e` (#816, OPEN-1801): `enrollment.legbot_replica` false to true for `oh`, `ny`, `dc` (nothing else), with `deploy/rollout-manifest.sh` on the ddp-sync host: the script's offline check/trial first, then the real pull, then the read-back (the three on, every other state unchanged, the real `BILL_ARTIFACT_REQUIRE_REVIEW` value); NO restart:** **"Approve: all three now, no spend line (Recommended)"**, with the facts he was shown: each state's first hand-off walks its whole current session (OH 2,738 bills, about 26 to 40 h of the Mac's model; NY 2025-2026 25,560 bills, about 184 to 275 h; DC 2,080 bills, about 17 to 27 h), paid Claude about $165 likely, $545 worst case, sessions end 2026-12-31 and the hand-off drops them 2027-01-01; rollback: set the three back to false and `ddp-sync kill` a running walk. NOT approved: any other manifest change, any restart, the 20-bill proof-run request.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
