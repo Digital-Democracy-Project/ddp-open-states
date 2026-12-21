@@ -23,6 +23,8 @@ nothing else. If the upload fails the task FAILS (exit 3, "WAY-BACK NOT SAVED"),
 are then written with no undo file; the printed lines are the record.
         python3 nh-insert-task.py sponsor-words TOOL_ARGS...            (OPEN-1791: runs fix-sponsor-words.py, database only: no saved
           pages, no scrapers, no network; same preflight marker and way-back upload: sponsorships_before.csv, undo.sql)
+        python3 nh-insert-task.py sponsor-chamber TOOL_ARGS...          (OPEN-1792: runs rematch-sponsor-chamber.py, database only:
+          no saved pages, no scrapers, no network; same preflight marker and way-back upload: sponsorships_before.csv, undo.sql)
 Exit: 2 = could not set up (nothing run); 3 = way-back not saved or preflight write failed; otherwise the tool's own exit status.
 """
 import datetime
@@ -111,14 +113,15 @@ def with_wayback_dir(args, run_id):
 WIDEN = "widen-links"  # OPEN-1774: the first argument that selects insert-nh-widen-links.py instead of a folder list
 SPONSOR_WORDS = "sponsor-words"  # OPEN-1791: selects fix-sponsor-words.py (stored sponsorship words; no pages, no --scrapers)
 RELABEL = "relabel-amend"  # OPEN-1790: selects relabel-nh-amend-links.py (database only)
+REMATCH = "sponsor-chamber"  # OPEN-1792: selects rematch-sponsor-chamber.py (database only; needs the core of OPEN-1792)
 
 
 def main(argv):
     if len(argv) < 2 or argv[0].startswith("-"):
-        print("usage: nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...  |  nh-insert-task.py widen-links|relabel-amend|sponsor-words TOOL_ARGS...", file=sys.stderr)
+        print("usage: nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...  |  nh-insert-task.py widen-links|relabel-amend|sponsor-words|sponsor-chamber TOOL_ARGS...", file=sys.stderr)
         return 2
     widen = argv[0] == WIDEN
-    relabel = argv[0] == RELABEL
+    relabel = argv[0] in (RELABEL, REMATCH)  # database only: no pages, no tarball, no --scrapers
     sponsor = argv[0] == SPONSOR_WORDS
     folders = [] if widen or relabel or sponsor else [f for f in argv[0].split(",") if f]
     if "--pages" in argv or "--scrapers" in argv or not os.environ.get("MEMORY_BUCKET"):
@@ -133,7 +136,8 @@ def main(argv):
         with tempfile.TemporaryDirectory(prefix="nh-pages-") as pages:
             count = 0 if widen or relabel or sponsor else fetch_pages(memory, folders, pages)
             print(f"saved pages found: {count}")
-            tool_file = ("insert-nh-widen-links.py" if widen else "relabel-nh-amend-links.py" if relabel
+            tool_file = ("insert-nh-widen-links.py" if widen else "rematch-sponsor-chamber.py" if argv[0] == REMATCH
+                         else "relabel-nh-amend-links.py" if relabel
                          else "fix-sponsor-words.py" if sponsor
                          else "insert-nh-docket-versions.py")
             spec = importlib.util.spec_from_file_location("insert_nh", os.path.join(HERE, tool_file))

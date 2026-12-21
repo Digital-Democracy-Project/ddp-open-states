@@ -100,7 +100,7 @@ def test_no_bucket_exits_2(monkeypatch):
 def test_both_files_are_copied_into_the_image_and_the_runner_has_no_dependency_the_image_lacks():
     text = open(os.path.join(HERE, "Dockerfile")).read()
     copies = [ln.split() for ln in text.splitlines() if ln.startswith("COPY ")]
-    for name in ("insert-nh-docket-versions.py", "insert-nh-widen-links.py", "relabel-nh-amend-links.py", "fix-sponsor-words.py", "nh-insert-task.py"):
+    for name in ("insert-nh-docket-versions.py", "insert-nh-widen-links.py", "relabel-nh-amend-links.py", "fix-sponsor-words.py", "rematch-sponsor-chamber.py", "nh-insert-task.py"):
         assert any(name in c for c in copies), name
     reqs = open(os.path.join(HERE, "requirements-openstates.txt")).read()
     assert "psycopg2-binary==" in reqs and "feedparser==" in reqs and "boto3" in reqs
@@ -346,3 +346,20 @@ def test_sponsor_words_runs_the_sponsor_tool_with_no_pages_and_no_scrapers_and_t
     assert "--scrapers" not in cap.out and "--pages" not in cap.out and "'--states', 'CA,IN,CO,NV'" in cap.out
     assert any(k.endswith("/undo.sql") for k in store.stored) and any(k.endswith("/preflight.ok") for k in store.preflight)
 
+
+def test_sponsor_chamber_runs_the_rematch_tool_with_no_pages_and_no_scrapers_and_the_same_preflight_and_way_back(
+        tmp_path, monkeypatch, capsys):
+    """OPEN-1792: `sponsor-chamber` fetches no tarball, passes neither --pages nor --scrapers, and keeps the way-back upload."""
+    store = Store(tmp_path, {})
+    (tmp_path / "rematch-sponsor-chamber.py").write_text(WRITES)
+    monkeypatch.setattr(task, "HERE", str(tmp_path))
+    monkeypatch.setattr(task.boto3, "client", lambda *a, **k: object())
+    monkeypatch.setattr("cloud_collector.S3Memory", lambda *a, **k: store)
+    monkeypatch.setenv("MEMORY_BUCKET", "b")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("DATABASE_URL", "x")
+    code = task.main(["sponsor-chamber", "--state", "NC", "--commit", "--max-rows", "5", "--list", str(tmp_path / "wb")])
+    cap = capsys.readouterr()
+    assert code == 0 and store.asked == [], cap.err
+    assert "--scrapers" not in cap.out and "--pages" not in cap.out and "'--state', 'NC'" in cap.out
+    assert any(k.endswith("/undo.sql") for k in store.stored) and any(k.endswith("/preflight.ok") for k in store.preflight)
