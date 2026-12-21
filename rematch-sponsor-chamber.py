@@ -299,7 +299,8 @@ def main(argv=None):
             conn.rollback()
             problems = compare(before, after, changes)
             if problems:
-                print("STOP: " + "; ".join(problems), file=sys.stderr)
+                print("STOP: the commit IS done (the way-back files are at " + args.wayback + "); the fresh read after it differs from the plan: "
+                      + "; ".join(problems), file=sys.stderr)
                 sys.exit(1)
             print(f"updated {n} rows; now {after[SPLIT[0]]} sponsorships with a person, {after[SPLIT[1]]} without "
                   f"of {after['sponsorships']}; every other count equal ({after}); way back: {args.wayback}")
