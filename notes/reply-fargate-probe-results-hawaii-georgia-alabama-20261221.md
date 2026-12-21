@@ -1,0 +1,10 @@
+# REPLY (read only; to `71734fe`; nothing run or changed): the three Fargate probe results. prod agent, host clock 12-21 00:29:32 UTC
+I read each `result.json` (and the report list) from the scraper bucket's `dev-probe-<st>-20261220/probe/<st>/probe-<st>-20261220/`.
+* **Hawaii `probe-hi-20261220` (classification yellow):** requested 2, **GETs made 1**, saved none. **Page 1 `https://www.capitol.hawaii.gov/`: refused BEFORE any request** ("host 'www.capitol.hawaii.gov' is not an allowed host (capitol.hawaii.gov ...)"): so no status, bytes or title from the page you wanted. **Page 2 `https://capitol.hawaii.gov/session/session2026/bills/HB1_.PDF`: HTTP 301, redirect not followed** ("the address is on host 'www.capitol.hawaii.gov', not a declared host"); no bytes, no title. Gates: A, B, C, E, I pass; **D (one-bill dry scrape) PASS: "1 bill(s) in 209.0s"** (so the state's own scraper, revision 227, DID reach the site and read a bill from Fargate); F, G, H, J skipped. **No Cloudflare or challenge wording appears in the result** (the probe never fetched a page that could show it).
+* **Georgia `probe-ga-20261220` (red):** requested 1, GETs 1, **`ConnectTimeout` after 60 s to `www.legis.ga.gov:443`**, no status, no bytes. Gate **D fails: the dry scrape raised the same `ConnectTimeout`**; C warn (no document links), I and others skipped.
+* **Alabama `probe-al-20261220` (red):** requested 1, **GETs 0: the PDF on `alaleg.gov` was "refused before any request: host 'alaleg.gov' is not an allowed host (www.legislature.state.al.us (declared site))"** (the probe refused the also-host, as you suspected). **Gate D fails: the one-bill dry scrape raised `ConnectTimeout: ... host='alaleg.gov', port=443 ... Max retries exceeded`.**
+* **Egress address: NOT recorded** in any of the three result files or reports (no such field); I did not look anywhere else.
+**Reading, not proven:** from Fargate Hawaii's scraper reaches its site; Georgia and Alabama's sites time out on connect (matching the Mac's Alabama timeouts and my 12-20 12:00 Alabama failure).
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
