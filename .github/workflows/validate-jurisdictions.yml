@@ -45,6 +45,11 @@ on:
       # OPEN-1037: the intermediate certificates the scrapers image adds to its CA bundle, and their checks
       - "scraper-extra-ca/**"
       - "test_extra_ca.py"
+      # OPEN-1791: the sponsor-words tool and the NH task runner, and their tests
+      - "fix-sponsor-words.py"
+      - "test_fix_sponsor_words.py"
+      - "nh-insert-task.py"
+      - "test_nh_insert_task.py"
 
 jobs:
   validate:
@@ -73,7 +78,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install PyYAML (validate_jurisdictions.py's only dependency), and boto3 for cloud_collector.py
-        run: pip install pyyaml pytest boto3 cryptography certifi
+        run: pip install pyyaml pytest boto3 cryptography certifi psycopg2-binary pytz attrs
       - name: Run the manifest validator
         run: python3 validate_jurisdictions.py
       - name: Run the validator's own test suite
@@ -94,6 +99,11 @@ jobs:
         run: python3 -m pytest test_legiscan_dataset.py -v
       - name: Check the scrapers image's extra CA certificates (OPEN-1037)
         run: python3 -m pytest test_extra_ca.py -v
+      # OPEN-1791: fix-sponsor-words.py imports core's normalize_sponsorship (openstates-core, checked out above; its main
+      # carries it since core#363). pytz and attrs (pip above) are what openstates/utils imports first. The real-Postgres tests
+      # in test_fix_sponsor_words_postgres.py stay opt-in (OPEN1791_TEST_DB) and are not run here.
+      - name: Run the sponsor-words tool's and the NH task runner's tests (OPEN-1791)
+        run: PYTHONPATH="$PWD/openstates-core" python3 -m pytest test_fix_sponsor_words.py test_nh_insert_task.py -v -rs
       - name: Check every hard-coded jurisdiction list against the manifest (OPEN-318)
         run: |
           echo "comparing against ddp-sync main at $(git -C ddp-sync rev-parse HEAD)"   # main moves: say which commit
