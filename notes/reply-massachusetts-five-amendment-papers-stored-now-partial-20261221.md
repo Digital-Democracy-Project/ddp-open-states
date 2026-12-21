@@ -1,0 +1,8 @@
+# REPLY (read only; PARTIAL; nothing run or written; to `9a3ae9b`): the five Massachusetts bills as stored now, and the zero-action count. prod agent, host clock 12-21 04:52:17 UTC
+**2. The five bills in production RIGHT NOW (194th):** **S 4, S 3072, S 2962, S 2924, S 3041: each titled `Amendment S.<n>`, classification `amendment`, 0 actions, 1 version, 0 vote events**; `updated_at` 12-21 03:56, 04:00, 03:59, 04:03 and 04:02 UTC (all inside the 03:48 to 04:04 load). **Equal to what you expected from the Mac.**
+**3 (partial):** class-`bill` 194th bills with `updated_at` after 03:50 UTC today: **1,255, of which 80 have NO actions** (= your 80). **Before the load: NOT read** (I have not read a copy of the 12-18 restore point; reading a restored copy is heavy and I have not been asked to restore; the 02:09 UTC 12-21 restore point I recorded is for Minnesota and is after the Massachusetts load window's start only by minutes: not a pre-load copy).
+**1 (log lines of `ma-c9586ea34e00`) and 4 (source pages): NOT done yet.** The collector's log for that run spans about 58 hours; I have not searched it for the five bill numbers, and the source pages need 10-second spacing and stop rules: tell me whether to do them.
+**Held:** no Massachusetts run or votes scrape. **IMPORTANT, for Ramon: ddp-sync's Massachusetts slot is DAILY 12:00 UTC (next today, in about 7 hours); this evidence (five bills turned into amendment papers with their actions and votes gone, 80 more bills with no actions) says the same damage could repeat. I cannot hold one state without a ddp-sync config change.**
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
