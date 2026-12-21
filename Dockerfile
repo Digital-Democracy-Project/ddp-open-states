@@ -198,7 +198,8 @@ WORKDIR /app
 # the scrapers are at /opt/openstates-scrapers (the runner passes that as --scrapers). Nothing runs unless a task is launched.
 # insert-nh-widen-links.py (OPEN-1774) is run the same way: command `widen-links --state NH ...` (no saved pages).
 # fix-sponsor-words.py (OPEN-1791) likewise: command `sponsor-words --states CA,IN,CO,NV ...` (database only; needs the core of OPEN-1791).
-COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_session_list_check.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh insert-nh-docket-versions.py insert-nh-widen-links.py fix-sponsor-words.py nh-insert-task.py docker-entrypoint.sh ./
+# relabel-nh-amend-links.py (OPEN-1790): command `relabel-amend --state NH ...` (database only: no pages, no scrapers).
+COPY cloud_collector.py legiscan_dataset.py cloud_archiver.py cloud_loader.py cloud_unmatched_voters.py cloud_people_refresh.py cloud_session_list_check.py cloud_text_extract.py backfill-vote-person-resolution.py open304-add-lis-identifiers.py verify-jurisdiction jurisdictions.yaml validate_jurisdictions.py qa_primitives.py import-summary.sh insert-nh-docket-versions.py insert-nh-widen-links.py relabel-nh-amend-links.py fix-sponsor-words.py nh-insert-task.py docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
 
 # Found live 2026-09-09: cloud_archiver.py's archive_bill_versions() (openstates-core) creates
