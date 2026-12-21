@@ -100,7 +100,7 @@ def test_no_bucket_exits_2(monkeypatch):
 def test_both_files_are_copied_into_the_image_and_the_runner_has_no_dependency_the_image_lacks():
     text = open(os.path.join(HERE, "Dockerfile")).read()
     copies = [ln.split() for ln in text.splitlines() if ln.startswith("COPY ")]
-    for name in ("insert-nh-docket-versions.py", "insert-nh-widen-links.py", "nh-insert-task.py"):
+    for name in ("insert-nh-docket-versions.py", "insert-nh-widen-links.py", "relabel-nh-amend-links.py", "nh-insert-task.py"):
         assert any(name in c for c in copies), name
     reqs = open(os.path.join(HERE, "requirements-openstates.txt")).read()
     assert "psycopg2-binary==" in reqs and "feedparser==" in reqs and "boto3" in reqs
@@ -308,4 +308,22 @@ def test_widen_links_runs_the_widen_tool_with_no_pages_and_the_same_preflight_an
     out = cap.out
     assert code == 0 and store.asked == [], cap.err  # no tarball was asked for
     assert "'--scrapers', '/opt/openstates-scrapers'" in out and "--pages" not in out
+    assert any(k.endswith("/undo.sql") for k in store.stored) and any(k.endswith("/preflight.ok") for k in store.preflight)
+
+
+def test_relabel_amend_runs_the_relabel_tool_with_no_pages_no_scrapers_and_the_same_preflight_and_way_back(tmp_path, monkeypatch, capsys):
+    """OPEN-1790: `relabel-amend` is database only: no tarball, neither --pages nor --scrapers; preflight and way-back as before."""
+    store = Store(tmp_path, {})
+    (tmp_path / "relabel-nh-amend-links.py").write_text(WRITES)
+    monkeypatch.setattr(task, "HERE", str(tmp_path))
+    monkeypatch.setattr(task.boto3, "client", lambda *a, **k: object())
+    monkeypatch.setattr("cloud_collector.S3Memory", lambda *a, **k: store)
+    monkeypatch.setenv("MEMORY_BUCKET", "b")
+    monkeypatch.setenv("RUN_ID", "run1")
+    monkeypatch.setenv("DATABASE_URL", "x")
+    code = task.main(["relabel-amend", "--state", "NH", "--commit", "--max-rows", "5", "--list", str(tmp_path / "wb")])
+    cap = capsys.readouterr()
+    out = cap.out
+    assert code == 0 and store.asked == [], cap.err
+    assert "--scrapers" not in out and "--pages" not in out and "'--max-rows', '5'" in out
     assert any(k.endswith("/undo.sql") for k in store.stored) and any(k.endswith("/preflight.ok") for k in store.preflight)
