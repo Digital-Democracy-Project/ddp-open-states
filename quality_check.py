@@ -2199,8 +2199,13 @@ def _record_govbot_vote_key_uniqueness(report, jurisdiction_code, why):
                 "+ yes/no counts (derived)")
     cols = found["collisions"]
     if cols:
-        examples = "; ".join(f"{str(k)[:100]!r} on {w[:3]}" for k, w in sorted(cols.items(), key=str)[:2])
-        report.record(FAIL, label, f"govbot: {len(cols)} key(s) repeat across sessions/bills ({how}): {examples}")
+        # A repeat here is in govbot's own files, the fallback source, not in what we store: the gate only warns and
+        # names the files (a repeat in our stored votes is the FAIL in _record_vote_key_uniqueness).
+        examples = "; ".join(
+            f"{str(k)[:100]!r} in " + " and ".join(f"sessions/{s}/bills/{b}/vote_event_logs.jsonl" for s, b in w[:3])
+            for k, w in sorted(cols.items(), key=str)[:2])
+        report.record(WARN, label, f"govbot (fallback source, not our stored votes): {len(cols)} key(s) repeat across "
+                                   f"sessions/bills ({how}): {examples}")
     else:
         report.record(PASS, label, f"govbot: no key repeats across sessions/bills ({how}); stored votes: {why}")
 

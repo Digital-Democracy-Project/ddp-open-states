@@ -1177,7 +1177,8 @@ session with votes) or NOT RUN (no stored vote has a `dedupe_key`, OPEN-1081) fr
 bill folder + chamber + start date + motion text + result + yes/no counts (`_govbot_event_identity_key()`). Rule as the database
 gate: a key may belong to one (session, bill) pair only; govbot rescrape copies of one vote are one pair. A derived key names the
 bill, so it only collides across sessions and cannot tell two same-day same-tally votes on one bill apart (Alaska). Result:
-PASS / FAIL with counts and 2 examples; `NOT RUN: <reason>, and govbot has no vote data` only when there is no clone or no vote
+PASS / WARN with counts and 2 examples (a repeat found only in govbot's files, the fallback source, is a WARN that names the
+`sessions/<session>/bills/<bill>/vote_event_logs.jsonl` files; a repeat in our stored votes stays a FAIL; an unreadable log file is a FAIL); `NOT RUN: <reason>, and govbot has no vote data` only when there is no clone or no vote
 line (TX, VT on 2026-12-11). Used by database mode and `--api-url` mode alike. A database answer (two or more keyed stored
 sessions) still wins and govbot is not read. Do not add a second govbot vote reader: `_load_govbot_vote_events()` shapes events for
 the coverage check, this one reads only the identity fields.
