@@ -2142,6 +2142,22 @@ functions, layered on top of the ordering work above rather than changing it.
   rows must rise by exactly the planned count. Same runner as the other NH tool: `RUNNER_SCRIPT=nh-insert-task.py`, command
   `widen-links --state NH ...` (no tarball; preflight marker and way-back upload as above). The archive step then stores the new
   PDFs at its own pace. Do not write a second tool for another state's dead links: add the state's scraper function and a mode here.
+- **`relabel-nh-amend-links.py`** (repo root, OPEN-1790; **HELD: a trial and a run each need Ramon's own words, run by the prod agent**) —
+  sets `opencivicdata_billversionlink.media_type` to `text/html` on the New Hampshire 2026 amendment links (`billText.aspx?...&txtFormat=amend&id=<number>`,
+  243 on the Mac copy) that are stored as `application/pdf` although the address answers a web page, so the archive step finds no text for
+  those 243 versions (2026 is no longer scraped, so no scrape corrects them). **Database only: no network, no scrapers, no saved pages.** One
+  WHERE (`PLAN_SQL`/`UPDATE_SQL`): NH, session 2026, host `https://gc.nh.gov/`, address holds `txtFormat=amend`, media type `application/pdf` now;
+  the second run matches 0. Writes that ONE column and nothing else, never `bills.updated_at` (an `updated_since` reader will not re-fetch these
+  bills; the media type is read at request time). **Order:** an UPDATE writes a new row version, so a link's physical place can change; it does not
+  matter because each of the 243 versions holds this one link only, and the tool refuses (nothing written) a version that holds another link.
+  Trial is the default (read-only session; prints the rows, the counts and `would relabel N`). `--commit` needs `--max-rows`, `--expect-rows` (the
+  trial's number), `--confirm-db` and a NEW `--list` directory (`links_before.csv`, `links_after.csv`, `undo.sql`: one transaction, each row put back
+  only if it still reads `text/html` with its address). One transaction; rows locked FOR UPDATE and re-read; NH bills, versions, actions, sponsorships,
+  vote events, person votes, NH-host documents and link rows in total must be equal before and after, and the link media types must move by exactly
+  N from pdf to html, else it aborts and prints both. Same runner as the other NH tools: `RUNNER_SCRIPT=nh-insert-task.py`, command
+  `relabel-amend --state NH ...` (preflight marker and way-back upload as above). Then the archive step (ddp-sync's manual archive trigger for NH)
+  stores the text of the 243 (expected: NH documents +243). Real-Postgres test, opt-in: `test_relabel_nh_amend_links_postgres.py`, `OPEN1790_TEST_DB`.
+  Do not write another relabel tool for another state: add the state's WHERE here.
 - **`audit-motion-texts.py`** (repo root) — read-only report: every distinct `(motion_text,
   classification)` pair per jurisdiction with vote/pass/fail counts, written to
   `motion-text-audit/<jurisdiction>.md`. Use this to find motion text patterns the YAML config
