@@ -89,6 +89,7 @@ import ast
 import os
 import re
 import sys
+from urllib.parse import urlparse
 
 try:
     import yaml
@@ -297,6 +298,44 @@ def core_has_ddp_states_cleaners(core_root):
         name.endswith(".py") and not name.startswith("_") and "def clean_text(" in _read(os.path.join(folder, name))
         for name in os.listdir(folder)
     )
+
+
+HOST_RE = re.compile(r"https?://([A-Za-z0-9][A-Za-z0-9.-]*)")
+
+
+# Lines whose host is only a link shown to readers (a source or document link, an event's page), or a comment: not a host the scraper reads.
+# Alabama's scraper reads alaleg.gov but links readers to alison.legislature.state.al.us (OPEN-1479); the link must not count as "read".
+LINK_ONLY_LINE = re.compile(r"^\s*#|add_source\(|add_link\(|add_document_link\(|add_version_link\(|add_media_link\(|\bevent_url\b")
+
+
+def scraper_hosts(scrapers_root, module):
+    """OPEN-1781: every host named as https?://host in scrapers/<module>/*.py (lower-case set), skipping LINK_ONLY_LINE lines; a plain
+    text scan, nothing imported."""
+    folder = os.path.join(scrapers_root, "scrapers", module)
+    if not os.path.isdir(folder):
+        raise SourceError(f"openstates-scrapers has no scrapers/{module} folder ({folder})")
+    found = set()
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".py"):
+            for line in _read(os.path.join(folder, name)).splitlines():
+                if not LINK_ONLY_LINE.search(line):
+                    found.update(h.lower().rstrip(".") for h in HOST_RE.findall(line))
+    return found
+
+
+def probe_url_problems(manifest, scrapers_root):
+    """OPEN-1781: {code: [probe_urls host the scraper's code never names]}. scrape.probe_urls is 'the host(s) the scraper reads'
+    (OPEN-887); a host the code does not name means the start-of-task connect test checks a different site than the scraper hits."""
+    bad = {}
+    for code, entry in manifest.items():
+        hosts = [urlparse(u).hostname or u for u in ((entry.get("scrape") or {}).get("probe_urls") or [])]
+        if not hosts:
+            continue
+        have = scraper_hosts(scrapers_root, entry.get("scraper_module") or code)
+        missing = [h.lower() for h in hosts if h.lower() not in have]
+        if missing:
+            bad[code] = missing
+    return bad
 
 
 def sync_yaml(root):
@@ -526,7 +565,7 @@ def parse_live(items):
 
 
 def run(manifest, root, sync_root, require_sync, out, live=(), openstates_core_root=None,
-        require_openstates_core=False):
+        require_openstates_core=False, openstates_scrapers_root=None, require_openstates_scrapers=False):
     """Returns (exit_code). Prints every disagreement, not just the first."""
     expect = project(manifest)
     drift, errors = [], []
@@ -616,6 +655,21 @@ def run(manifest, root, sync_root, require_sync, out, live=(), openstates_core_r
             out.write("NOTE: openstates-core was not checked (no --openstates-core-root / OPENSTATES_CORE_ROOT); "
                       "quality.diff_cleaner and waf.profile were not compared against the code.\n")
 
+    if openstates_scrapers_root:  # OPEN-1781
+        try:
+            bad = probe_url_problems(manifest, openstates_scrapers_root)
+        except SourceError as exc:
+            errors.append(str(exc))
+        else:
+            if bad:
+                drift.append(("scrape.probe_urls", "openstates-scrapers scrapers/<module>/*.py", "\n".join(
+                    f"    {c}: probe_urls host(s) the scraper's code never names: {', '.join(h)}" for c, h in sorted(bad.items()))))
+    elif require_openstates_scrapers:
+        errors.append("--require-openstates-scrapers is set but no openstates-scrapers checkout was given (--openstates-scrapers-root / OPENSTATES_SCRAPERS_ROOT)")
+    else:
+        out.write("NOTE: openstates-scrapers was not checked (no --openstates-scrapers-root / OPENSTATES_SCRAPERS_ROOT); "
+                  "scrape.probe_urls were not compared against the scrapers.\n")
+
     try:
         live_values = parse_live(live)
     except SourceError as exc:
@@ -671,6 +725,11 @@ def main(argv, out=sys.stdout):
                              "or OPENSTATES_CORE_ROOT")
     parser.add_argument("--require-openstates-core", action="store_true",
                         help="a missing openstates-core checkout is an error (quality.diff_cleaner and waf.profile comparisons)")
+    parser.add_argument("--openstates-scrapers-root", default=os.environ.get("OPENSTATES_SCRAPERS_ROOT"),
+                        help="a sibling openstates-scrapers checkout (CI fetches the fork's main); when given, every scrape.probe_urls host must be named "
+                             "in that state's scrapers/<module>/*.py (OPEN-1781)")
+    parser.add_argument("--require-openstates-scrapers", action="store_true",
+                        help="a missing openstates-scrapers checkout is an error (the probe_urls comparison)")
     parser.add_argument("--live", action="append", default=[], metavar="LABEL:NAME=a,b,c",
                         help="a value read from a host's environment (OPEN-330), e.g. "
                              "ddp-sync-prod:LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST=US,FL; repeatable; compared with the manifest")
@@ -688,7 +747,9 @@ def main(argv, out=sys.stdout):
         return 0
     return run(manifest, args.repo_root, args.ddp_sync_root, args.require_ddp_sync, out, args.live,
                openstates_core_root=args.openstates_core_root,
-               require_openstates_core=args.require_openstates_core)
+               require_openstates_core=args.require_openstates_core,
+               openstates_scrapers_root=args.openstates_scrapers_root,
+               require_openstates_scrapers=args.require_openstates_scrapers)
 
 
 if __name__ == "__main__":

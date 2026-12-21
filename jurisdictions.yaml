@@ -751,7 +751,8 @@ al:
   scraper_module: al   # OPEN-555: the openstates-scrapers module
   ocd_id: ocd-jurisdiction/country:us/state:al/government   # OPEN-555: the OpenStates jurisdiction id stored in the database
   scrape:
-    probe_urls: [https://alison.legislature.state.al.us]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
+    probe_urls: [https://alaleg.gov]   # OPEN-887/OPEN-1781: the host the scraper reads (bills.py and events.py post to https://alaleg.gov/graphql; alison.legislature.state.al.us answers 308 to it, OPEN-1479); the start-of-task connect test
+    probe_extra_hosts: [alaleg.gov, alison.legislature.state.al.us]   # OPEN-1781: the declared site is www.legislature.state.al.us, so neither is a sub-host of it; a probe's --also-host may name either (the scraper's host, and the old one that redirects to it and that readers' links still use). Read-only page saves only.
     allow_duplicates: false
     timeout_s: 21600                     # SCRAPE_TIMEOUT_S default, 6h (no AL entry)
     session_arg: null
@@ -1616,6 +1617,7 @@ hi:
   ocd_id: "ocd-jurisdiction/country:us/state:hi/government"
   scrape:
     probe_urls: [https://www.capitol.hawaii.gov]   # OPEN-887: the host(s) the scraper reads (from its source); the start-of-task connect test
+    probe_extra_hosts: [capitol.hawaii.gov, www.capitol.hawaii.gov]   # OPEN-1781: the scraper reads both (scrapers/hi); the Fargate probe refused www.capitol.hawaii.gov as "not an allowed host" and the redirect between the two as "not a declared host". A probe's --also-host may name either. Read-only page saves only.
     allow_duplicates: false
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no hi-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)

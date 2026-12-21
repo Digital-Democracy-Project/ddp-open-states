@@ -865,3 +865,84 @@ def test_the_matrix_does_not_hide_a_missing_required_flag():
     del manifest["fl"]["enrollment"]["legbot_replica"]
     with pytest.raises(KeyError):
         _matrix_rows(manifest)
+
+
+# ---------------------------------------------------------------------------------------------------
+# OPEN-1781: every scrape.probe_urls host must be a host the state's scraper code reads
+
+AL_BILLS_PY = (
+    'gql_url = "https://alaleg.gov/graphql"\n'
+    'headers = {"Origin": "https://alaleg.gov"}\n'
+    '# the old host: https://alison.legislature.state.al.us/graphql answers 308\n'
+    'bill.add_source("https://alison.legislature.state.al.us/bill-search")\n'
+    'event_url = f"https://alison.legislature.state.al.us/live-stream"\n'
+)
+
+
+def _scrapers(tmp_path, files):
+    root = tmp_path / "openstates-scrapers"
+    for rel, text in files.items():
+        _write(str(root / "scrapers" / rel), text)
+    return str(root)
+
+
+def _probe_entry(module, urls):
+    return {"scraper_module": module, "scrape": {"probe_urls": urls}}
+
+
+def test_a_probe_host_the_scraper_only_links_to_is_flagged(tmp_path):
+    """Alabama on 2026-12-20: probe_urls named alison.legislature.state.al.us; the scraper reads alaleg.gov and only links readers to alison."""
+    root = _scrapers(tmp_path, {"al/bills.py": AL_BILLS_PY})
+    assert drift.probe_url_problems({"al": _probe_entry("al", ["https://alison.legislature.state.al.us"])}, root) == {
+        "al": ["alison.legislature.state.al.us"]}
+
+
+def test_a_probe_host_the_scraper_reads_passes(tmp_path):
+    root = _scrapers(tmp_path, {"al/bills.py": AL_BILLS_PY})
+    assert drift.probe_url_problems({"al": _probe_entry("al", ["https://alaleg.gov"])}, root) == {}
+
+
+def test_www_is_a_different_host(tmp_path):
+    root = _scrapers(tmp_path, {"hi/bills.py": 'url = "https://capitol.hawaii.gov/x"\n'})
+    assert drift.probe_url_problems({"hi": _probe_entry("hi", ["https://www.capitol.hawaii.gov"])}, root) == {"hi": ["www.capitol.hawaii.gov"]}
+
+
+def test_every_probe_url_is_checked_and_a_state_without_any_is_skipped(tmp_path):
+    root = _scrapers(tmp_path, {"sd/a.py": 'u = "https://sdlegislature.gov/api"\n', "sd/b.py": 'u = "http://mylrc.sdlegislature.gov/x"\n', "xx/a.py": "pass\n"})
+    manifest = {"sd": _probe_entry("sd", ["https://sdlegislature.gov", "https://mylrc.sdlegislature.gov", "https://gone.example.gov"]),
+                "xx": {"scrape": {}}}
+    assert drift.probe_url_problems(manifest, root) == {"sd": ["gone.example.gov"]}
+
+
+def test_a_missing_scraper_folder_is_an_error_not_a_pass(tmp_path):
+    root = _scrapers(tmp_path, {"al/bills.py": AL_BILLS_PY})
+    with pytest.raises(drift.SourceError):
+        drift.probe_url_problems({"zz": _probe_entry("zz", ["https://zz.gov"])}, root)
+
+
+def test_the_check_runs_through_main_and_a_stale_host_is_drift(world, tmp_path):
+    root = _scrapers(tmp_path, {"al/bills.py": AL_BILLS_PY})
+    repo, sync, manifest, core = world
+    data = yaml.safe_load(open(manifest))
+    data["al"]["scrape"]["probe_urls"] = ["https://alison.legislature.state.al.us"]
+    _write(manifest, yaml.safe_dump(data))
+    out = io.StringIO()
+    code = drift.main(["check", "--manifest", manifest, "--repo-root", repo, "--openstates-scrapers-root", root], out)
+    assert code == 1 and "scrape.probe_urls" in out.getvalue() and "alison.legislature.state.al.us" in out.getvalue()
+
+
+def test_require_openstates_scrapers_without_a_checkout_is_an_error(world):
+    repo, sync, manifest, core = world
+    out = io.StringIO()
+    assert drift.main(["check", "--manifest", manifest, "--repo-root", repo, "--require-openstates-scrapers"], out) == 2
+    assert "--require-openstates-scrapers" in out.getvalue()
+
+
+@pytest.mark.skipif(
+    not os.path.isdir(os.path.join(HERE, "openstates-scrapers", "scrapers")),
+    reason="needs an openstates-scrapers checkout next to this repo (CI fetches the fork's main)",
+)
+def test_the_real_manifests_probe_urls_are_hosts_the_real_scrapers_read():
+    out = io.StringIO()
+    code = drift.main(["check", "--openstates-scrapers-root", os.path.join(HERE, "openstates-scrapers")], out)
+    assert code == 0, out.getvalue()
