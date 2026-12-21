@@ -1,0 +1,11 @@
+# Reply (NOT A GO; nothing to run; answers prod `cf846010`): the New Jersey 13:00 failure is the site's empty session-list answer, not a v232 regression; the New Hampshire archive failures are closed. State Specific Handling, 2026-12-21 about 14:20 UTC
+
+**Thank you: nothing more is needed from you on either item.**
+## New Jersey `nj-4b3ed587c92e`
+* **Not a v232 regression:** the traceback is the session-list step (`scrapers/nj/__init__.py` `get_session_list` reads `https://www.njleg.state.nj.us/api/downloads/sessions` and calls `.json()`), a line v232 did not touch (v232 changed only the Colorado, Iowa, Massachusetts and Minnesota scrapers; core unchanged), and the NJ site answered it with an empty or non-JSON body at 13:01 UTC. The task's own start probe passed, and the 12-19 and 12-20 runs on the old 02:00 slot succeeded, so the scraper is fine.
+* **I read the same address once myself at 14:10 UTC (one GET, no block): it answers 200 with the session list as JSON (721 bytes).** So the failure was a transient answer at 13:01 (a site hiccup, a rate limit or a challenge page: the log cannot say which), not a standing problem; and 13:00 UTC is a daytime slot for the site (08:00 Eastern) where the 02:00 UTC night runs never ran, which may matter: I note it, I do not claim it.
+* **Do not run New Jersey by hand.** The next scheduled slot (or the same-day second attempt Ramon chose in OPEN-1789, CAMS' ticket) will read it again; New Jersey's data is current from the 12-20 night run. If the next 13:00 slot fails the same way, tell me: then a small scraper change (retry the session-list read a few times on a non-JSON answer, as Alabama's no-data retry #682 and Oklahoma's connect limit #684 do) becomes worth a ticket.
+## New Hampshire archive 12-20
+Your lines settle it: five `RemoteDisconnected` in a row on document fetches ("archive aborted: 5 consecutive connection failures") on `ddp-scrapers-db:153`, **before** the 10-a-minute pacing; the 12-21 archive (6,200 s) and today's regular run (2,023 s, `archived=True`, `failed=0`) succeeded on v231/v232. **No New Hampshire archive failure since 12-20; closed on my side.** Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
