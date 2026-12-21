@@ -78,6 +78,9 @@ class FakeDb:
         self.committed = 0
         self.referenced = 0
         self.drift_on_insert = None  # a callable run on the first insert (a stray write elsewhere)
+        self.early = {}  # url -> how many of its inserts land BEFORE the row ahead of it (a free-space page picked earlier)
+        self.tids = 0
+        self.inserted = []
         self._work = None
 
     def connect(self, *a, **kw):
@@ -180,6 +183,12 @@ class FakeCursor:
                 db.drift_on_insert(db)
                 db.drift_on_insert = None
             db._work[vid].append((lid, media, url))
+            db.tids += 1
+            db.inserted.append(url)
+            early = db.early.get(url, 0) > 0
+            if early:
+                db.early[url] -= 1
+            self.rows = [(f"(0,{db.tids})" if not early else "(0,0)",)]
             self.rowcount = 1
         else:
             raise AssertionError(f"unexpected statement: {sql}")
@@ -294,6 +303,30 @@ def test_only_version_link_rows_are_written_and_every_other_count_is_equal(tmp_p
     writes = {s for s, _ in db.statements if s.lstrip().upper().startswith(("DELETE", "INSERT", "UPDATE"))}
     assert writes == {tool.DELETE_LINK_SQL, tool.INSERT_LINK_SQL}
     assert db.other == OTHER and len(db.versions) == 14  # untouched stand-in tables; the version rows are not written
+
+
+def test_a_row_that_lands_before_the_one_ahead_of_it_is_inserted_again_in_order(tmp_path, monkeypatch, capsys):
+    # OPEN-1774 follow-up: Postgres can put a later row on an earlier page (free room left by earlier runs); the old link of
+    # HB 1000's latest version lands "before" the new link once: the version is re-inserted and reads back new first
+    db = FakeDb()
+    old_url = PDFASPX.format(20002)
+    db.early = {old_url: 1}
+    old = links_of(db, "HB 1000", "As Amended by the House")
+    out = run(db, Site(), *commit_args(tmp_path, 8), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    assert "inserted 8 links" in out
+    assert db.inserted.count(old_url) == 2 and len(db.inserted) == 16 + 2  # one version inserted twice: new link + old link again
+    now = links_of(db, "HB 1000", "As Amended by the House")
+    assert now[0] == ("application/pdf", EXPECT[("HB 1000", "As Amended by the House")]) and now[1:] == old
+    assert len(now) == 2, "the first, misplaced attempt left no row behind"
+
+
+def test_a_version_that_never_lands_in_order_aborts_with_nothing_written(tmp_path, monkeypatch, capsys):
+    db = FakeDb()
+    db.early = {PDFASPX.format(20002): 10 ** 6}
+    with pytest.raises(SystemExit, match=r"nothing written: HB 1000's version: the link rows would not land in order in 50 tries"):
+        run(db, Site(), *commit_args(tmp_path, 8), monkeypatch=monkeypatch, commit=True, capsys=capsys)
+    assert db.committed == 0 and not (tmp_path / "wayback").exists()
+    assert all(len(ls) == 1 for ls in db.links.values())
 
 
 def test_a_changed_vote_count_aborts_and_rolls_back(tmp_path, monkeypatch, capsys):
@@ -415,6 +448,7 @@ def test_a_version_that_does_not_read_back_new_link_first_is_refused(tmp_path, m
         if sql == tool.INSERT_LINK_SQL and params[2].startswith(BT):  # the new row is held back ...
             held.append(params)
             self.rowcount = 1
+            self.rows = [("(0,0)",)]  # reported as placed first; the read-back is what is under test
             return None
         if sql == tool.CURRENT_LINKS_SQL and held and len(held) == 8:  # ... and lands behind the old ones
             for lid, media, url, vid in held:

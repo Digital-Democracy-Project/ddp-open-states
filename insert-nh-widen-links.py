@@ -33,7 +33,12 @@ old links again (same address, same media type, same relative order, new ids). N
 foreign key, `opencivicdata_searchablebill.version_link_id`, holds 0 rows on the replica; the run refuses a link that row refers
 to; documents point at the address, not the id). Before the commit the tool reads every touched version's links back in
 physical order (ORDER BY ctid) AND with the plain unordered query api-v3 makes, and aborts, rolling back, unless the new link is
-the first application/pdf in both; the existing link rows are locked FOR UPDATE for the re-read. The ordering itself is the table's physical
+the first application/pdf in both; the existing link rows are locked FOR UPDATE for the re-read.
+Heap order is NOT insertion order: when the page being filled is full Postgres may pick an EARLIER page from the free-space map
+(room left by earlier rolled-back or undone runs), so a later row can land before an earlier one (the first merged version aborted
+on this 4 times in 9). `insert_in_order` therefore reads each insert's ctid and, at the first row that lands before the row ahead of it,
+deletes the version's rows inserted so far and inserts the version again (at most 50 tries, then the run aborts, nothing written); the
+read-backs below stay as the final check. Every id list is sent as `::uuid[]` (the columns are uuid). The ordering itself is the table's physical
 order, the same thing every scraper write relies on; api-v3 defines no other (a durable order would be an api-v3 change, not built here).
 
 STOP RULES: before and after (inside the transaction, and again after the commit) it counts NH vote events, person votes, bills,
@@ -101,15 +106,18 @@ LINKS_SQL = """
     WHERE s.jurisdiction_id = %s AND s.identifier = %s
     ORDER BY l.ctid
 """
-LOCK_SQL = "SELECT id FROM opencivicdata_billversion WHERE id = ANY(%s) FOR UPDATE"
-CURRENT_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s) ORDER BY ctid"
+LOCK_SQL = "SELECT id FROM opencivicdata_billversion WHERE id = ANY(%s::uuid[]) FOR UPDATE"
+CURRENT_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s::uuid[]) ORDER BY ctid"
 # the commit-time re-read locks the link rows themselves (a concurrent edit of one waits, and is then seen as "changed")
 LOCK_LINKS_SQL = CURRENT_LINKS_SQL + " FOR UPDATE"
 # the read api-v3 makes (a selectin on version_id, NO ORDER BY): the new link must come first in this too
-UNORDERED_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s)"
-REFERENCED_SQL = "SELECT count(*) FROM opencivicdata_searchablebill WHERE version_link_id = ANY(%s)"
-DELETE_LINK_SQL = "DELETE FROM opencivicdata_billversionlink WHERE id = ANY(%s)"
-INSERT_LINK_SQL = "INSERT INTO opencivicdata_billversionlink (id, media_type, url, version_id) VALUES (%s, %s, %s, %s)"
+UNORDERED_LINKS_SQL = "SELECT version_id, id, media_type, url FROM opencivicdata_billversionlink WHERE version_id = ANY(%s::uuid[])"
+REFERENCED_SQL = "SELECT count(*) FROM opencivicdata_searchablebill WHERE version_link_id = ANY(%s::uuid[])"
+DELETE_LINK_SQL = "DELETE FROM opencivicdata_billversionlink WHERE id = ANY(%s::uuid[])"
+# RETURNING ctid: where the row landed (block, offset), read at once so a row that lands before the one inserted ahead of it is caught
+INSERT_LINK_SQL = ("INSERT INTO opencivicdata_billversionlink (id, media_type, url, version_id) VALUES (%s, %s, %s, %s) "
+                   "RETURNING ctid::text")
+MAX_PLACEMENTS = 50  # tries for one version's rows to land in order (see insert_in_order); then the run aborts, nothing written
 # NH rows of every table this tool must not change, plus the version rows and the link rows (links rise by the plan)
 COUNT_SQL = {
     "vote events": "SELECT count(*) FROM opencivicdata_voteevent ve JOIN opencivicdata_legislativesession s "
@@ -347,6 +355,40 @@ def write_wayback(directory, p):
         f.write("COMMIT;\n")
 
 
+def tid(text):
+    """'(block,offset)' as a tuple that sorts the way the table's physical order does."""
+    block, offset = text.strip("()").split(",")
+    return int(block), int(offset)
+
+
+def insert_in_order(cur, version_id, rows):
+    """Insert a version's link rows so that they sit in the table in exactly this order. Heap order is NOT insertion order: when
+    the page being filled is full, Postgres picks the next page from the free-space map, and that can be an EARLIER page (measured:
+    free room left by earlier rolled-back or undone runs), so a later row lands physically before an earlier one. Each row's ctid is
+    read as it lands; at the first row that lands before the row ahead of it, the version's rows inserted so far are deleted and
+    the whole version is inserted again (the page chosen last is then the one the next inserts stay on, so the retry normally
+    lands in order at once). Rows deleted in this transaction vanish with it. Returns the error text, or None when all rows are in
+    order after at most MAX_PLACEMENTS tries."""
+    for _ in range(MAX_PLACEMENTS):
+        last = None
+        done = []
+        for lid, media, url in rows:
+            cur.execute(INSERT_LINK_SQL, (lid, media, url, version_id))
+            if cur.rowcount != 1:
+                return "a link row was not inserted"
+            done.append(lid)
+            pos = tid(cur.fetchone()[0])
+            if last is not None and pos < last:
+                break
+            last = pos
+        else:
+            return None
+        cur.execute(DELETE_LINK_SQL, (done,))
+        if cur.rowcount != len(done):
+            return "link rows placed in the wrong order were not removed"
+    return f"the link rows would not land in order in {MAX_PLACEMENTS} tries"
+
+
 def commit(conn, p, jurisdiction, wayback):
     """One transaction: lock the versions, re-check their links are as planned, re-create each version's link set with the new
     link first, check the order read back, check every stop-rule count, then commit."""
@@ -378,11 +420,10 @@ def commit(conn, p, jurisdiction, wayback):
             c["recreated_ids"] = [str(uuid.uuid4()) for _ in c["old"]]
             rows = [(c["new_id"], "application/pdf", c["url"])] + [(i, ln["media_type"], ln["url"])
                                                                    for i, ln in zip(c["recreated_ids"], c["old"])]
-            for lid, media, url in rows:  # the new link goes in FIRST
-                cur.execute(INSERT_LINK_SQL, (lid, media, url, c["version"]["id"]))
-                if cur.rowcount != 1:
-                    conn.rollback()
-                    sys.exit("aborted, nothing written: a link row was not inserted")
+            problem = insert_in_order(cur, c["version"]["id"], rows)  # the new link goes in FIRST, each row after the one before
+            if problem:
+                conn.rollback()
+                sys.exit(f"aborted, nothing written: {c['bill']['identifier']}'s version: {problem}")
         for read_back in (CURRENT_LINKS_SQL, UNORDERED_LINKS_SQL):  # physical order, then the reader's own unordered query
             cur.execute(read_back, (version_ids,))
             after_links = {}
