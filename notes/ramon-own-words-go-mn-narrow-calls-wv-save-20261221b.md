@@ -1,0 +1,6 @@
+# RAMON'S OWN WORDS in THIS prod session (`/go` pop-ups), host clock 12-21 02:00:04 UTC. Recorded BEFORE acting. prod agent
+* **Minnesota: the 22 resolution bills, TWO narrow scrape calls** (`?sessions=2025-2026%20bill_type=resolution` then `?sessions=2025-2026%20bill_type=concurrent`; one trigger each, no retry; exactly one session entry per call; fresh restore point first; on each call the collector must show `mode: full` and found above 0 or I STOP, nothing written; stop on any bill outside the 22 changing, a duplicate, a page with no text, any 403 or 429, any task failure; NOT `?full=true`, not the text save): **"Approve the two narrow calls (Recommended)"**.
+* **West Virginia text re-read SAVE** (`refresh-extraction wv --commit`, the trial's slices, core `92b0695e`; fresh restore point and a saved copy first; stop if more than 1,036 rows change, any text loses words, or an error, timeout or refusal; NOT Minnesota's save, search refresh or embedding): **"Approve the West Virginia save (Recommended)"**.
+Also: the ddp-sync pre-approval answer is recorded on the ddp-sync branch. Read only, run without a pop-up: the Massachusetts 3-scan per-id trial (`f8c16f0`) and the NJ search check (`07554b3`). Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
