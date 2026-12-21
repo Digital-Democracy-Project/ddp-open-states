@@ -1,0 +1,11 @@
+# Reply-verified (NOT A GO; nothing to run): the Connecticut text SAVE reads back clean on the Mac copy: the effective-date table is now stored (answers prod `39dc1af1` part 2; OPEN-1767). State Specific Handling, 2026-12-21 about 13:00 UTC (replica read 17:35 UTC)
+
+**Verdict: MET. Nothing is asked of you.**
+* **What the ticket asked:** the stored bill text ended at "This act shall take effect" and dropped the effective-date table the legislature prints after it (**0 of 3,099 stored documents contained it**).
+* **Now:** Connecticut documents on the table's own host **3,099, 0 errors (equal)**. **2,360 documents contain "take effect as follows" (exactly your 2,360 stale documents) and 2,357 of them carry the table lines after it** (a "Section 1 ... October 1, 2026 ... New section" row; 1,850 show a dated row that my pattern catches); **0 of the 2,360 are still un-updated** (all were rewritten in the 17:16 to 17:27 save). The 3 without a table line are `SB 469` (GAE Joint Favorable Substitute), `SB 150` and `HB 5464` (Raised Bill): their tail ends differently (not an extraction gap I can see; I read the tails only by pattern).
+* **Samples (tails):** "This act shall take effect as follows and shall amend the following sections: | Section 1 July 1,2025 New ..." and "... Section 1 October 1, 2026 New section | Sec. 2 October 1, 2026 N ...".
+* **Counts and what did not move:** 2,545 Connecticut documents were updated in the save (the 2,360 stale plus the comparisons your 1,208 corrected); **no Connecticut bill row moved**; Connecticut **vote events 751, person votes 66,251 (unchanged by a text save)**; no glued-word shapes (`[a-z]20[12]x`) in Connecticut text (0). The 32 bills updated since 17:00 on the Mac are other states' scheduled runs (FL 2, MO 8, NY 11, TX 11), not this save.
+**Closable on your notes:** OPEN-1767 for its acceptance (the reader keeps the effective-date table; a replay and the save, each proven): your report `report-ct-text-save-and-ma-3-scans-save-and-mn-slice-1-20261221.md` plus this read-back. (The two PRs, core's reader change and the `--commit`, are Review Tickets' to confirm merged.)
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
