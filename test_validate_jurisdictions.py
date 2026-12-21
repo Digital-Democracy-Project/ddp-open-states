@@ -1541,7 +1541,7 @@ def test_open1801_legbot_flag_for_new_york_ohio_and_dc():
         # Ohio: OPEN-1801 part 2
         "oh": False,
         # New York: OPEN-1801 part 3
-        "ny": False,
+        "ny": True,
     }
     data = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))
     for code, value in expected.items():
