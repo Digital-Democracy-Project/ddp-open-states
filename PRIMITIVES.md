@@ -1895,6 +1895,22 @@ functions, layered on top of the ordering work above rather than changing it.
     moves its action rule here, so there is one home in the end.
   * **Status:** openstates-core #110 merged (`53a7ce03`), in v62 (core `44c3b8dc`); not run on any state. OPEN-615's
     review fixes (core, this entry) come before the first state's run. Each run is a prod-agent step.
+- **OPEN-1778: `os-text-extract check-live <state>` lists archived documents the legislature has re-issued since we archived them (read only).**
+  The archiver skips any saved document that is an error or has an archive copy (`existing.is_error or
+  existing.archive_location`, keyed on note, date and address), so a PDF re-issued at the same address keeps our old copy
+  for good. Seen 2026-12-19/20: Arkansas's 7 papers differ by the sponsor initial "J."; Idaho's H 503, H 685 and S 1276
+  differ in bytes with the same words. **Do not build a second compare**: this is the one.
+  * **The command:** `os-text-extract check-live <state> [--session S] [-n N] [--delay SECONDS]` (core, `text_extract.check_live`).
+    Fetches each address once through the archive's own `_fetch_bytes` (WAF profiles, rate limits, OPEN-323's stop after
+    five connection failures in a row), hashes the bytes and compares them with `sha256_hash`. It writes **nothing** (no
+    row, no archive object, no file), is run by no schedule, and works the same for any state (the state is only an
+    argument). Run it from a throwaway core on `PYTHONPATH`, like `delete-documents`; the live fetch is a production
+    request and needs Ramon's go.
+  * **Output:** `<st>: [READ ONLY] A addresses, D documents checked | unchanged=N changed=N (text_same=N text_differs=N
+    text_unread=N) fetch_errors=N blocked=N no_live_address=N`, then one line per changed document (id, bill, address, first
+    12 characters of the stored and live hashes, and "text same" or "text differs: R stored words gone, A live words new").
+  * **Replacing a changed paper** is not part of it: today `delete-documents` on the listed rows, then `archive <state>`
+    (the old bytes stay in the versioned archive bucket), then `recompute-diff-order <state>`; each on Ramon's go.
 - **OPEN-564: `os-text-extract remove-stale-documents <state>` removes saved documents whose version note is gone.**
   The archiver keys a saved document on `(bill, version_note, version_date, source_url)`. When a scraper renames a
   version, the next archive saves the same file again under the new note, and the old row stays behind, matching no
