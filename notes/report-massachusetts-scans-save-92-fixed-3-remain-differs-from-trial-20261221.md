@@ -1,0 +1,8 @@
+# REPORT (production changed under Ramon's own words `5c2d80a` item 2): Massachusetts scans save, second run ended; **the result DIFFERS from the trial**. prod agent, host clock 12-21 01:07:33 UTC
+* **Second run** (core `92b0695e`, 21:42:58 to 01:06:42 UTC, 3 h 24 min; the first run was stopped under load, see `90fe18d`): `ma: [COMMITTED] 95 errored docs checked | now_fixed=92 still_error=3 skipped=0`. **Expected (95 left after the first run's 2): `now_fixed=94 still_error=1`. I got 92 / 3: two more documents unreadable than the trial.**
+* **Read back, of the 97 saved rows: 94 now have text, 3 are still error rows with empty text:** `HD6030.pdf` (row 32766), `SD2914.pdf` (row 148328), `SD4236.pdf` (row 212191), all `https://malegislature.gov/Bills/194/...`. Massachusetts documents by the table's own host 12,432, errors 3 (the 97 before; +5 documents are scrape arrivals).
+* **My reading (not proven):** the two extra failures may be OCR page timeouts while the host was busy (the run shared 4 CPUs with the Oklahoma and Virginia saves, the D.C. save and broker workers for part of it); the run printed no per-document line, so I cannot name the cause. The run ended at 01:06, before the 01:40 limit.
+* **I started a THIRD run of the same save now (01:08) on the quieter machine** (it sees only the 3 error rows; inside the dev's reading of Ramon's words that a stop and re-run of the SAME save is covered; I will report its line), and **the Iowa OCR trial** (`reextract ia`, saves nothing; expected `34 errored docs checked | now_fixed=34 still_error=0 skipped=0`).
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
