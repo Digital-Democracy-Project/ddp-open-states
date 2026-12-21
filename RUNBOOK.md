@@ -162,6 +162,19 @@ paste both outputs into the evidence comment. The dry run checks the incoming li
 check (OPEN-532), so a merge that changes the list's rules no longer needs "pull first, then the script". It restarts nothing. It does not wait for cloud (Fargate) scrape tasks: they run the image's own copy and never read the checkout (OPEN-1334; `--check-ecs` asks for the old check); it still refuses within 10 minutes of the 02:00, 02:30 and 03:00 UTC ddp-sync jobs, which read the checkout as they start. Its "is a scrape running?" gate also sees a job started by hand behind `nohup`, `caffeinate`, `time`, `sudo` and the like (OPEN-488). **If a check fails after the pull, the pulled checkout stays but
 api-v3 keeps serving the previous list** (its copy is made only after the checks pass): fix the list on `main`, pull, rerun.
 
+**Order and way back while the manifest and the broker move together (OPEN-1328, BROKER-715; the owner, 2026-12-21).** The
+validator and the manifest are both in the host checkout, so they must always come from the same revision: a manifest without
+`enrollment.replica_routing` needs the validator that rejects the key and a broker that switches a state on from its
+`status` (live since 2026-12-06); a keyless manifest on the old validator, or a keyed one on the new validator, both fail.
+So, with a broker that reads the manifest `status` (`efee31c0` or later) already running, **pull the host checkout first**
+(`git pull --ff-only`; until then the host's validator still requires the key), and only then run the manifest rollout (dry run first). **A rollback restores both from one revision** (validator and manifest
+from the same commit, then `deploy/rollout-manifest.sh`), never one of them alone. **Before any broker rollback to a version
+that still reads the env list (`DDP_OPENSTATES_JURISDICTIONS`, `DDP_ENROLLMENT_SOURCE`), restore both of those env values on the host
+(their previous values) first, then roll the broker back**: without it the older broker may not boot against a manifest that no longer has the
+key. The broker's own way back is in its release note (ddp-broker-py ops-handoff, release `efee31c0`): that release changed
+no image, so its rollback image tags carry the same image ids as the previous ones and retagging does nothing; the way back
+is `git checkout --detach <the commit that was running before that release>` in the broker checkout plus recreating its containers.
+
 **`com.ddp.openstates-api` and `com.ddp.openstates-db-backup` are system LaunchDaemons**
 (`/Library/LaunchDaemons/`), migrated 2026-07-17 from GUI LaunchAgents as Phase 2 of
 `PLAN-cams-hardening-isolation.md` (`ddp-agents` repo, PR #20 + hotfix #21 + follow-up #22) —
@@ -362,7 +375,7 @@ UTC**. Left behind by the 2026-10-07 write test (this IAM user cannot delete it)
    ddp-sync lists left are embedding, search refresh, cloud path and the timing map; scraping and archiving follow
    the manifest by themselves.)
 4. A state is switched on in the broker by its go-live `status` (OPEN-1328, BROKER-715): there is no routing flag
-   and no `DDP_OPENSTATES_JURISDICTIONS` list to edit. One env list is still on a host, not in git:
+   and no `DDP_OPENSTATES_JURISDICTIONS` list to edit. (Rolling back to a broker version that still reads those env values is the one case that needs them: see "Order and way back" above.) One env list is still on a host, not in git:
    `LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST` (ddp-sync, `enrollment.legbot_replica`). Change it on the host's
    env and restart, then check the real value:
    `python3 check-jurisdiction-drift.py --live ddp-sync-prod:LEGBOT_RDS_REPLICA_JURISDICTION_ALLOWLIST=<the value>`. ddp-sync's
