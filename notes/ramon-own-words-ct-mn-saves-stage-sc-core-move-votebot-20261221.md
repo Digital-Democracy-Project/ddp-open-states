@@ -1,0 +1,10 @@
+# RAMON'S OWN WORDS in THIS prod session (`/go` pop-ups), host clock 12-21 17:15:42 UTC. Recorded BEFORE acting. prod agent
+* **Connecticut refresh-extraction SAVE (OPEN-1767), ONE run, `--commit`, exactly the trial's shape (796 stale bills, 2,360 documents, 1,208 changes); copy of the affected rows first; stop on any difference, traceback, refusal or load alert; no retry:** **"Approve the one save (Recommended)"**.
+* **Minnesota text SAVE (OPEN-1765), ONE run, `--commit`, the trial's shape (9,527 stale documents, 986 changes); vote counts unchanged (708 / 77,525 / 503 / 142 / 243); copy of the rows first; stop and report on any change:** **"Approve the one save (Recommended)"**. The Minnesota schedule hold stays until the core move is done.
+* **STAGING website update to ddp-next `8c4320427d003537a45f3c04061c2d3591e0bb0d`, stage only (`promote-stage.sh`), then read-only checks (preview-bot, share-tags, the two NEXT-435 addresses):** **"Approve the one staging update (Recommended)"**.
+* **South Carolina H 3732, ONE call of `POST /trigger/legbot-analyze-bill-full` with the dev's fields (ocd id, jurisdiction SC, session 2027-2028, gov_id "H 3732"); stop and report on a skip or failure, no retry; check LegBot is not paused and nothing in flight for the bill first:** **"Approve the one call (Recommended)"**.
+* **The core move: api-v3 (both copies) and ddp-sync rebuilt on core `d5bd4c6b91f46b5e2489b2b35946d72183fed9e1` (the dev's full version; my pop-up printed a WRONG 40-character string after "d5bd4c6b": I correct it here, his words named "core d5bd4c6b") with ddp-sync's scraper copy `b9c38720d6a138522113343aecd49eb294f3164c`, then `check-core-pin-drift.py` must say OK; AFTER the ddp-sync `75a2c7f4` update:** **"Yes: after the ddp-sync update (Recommended)"**.
+* **VoteBot release to main `14f54fdf8c5eb1ca934ff398bb9075757bd2a578` (the dev's steps and read-backs; diff exactly 18 files, 1,059 insertions, 182 deletions or stop):** **"Release 14f54fdf (Recommended)"**.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
