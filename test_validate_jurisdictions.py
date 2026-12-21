@@ -1531,10 +1531,18 @@ def test_enrollment_embedding_sessions_is_optional_and_a_non_empty_list_of_ident
     assert any("only meaningful with embedding: true" in e for e in validate({"ts": entry}))
 
 
-def test_open1083_legbot_is_off_for_new_york_ohio_and_dc():
-    """OPEN-1083 (Ramon 2026-12-15/16: no LegBot on 2026 bills, only current until 2026-12-31): New York, Ohio and D.C. went nightly, so
-    `enrollment.legbot_replica` is false for exactly these three and a LegBot hand-off for them is refused. Revisit after 2027-01-01;
-    flip them back and change this test in the same PR."""
+def test_open1801_legbot_flag_for_new_york_ohio_and_dc():
+    """OPEN-1801 (owner 2026-12-21: "just turn them all on in the Legbot manifest, now that we're passed the Dec 20th sine die date"):
+    the OPEN-1083 waiver (legbot_replica false for these three since 2026-12-15) is lifted one state per pull request, so each state's
+    expected value is on its own line and each pull request flips only its own. Replaces test_open1083_legbot_is_off_for_new_york_ohio_and_dc."""
+    expected = {
+        # D.C.: OPEN-1801 part 1
+        "dc": False,
+        # Ohio: OPEN-1801 part 2
+        "oh": False,
+        # New York: OPEN-1801 part 3
+        "ny": False,
+    }
     data = yaml.safe_load(open(DEFAULT_MANIFEST_PATH))
-    for code in ("ny", "oh", "dc"):
-        assert data[code]["enrollment"]["legbot_replica"] is False, code
+    for code, value in expected.items():
+        assert data[code]["enrollment"]["legbot_replica"] is value, code
