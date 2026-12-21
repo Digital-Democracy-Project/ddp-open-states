@@ -1539,7 +1539,7 @@ def test_open1801_legbot_flag_for_new_york_ohio_and_dc():
         # D.C.: OPEN-1801 part 1
         "dc": False,
         # Ohio: OPEN-1801 part 2
-        "oh": False,
+        "oh": True,
         # New York: OPEN-1801 part 3
         "ny": False,
     }

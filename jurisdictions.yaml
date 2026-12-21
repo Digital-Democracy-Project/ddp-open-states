@@ -2436,7 +2436,7 @@ oh:
     cloud_path: true
     api_smoke_test: false
     qa_sweep: false
-    legbot_replica: false
+    legbot_replica: true    # OPEN-1801: owner 2026-12-21: "just turn them all on in the Legbot manifest, now that we're passed the Dec 20th sine die date" (lifts the OPEN-1083 waiver of 2026-12-15 for Ohio only)
     broker_bill_event_signal: false
   waf:
     profile: none  # OPEN-994: none. No refusal, 403, 429 or challenge in the v112 100-bill probe (402 requests, no warning lines, prod note reply-v112-OH-and-MN). Earlier v106 probe failed gate A with an SSL certificate error on www.legislature.ohio.gov (prod note report-v106-probe-batch-1); gate A passes on v110 to v112. Revisit if a scrape is refused
