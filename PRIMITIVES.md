@@ -2158,6 +2158,21 @@ functions, layered on top of the ordering work above rather than changing it.
   `relabel-amend --state NH ...` (preflight marker and way-back upload as above). Then the archive step (ddp-sync's manual archive trigger for NH)
   stores the text of the 243 (expected: NH documents +243). Real-Postgres test, opt-in: `test_relabel_nh_amend_links_postgres.py`, `OPEN1790_TEST_DB`.
   Do not write another relabel tool for another state: add the state's WHERE here.
+- **`rematch-sponsor-chamber.py`** (repo root, OPEN-1792; **HELD: a trial and a run each need Ramon's own words, run by the prod agent**) —
+  North Carolina prints only the surname for a bill's sponsors ("Smith"); 718 of 26,208 stored sponsorships had no person, 710 of them a surname the
+  session's members of BOTH chambers share. openstates-core's bill importer now looks such a name up again among the members of the BILL's own chamber
+  and takes it only if exactly one fits (`BillImporter._resolve_sponsor_in_bill_chamber`, core PR OPEN-1792); this tool applies the same rule to the
+  stored rows by CALLING that method through core's Django models (never a copy of the rule in SQL), so it cannot disagree with the importer. Sets
+  `opencivicdata_billsponsorship.person_id` and nothing else, only on a person-type NC row with no person; never `bills.updated_at` (an `updated_since`
+  reader will not re-fetch these bills; the sponsored-bills lists read the table at request time). A name two members of the bill's chamber share, a name
+  nobody fits and a name the plain session lookup already resolves are not touched. Trial is the default (prints, per session, chamber and name, who it
+  would resolve to or why it stays blank). `--commit` needs `--max-rows`, `--expect-rows`, `--confirm-db` and a NEW `--list` directory
+  (`sponsorships_before.csv`, `undo.sql`: one transaction, a row put back only while it still holds the person this run set). One transaction; rows
+  locked FOR UPDATE and re-read; bills, sponsorships, versions, actions, vote events and person votes must be equal and the with/without-person split
+  must move by exactly N, else it aborts and prints both. Same runner as the NH tools: `RUNNER_SCRIPT=nh-insert-task.py`, command
+  `sponsor-chamber --state NC ...` (database only; needs an image whose core carries OPEN-1792). Real-Postgres test, opt-in:
+  `test_rematch_sponsor_chamber_postgres.py`, `OPEN1792_TEST_DB`, core's own migrations. Reading the member id from ncleg.gov's anchors
+  (`/Members/Biography/<H|S>/<id>`) is a larger follow-up (people ids + scraper + importer by identifier), not built.
 - **`audit-motion-texts.py`** (repo root) — read-only report: every distinct `(motion_text,
   classification)` pair per jurisdiction with vote/pass/fail counts, written to
   `motion-text-audit/<jurisdiction>.md`. Use this to find motion text patterns the YAML config
