@@ -99,7 +99,7 @@ def load_core(url):
         init_django()
         from django.db import connection
         from openstates.importers import BillImporter
-        from openstates.data.models import Organization, Person
+        from openstates.data.models import Person
         from openstates.utils import _make_pseudo_id
     except ImportError as err:
         sys.exit(f"aborted, nothing written: openstates-core is not importable here ({err}); the rule is core's own method, "
@@ -109,7 +109,7 @@ def load_core(url):
                  "BillImporter._resolve_sponsor_in_bill_chamber")
     with connection.cursor() as cur:
         cur.execute("SET default_transaction_read_only = on")
-    return BillImporter, Organization, Person, _make_pseudo_id
+    return BillImporter, Person, _make_pseudo_id
 
 
 def counts(cur, jurisdiction):
@@ -127,16 +127,13 @@ def decide(rows, jurisdiction):
     """Run core's rule over the stored rows. Returns (changes, report): changes = [(id, bill_id, name, person id)] for rows
     that resolve to exactly one person; report = Counter of (session, chamber, name, outcome) -> rows, where outcome is
     'resolves to <person name>' or why the row stays as it is."""
-    BillImporter, Organization, Person, make_pseudo_id = load_core(database_url())
+    BillImporter, Person, make_pseudo_id = load_core(database_url())
     importer = BillImporter(jurisdiction)
-    classification = {}
     names = {}
     answers = {}  # (name, session, organization) -> (person id or None, outcome text)
     changes, report = [], Counter()
     for rid, bill_id, name, session_identifier, org_id in rows:
-        if org_id not in classification:
-            classification[org_id] = Organization.objects.filter(id=org_id).values_list("classification", flat=True).first()
-        chamber = classification[org_id] or "no chamber"
+        chamber = importer._organization_classification(org_id) or "no chamber"  # core's own cached lookup
         key = (name, session_identifier, org_id)
         if key not in answers:
             session = importer.get_session(session_identifier)
