@@ -2116,6 +2116,32 @@ functions, layered on top of the ordering work above rather than changing it.
   second DSN builder) and calls the tool's `main()` with `--pages` and `--scrapers /opt/openstates-scrapers` set. Without `--commit` the
   tool is a dry run in a read-only database session. It adds nothing to what the tool does. With `--commit` the tool's way-back folder (`--list`, chosen by the runner when absent) is uploaded to the memory bucket under
   `nh-insert-wayback/<YYYYMMDD>/<run id>/` when the tool ends, however it ends; a failed upload fails the task (exit 3, `WAY-BACK NOT SAVED`). Before the tool runs, on every run, a `preflight.ok` marker is written to that same prefix (a failed write exits 3 before anything is saved), so a dry run proves the task role can write it.
+- **`insert-nh-widen-links.py`** (repo root, OPEN-1774; **HELD: a trial and a run each need Ramon's own words, run by the prod agent**) —
+  puts the working `billText.aspx?sy=&v=<stage>&id=<LSR><year>&txtFormat=pdf` address FIRST on the latest version of every stored
+  New Hampshire 2026 bill, for the bills no scrape reads any more (since 2026-12-16 only 2027 is scraped; the ~1,155 "Latest version"
+  pills of 2026 point at `pdf.aspx`, which answers an empty page). **Not a scrape** (a scrape would replace the `pdf.aspx` links and
+  orphan their stored documents) and **not a second framework**: it loads `insert-nh-docket-versions.py` for its database settings,
+  `load_scraper` and `page_key`, and calls the scraper's OWN `NHBillScraper.billtext_introduced_pdf_url` (Introduced: no request, `v=HI`
+  / `v=SI` from the chamber) and `latest_billtext_pdf_url` (one docket GET, the last stage code; LSR leading zeros dropped) on a
+  stand-in scraper object (`--scrapers`, which must hold #703 and #706); it copies none of that logic. LSR = the bill's stored docket
+  source address; chamber = the identifier prefix (a CACR: the stored `from_organization`); latest version = the last of the versions
+  that have a dropdown link by openstates-core's `version_sort_key` (stable, stored order breaks ties; stage-unknown "Version adopted
+  by both bodies" is not a candidate), the rule api-v3 uses for `versions[-1]`. The 232 docket-only bills are skipped (already billText).
+  **Link order:** the link table has no order column and a uuid id; api-v3 reads `version.links` with no ORDER BY, so the order is the
+  physical order, and a plain INSERT lands LAST. The tool re-creates the touched version's link set in one transaction (delete, insert
+  the new link, insert the old links again: same address, media type and relative order, new ids; nothing references a link id: the
+  one foreign key, `opencivicdata_searchablebill.version_link_id`, holds 0 rows, and the run refuses a link it refers to), then reads
+  every touched version back in physical order (`ORDER BY ctid`) and with api-v3's own unordered query, and rolls back unless the new link is the first PDF in both (the link rows are locked FOR UPDATE for the re-read; `undo.sql` is one transaction). Measured on a
+  throwaway Postgres 16 with vacuum churn: 200 of 200 versions read back new-first. Writes version link rows ONLY; it never bumps a
+  bill's `updated_at` (so an `updated_since` reader does not re-fetch these bills; the pill reads at request time). **Trial is the
+  default** (read-only session; the docket GETs of the non-Introduced bills are the only requests: plain GET, `--pace 2` seconds,
+  the FIRST 403/429 ends the run non-zero with nothing written; a docket that fails or has no code is a WARNING and skipped).
+  `--commit` needs `--max-bills`, `--expect-bills`/`--expect-links` (the trial's number), `--confirm-db` and a NEW `--list` way-back
+  directory (`links_before.csv`, `links_added.csv`, `undo.sql`). Stop rules: NH vote events, person votes, bills, versions, actions
+  and NH-host documents are counted before and after (inside the transaction, and again after the commit) and must be equal; link
+  rows must rise by exactly the planned count. Same runner as the other NH tool: `RUNNER_SCRIPT=nh-insert-task.py`, command
+  `widen-links --state NH ...` (no tarball; preflight marker and way-back upload as above). The archive step then stores the new
+  PDFs at its own pace. Do not write a second tool for another state's dead links: add the state's scraper function and a mode here.
 - **`audit-motion-texts.py`** (repo root) — read-only report: every distinct `(motion_text,
   classification)` pair per jurisdiction with vote/pass/fail counts, written to
   `motion-text-audit/<jurisdiction>.md`. Use this to find motion text patterns the YAML config

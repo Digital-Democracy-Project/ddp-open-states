@@ -9,6 +9,8 @@ the connection string is never passed or printed), then call the tool's own main
 nothing to what the tool does: without --commit the tool is a dry run in a read-only database session.
 
 Usage:  python3 nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...     (no --pages / --scrapers: they are set here)
+        python3 nh-insert-task.py widen-links TOOL_ARGS...              (OPEN-1774: runs insert-nh-widen-links.py, which reads no saved
+          pages and fetches no tarball; only --scrapers is set here; the preflight marker and the way-back upload are the same)
   FOLDER: a probe's folder in MEMORY_BUCKET holding sample.tar.gz; only its `_probe/nh/bill-pages/page_*.html` are read.
   The same page file name in two folders is refused (the folders must not overlap).
 With --commit the tool's way-back folder (--list; this runner picks /tmp/nh-wayback-<run id> when none is given) is uploaded
@@ -102,11 +104,15 @@ def with_wayback_dir(args, run_id):
     return [*args, "--list", directory], directory
 
 
+WIDEN = "widen-links"  # OPEN-1774: the first argument that selects insert-nh-widen-links.py instead of a folder list
+
+
 def main(argv):
     if len(argv) < 2 or argv[0].startswith("-"):
-        print("usage: nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...", file=sys.stderr)
+        print("usage: nh-insert-task.py FOLDER[,FOLDER...] TOOL_ARGS...  |  nh-insert-task.py widen-links TOOL_ARGS...", file=sys.stderr)
         return 2
-    folders = [f for f in argv[0].split(",") if f]
+    widen = argv[0] == WIDEN
+    folders = [] if widen else [f for f in argv[0].split(",") if f]
     if "--pages" in argv or "--scrapers" in argv or not os.environ.get("MEMORY_BUCKET"):
         print("ERROR: --pages/--scrapers are set here, and MEMORY_BUCKET is required", file=sys.stderr)
         return 2
@@ -117,9 +123,10 @@ def main(argv):
         apply_rds_task_secret()  # sets DATABASE_URL from the task's secret before the tool reads it at import
         memory = S3Memory(boto3.client("s3"), os.environ["MEMORY_BUCKET"], "nh-insert")
         with tempfile.TemporaryDirectory(prefix="nh-pages-") as pages:
-            count = fetch_pages(memory, folders, pages)
+            count = 0 if widen else fetch_pages(memory, folders, pages)
             print(f"saved pages found: {count}")
-            spec = importlib.util.spec_from_file_location("insert_nh", os.path.join(HERE, "insert-nh-docket-versions.py"))
+            tool_file = "insert-nh-widen-links.py" if widen else "insert-nh-docket-versions.py"
+            spec = importlib.util.spec_from_file_location("insert_nh", os.path.join(HERE, tool_file))
             tool = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(tool)
             args, wayback = argv[1:], None
@@ -142,7 +149,7 @@ def main(argv):
             print(f"way-back preflight ok: {prefix}")
             code = 0
             try:
-                tool.main([*args, "--pages", pages, "--scrapers", SCRAPERS])
+                tool.main([*args, "--scrapers", SCRAPERS] if widen else [*args, "--pages", pages, "--scrapers", SCRAPERS])
             except SystemExit as err:
                 code = err.code if isinstance(err.code, int) else (print(err.code, file=sys.stderr) or 1)
             finally:  # also when the tool died after writing: the list is most needed then
