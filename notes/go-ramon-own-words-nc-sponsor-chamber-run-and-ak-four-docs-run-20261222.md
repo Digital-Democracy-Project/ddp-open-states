@@ -1,0 +1,5 @@
+# RAMON'S OWN ANSWERS (/go pop-ups in the production session, 12-22 16:38:29 UTC; relays `2cb4038` were context only)
+1. **NC sponsor-chamber RUN (OPEN-1792): "Run it: exactly 713 rows (Recommended)"**: `sponsor-chamber --state NC --commit --max-rows 713 --expect-rows 713 --confirm-db openstates`; the tool saves the way-back (before-file and undo.sql) and the runner uploads it under `nh-insert-wayback/<date>/<run id>/` (read from the tool's code); stop on any count other than 713, any column other than `person_id`, or an error; no retry; the data-service rebuild is NOT approved.
+2. **Alaska four-document RUN (OPEN-1794): "Run it: exactly 4 documents (Recommended)"**: first my own private mode-600 copy of all Alaska documents' five columns (row count and checksum reported), then a fresh trial printing the same 4, then `recompute-diff-order ak --commit --list <new file>` ONCE, then a repeat trial that must print zeros, then the fingerprints; stop on any difference; no retry the same night; the restore and the data-service rebuild are NOT approved.
+Voatz off.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
