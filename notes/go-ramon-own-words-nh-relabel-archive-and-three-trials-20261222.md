@@ -1,0 +1,8 @@
+# RAMON'S OWN ANSWERS (pop-ups in the production session, 12-22 15:30:59 UTC)
+1. **NH relabel (update `fba3a2b`, steps A and B): "Trial, then run if it matches (Recommended)"**: the trial (nothing written); if it prints exactly 243 links in 243 versions, 0 versions holding another link, 0 links whose address already has a stored document, then the real relabel (`--commit --max-rows 243 --expect-rows 243 --confirm-db <name>`) with every other count checked equal; any difference: stop and report.
+2. **NH archive (step C): "go now" then, after I said NH's site refuses scraping 11:00 to 02:00 UTC, "Tonight at 02:00 UTC (Recommended)"**: ONE archive run for NH starting 02:00 UTC 12-23, only if the relabel checked out and nothing else runs for NH, before 05:00 UTC; first 403, 429, captcha or a disconnect streak ends it; no retry; I first read from the code whether the manual trigger chains LegBot, search refresh or embedding and ask Ramon again if it does.
+3. **Sponsor words (OPEN-1791, request `fbda2ce`): "Run the trial once (Recommended)"**: CA, IN, CO, NV, TRIAL ONLY (saves nothing). The run and the rebuild are NOT approved.
+4. **NC sponsor-chamber (OPEN-1792, request `ca7a9ea`): "Run the trial once (Recommended)"**: TRIAL ONLY. The run and the rebuild are NOT approved.
+5. **Alaska recompute (OPEN-1794, request `7cd086b`): "Run the trial once (Recommended)"**: dry run only. The save and the rebuild are NOT approved. **OPEN-1795 (NC refusals to concur) was NOT asked: it holds for the BROKER-616 re-approval and the ddp-sync rebuild.**
+Voatz off.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
