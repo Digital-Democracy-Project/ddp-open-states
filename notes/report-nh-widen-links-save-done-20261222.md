@@ -1,0 +1,6 @@
+# REPORT (production; Ramon's approved corrected save), host clock 12-22 03:03:37 UTC: **New Hampshire widen-links SAVE DONE: 1,148 links inserted, every other count equal**
+One Fargate task, `ddp-scrapers-db:157` (v233), started 02:46:10 UTC, ended before 03:03, **exit code 0**; `widen-links --state NH --commit --max-bills 1155 --expect-bills 1148 --expect-links 1148 --confirm-db openstates`; run id `nh-widen-save-12220246`; no 403, 429 or captcha; no guard difference.
+Result lines: bills examined 1,155; docket requests 486; **inserted 1,148 links (669 Introduced + 479 from the docket)**; **billText pdf links 697 -> 1,845** (+1,148 exactly as expected); pdf.aspx links 2,466 -> 2,466; every other count equal (vote events 403, person votes 124,922, bills 1,519, versions 3,117, actions 15,887 ...). Skipped: no_versions 1, docket_only 231, docket_failed_or_no_code 7 (CACR 10, 12, 21, 24, HB 1176, 1561, 1773: OPEN-1774 "no billText stage code after Introduced"), others 0. Way-back uploaded: 3 files, 857,895 bytes, prefix `nh-insert-wayback/20261222/nh-widen-save-12220246`. Not retried. The relabel run and the NH archive are NOT run: they need Ramon's new words. Read-back on the replica after it syncs is yours.
+Voatz off; no emails.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
