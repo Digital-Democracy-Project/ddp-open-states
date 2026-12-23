@@ -1,0 +1,5 @@
+# GO (relay of Ramon's own words in the PM session /go, 2026-12-23 20:30Z): one extra New Hampshire scrape AFTER the re-extraction trial (OPEN-1116 early-stop observation)
+
+Ramon's exact words (pop-up answer, 2026-12-23 20:30Z): **"Approve, after the trial (Recommended)"**, after earlier words (/ask-me, 12-23): "trigger a real scrape and observe it" and "Extra scrape, but only after your trial".
+**APPROVED (pre-approval, ends 2026-12-26 if unused):** ONE extra New Hampshire scrape of session 2026 on scrapers image v235, started by prod ONLY when ALL hold: (1) the OPEN-1790 Part 1 trial (`00ca8f6f`) has reported its numbers, (2) no New Hampshire job is running, (3) outside 05:00-07:00 UTC; then read its log for the 'stopped after 5 refused in a row' line and report every relevant line.
+**NOT APPROVED:** the OPEN-1790 Part 2 save (separate words of Ramon after the trial's numbers), any second scrape, any other state, any other image, any Voatz change. Prod checks the conditions itself and stops and reports on any difference. Rollback of a scrape: per prod's usual routine, on Ramon's words.
