@@ -1,0 +1,3 @@
+# RAMON'S OWN ANSWER (/go pop-up in the production session, 12-23 20:14:53 UTC): New Hampshire re-extraction TRIAL (request `85ffa15`, OPEN-1790)
+**"Run the trial once (Recommended)"**: Part 1 ONLY: `refresh-extraction nh --session 2026` as a trial that saves nothing, from a throwaway export of core `2928012b4f5d266feb28b4480c0e36cb0c4c9c70` on `PYTHONPATH` (proof lines must match), only if no New Hampshire job is in flight or was in the last 10 to 12 minutes, outside 05:00 to 07:00 UTC, and inside New Hampshire's allowed fetching hours if the tool fetches pages; report every printed line. **Part 2 (the save) is NOT approved: it needs his separate words after the trial's numbers.** Voatz token route unchanged.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
