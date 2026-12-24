@@ -2564,7 +2564,7 @@ scope line was deliberate, not an oversight.
   for the same list. (The api-v3 `/ddp/enrollment` route still serves `archive` = `archive.enabled`; nothing reads it.)
 - **ddp-sync's per-state behaviour (SYNC-157, 2026-11-12).** Seven fields ddp-sync kept as per-state lists in its own
   `sync_schedule.yaml` live here, required on every entry, with the values ddp-sync had: `scrape.sweep_import` (va, mi, fl,
-  ma), `scrape.full_walk` (mi; still off by ddp-sync's global switch), `scrape.retry` (ma; **the validator refuses `retry:
+  ma), `scrape.full_walk` (every state with `start_filter: true` since OPEN-1820, 2026-12-24: mi, nm, wy and us, fl, wa, va, ut, az, ma, pa, ga, ak, mn; one shared 30-day interval; still off by ddp-sync's global switch), `scrape.retry` (ma; **the validator refuses `retry:
   true` for a state whose `waf.profile` is not `none`**, which replaces ddp-sync's `jurisdictions_excluded: [mi]`, OPEN-53),
   `scrape.cadence_escalation` (true everywhere), `scrape.fargate_max_wait_s` (ma 86400, else null = ddp-sync's shared 12 h), **`scrape.load_timeout_s`** (SYNC-228, optional, absent everywhere until a state needs it): this state's own limit for one load in seconds, read by ddp-sync when the load starts (null/absent = its shared 7200 s; needs ddp-sync with SYNC-228).
   `waf.scrapebot_fallback` (mi; ddp-sync's scrape and archive both read it) and `enrollment.broker_bill_event_signal` (none).
