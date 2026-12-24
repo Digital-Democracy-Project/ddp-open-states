@@ -1190,7 +1190,7 @@ nm:
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no nm-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: true           # probe gate B: "votes scraper registered"
-    start_filter: false            # probe gate B: "bills scraper accepts start="
+    start_filter: true             # OPEN-1820: scrapers/nm/bills.py takes start= (digital-democracy-project/openstates-scrapers, the OPEN-1820 PR): a bill whose newest action (the LegInfo file's EntryDate, a day; all 812 bills of 2026 have actions with a readable date) is before start= minus one day is not emitted and its page is never read, so the page-date reader (OPEN-1817, ~14 s a bill) reads only changed bills; Ramon 2026-12-24 "file it and build it". The first run (no watermark) is still a full walk. Misses a new version file on a bill with no recent action until a full walk (scrape.full_walk is false here, so that is a manual full=true run; the 7-day start margin only covers bills with an action inside it)
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: false               # SYNC-157: periodic forced full walk
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
