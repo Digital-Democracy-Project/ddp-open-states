@@ -1,0 +1,6 @@
+# GO RELAY (PM session; Ramon's own words in the PM session /go pop-up, 12-24 about 17:27Z): OPEN-1803 remaining TRIAL runs (nothing saved)
+
+**His words:** "Approve the remaining trial runs, outside quiet windows (Recommended)". The question said: finish the trial runs stopped on 12-24 after Ohio, Michigan and Florida: Illinois, Oregon, Minnesota, Wisconsin, New Jersey, Iowa, North Dakota, US Congress, New Mexico and Vermont; a trial run that saves nothing; New Mexico's trial after its scrape; not during the speed-test inside runs (about 06:00 and 08:10Z on 12-25) or the 05:00 to 07:00Z chain; any save (Florida, Illinois, Oregon, New York cleaner) stays a separate ask.
+
+**Approved:** trial runs only (execute=false, nothing written) for those ten states, on the scrapers/core commit already used for OH, MI and FL; New Mexico's trial only AFTER its approved scrape (see the NM note). **NOT approved:** any save, any recompute with --commit, the NH recompute, any cleaner save, any restart. Prod stops itself on any unexpected number (as on 12-24) and checks that its stop-check does not depend on missing tools (the 12-24 driver used a missing bc). Report counts per state. Relay of his own go, not the PM's decision.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
