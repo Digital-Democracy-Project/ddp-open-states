@@ -190,7 +190,7 @@ us:
                               # scrapers/usa/__init__.py -- not actually invoked today
     start_filter: true        # GovInfo sitemap lastmod -- clean server-side filter, no caveat
     sweep_import: false              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
@@ -250,7 +250,7 @@ fl:
     start_filter: true           # last-action date in HTML td[3]; re-verify if flsenate.gov
                                   # changes layout
     sweep_import: true              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval; RISK: flhouse.gov F5 WAF (cookie_provider, 10 req/min), 16 h ceiling, the longest job; revert this line to drop fl
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
@@ -312,7 +312,7 @@ wa:
     start_filter: true            # CurrentStatus/ActionDate from GetLegislation; still O(n)
                                    # GetLegislation calls, only downstream calls are skipped
     sweep_import: false              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
@@ -370,7 +370,7 @@ va:
     start_filter: true                # max(EventDate) from events call; events call unavoidable,
                                        # saves 3 of 4 per-bill calls
     sweep_import: true              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
@@ -491,7 +491,7 @@ ut:
     start_filter: true                  # actionHistoryList[0].actionDate -- saves processing
                                          # time only, still one HTTP call per bill
     sweep_import: false              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
@@ -548,7 +548,7 @@ az:
     start_filter: true                  # max(BillStatusAction.ReportDate) -- still O(n) API
                                          # calls, only sub-calls skipped
     sweep_import: false              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
@@ -621,7 +621,7 @@ ma:
                                           # hearings and bill list name, and a full walk runs every 28 days. Supersedes OPEN-128
                                           # (2026-08-25: the old sponsor-date filter was deleted, `false`, full walk every run).
     sweep_import: true              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval; RISK: ma already forces its own full walk every 28 days (OPEN-609) and a full run takes 10-14 h; scheduled runs are skipped (OPEN-1753); revert this line to drop ma
     retry: true                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: 86400           # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds (OPEN-476: 24 h, Ramon 2026-11-01)
@@ -819,7 +819,7 @@ pa:
                                    # (palegis.us/data): lastUpdate + action dates, start minus
                                    # 2 days; full walk if the export is unreadable or >1 day old
     sweep_import: false              # SYNC-157: ddp-sync's import-as-you-go sweep (was sync_schedule.yaml sweep_import.jurisdictions)
-    full_walk: false                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions)
+    full_walk: true                 # SYNC-157: periodic forced full walk, when ddp-sync's full_walk.enabled is on (was full_walk.jurisdictions); OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                     # SYNC-157: bounded whole-run retry (was scrape_retry.jurisdictions); refused with a WAF (OPEN-53)
     cadence_escalation: true          # SYNC-157: dynamic cadence may raise it to nightly (was dynamic_cadence.jurisdictions_excluded, empty)
     fargate_max_wait_s: null             # SYNC-157: this state's own Fargate ceiling, null = ddp-sync's shared max_wait_seconds
@@ -1017,7 +1017,7 @@ ga:
     votes_scraper: false           # probe gate B: "votes scraper registered"
     start_filter: true             # OPEN-604: catch-up runs from the search service's status-date filter + the vote list (7-day lookback); first full load done 2026-11-17 (ga-9cc31fc4c24c)
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
-    full_walk: false               # SYNC-157: periodic forced full walk
+    full_walk: true               # SYNC-157: periodic forced full walk ; OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
@@ -1190,7 +1190,7 @@ nm:
     timeout_s: 21600               # SCRAPE_TIMEOUT_S default, 6h -- no nm-specific entry in ddp-sync yet
     session_arg: null                # ALWAYS null (OPEN-24 resolution)
     votes_scraper: true           # probe gate B: "votes scraper registered"
-    start_filter: true             # OPEN-1820: scrapers/nm/bills.py takes start= (digital-democracy-project/openstates-scrapers, the OPEN-1820 PR): a bill whose newest action (the LegInfo file's EntryDate, a day; all 812 bills of 2026 have actions with a readable date) is before start= minus one day is not emitted and its page is never read, so the page-date reader (OPEN-1817, ~14 s a bill) reads only changed bills; Ramon 2026-12-24 "file it and build it". The first run (no watermark) is still a full walk. Misses a new version file on a bill with no recent action until a full walk (scrape.full_walk is false here, so that is a manual full=true run; the 7-day start margin only covers bills with an action inside it)
+    start_filter: true             # OPEN-1820: scrapers/nm/bills.py takes start= (digital-democracy-project/openstates-scrapers, the OPEN-1820 PR): a bill whose newest action (the LegInfo file's EntryDate, a day; all 812 bills of 2026 have actions with a readable date) is before start= minus one day is not emitted and its page is never read, so the page-date reader (OPEN-1817, ~14 s a bill) reads only changed bills; Ramon 2026-12-24 "file it and build it". The first run (no watermark) is still a full walk. Misses a new version file on a bill with no recent action until a full walk (scrape.full_walk is true here since OPEN-1820, but does nothing until ddp-sync's full_walk.enabled is on, so until then that is a manual full=true run; the 7-day start margin only covers bills with an action inside it)
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
     full_walk: true                # OPEN-1820: Ramon 2026-12-24 "Yes, Give New Mexico a periodic full walk..."; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
@@ -2245,7 +2245,7 @@ ak:
     votes_scraper: false           # OPEN-1167: correctly false. Alaska registers NO separate "votes" scraper (scrapers/ak/__init__.py: scrapers = {bills, events}; probe gate B "votes scraper registered: False"); `true` would fail the whole run ("no such scraper", cloud_collector.scraper_has_votes). Votes DO exist: the bills scraper yields them from the journal pages (OPEN-986), 327 vote events on the 100-bill v111 probe, 309 with named voters (prod note 52bd3b6). Same shape as ma
     start_filter: true             # OPEN-1196: true (Ramon 2026-12-02, "Create sessions and switch on scraping (Recommended)"). scrapers #414 (OPEN-1188) gave AKBillScraper.scrape a start= argument; the first image holding it is v117 (revision 119) or later (v116 does not). It filters on the bill list's Status Date, at day level, from the day before start=; a row with no readable date is still read. The first run has no watermark and is a full walk
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
-    full_walk: false               # SYNC-157: periodic forced full walk
+    full_walk: true               # SYNC-157: periodic forced full walk ; OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
@@ -2535,7 +2535,7 @@ mn:
     votes_scraper: true           # probe gate B: "votes scraper registered"
     start_filter: true             # OPEN-1181 (HELD DRAFT, Ramon's go): the scraper accepts start= since OPEN-1181 (scrapers #410, in image v129; maps it to bill_has_action_since, start minus one day). The collector passes start= only when a watermark from a good run exists, so the first (3-day) load is still a full walk; every run after it walks only bills with a newer last action. Misses edits with no new action line: a periodic full walk (scrape.full_walk) needs a measured full walk first and ddp-sync's global full_walk.enabled, a later step.
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
-    full_walk: false               # SYNC-157: periodic forced full walk
+    full_walk: true               # SYNC-157: periodic forced full walk ; OPEN-1820: Ramon 2026-12-24 "turn it on for all states where it's applicable"; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval; RISK: first load about 3 days, OPEN-1784 scheduled_skip; a forced full walk would repeat that; revert this line to drop mn
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: 259200     # SYNC-157: 72 h alert age for the one-run first load (OPEN-1182/OPEN-1028; Ramon 2026-12-01: one run with a raised limit). 10,470 bills x 22.9 s per bill (v113 probe) = 66.6 h worst case. It is an alert age, not a stop (OPEN-477); the 45 min stall stop still applies. Lower it after the first load
