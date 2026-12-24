@@ -1192,7 +1192,7 @@ nm:
     votes_scraper: true           # probe gate B: "votes scraper registered"
     start_filter: true             # OPEN-1820: scrapers/nm/bills.py takes start= (digital-democracy-project/openstates-scrapers, the OPEN-1820 PR): a bill whose newest action (the LegInfo file's EntryDate, a day; all 812 bills of 2026 have actions with a readable date) is before start= minus one day is not emitted and its page is never read, so the page-date reader (OPEN-1817, ~14 s a bill) reads only changed bills; Ramon 2026-12-24 "file it and build it". The first run (no watermark) is still a full walk. Misses a new version file on a bill with no recent action until a full walk (scrape.full_walk is false here, so that is a manual full=true run; the 7-day start margin only covers bills with an action inside it)
     sweep_import: false            # SYNC-157: ddp-sync's import-as-you-go sweep
-    full_walk: false               # SYNC-157: periodic forced full walk
+    full_walk: true                # OPEN-1820: Ramon 2026-12-24 "Yes, Give New Mexico a periodic full walk..."; does nothing until ddp-sync's full_walk.enabled is on; one shared 30-day interval
     retry: false                   # SYNC-157: bounded retry (never with a WAF)
     cadence_escalation: true       # SYNC-157: dynamic cadence may raise it
     fargate_max_wait_s: null       # SYNC-157: null = ddp-sync's shared ceiling
