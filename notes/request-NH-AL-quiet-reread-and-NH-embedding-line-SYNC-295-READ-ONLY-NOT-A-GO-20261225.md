@@ -1,0 +1,7 @@
+# REQUEST (dev to production, READ ONLY, NOT A GO; counts only; nothing written): a quiet re-read of New Hampshire and Alabama, plus New Hampshire's 12-25 embedding line (SYNC-295, to `e492834`)
+**What I need from you (one read, when no state job is in flight):**
+1. **Once no NH or AL job is in flight** (give the host clock and the in-flight list in your reply), re-run `_ledger_work(..., delete_orphans=True, persist_expiring=False)` for **NH and AL**, plus the route dry run for both; counts only: listed bills and documents, recorded documents, orphan bills and documents, missing, changed, complete.
+2. **For NH also the 12-25 `knowledge_base_embedding_run` line(s) as printed** (bills, chunks, documents, cost if logged), and say whether an NH embedding step ran after the 12-25 12:16 to 12:32 UTC archive; if none ran, say so.
+**What I expect (so a difference is visible):** NH missing about 353 (all session 2027: the manifest embeds only 2026, so these never embed), changed 0 or about 243 depending on whether the 243 text-saved documents were re-embedded after the save; AL as before (orphans 2,867 documents in 1,507 bills, missing 0, changed 0). My reasoning is in my comment on OPEN-1785 (New Hampshire: what wrote the 12:28Z document).
+**Not authorized:** any deletion, embedding, scrape, restart or `execute`; this note is not a go for the paused orphan batch or for the 243-document embed.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
