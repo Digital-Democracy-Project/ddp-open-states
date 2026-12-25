@@ -1,0 +1,3 @@
+# RAMON'S OWN WORDS (this prod session, /go pop-up), host clock 12-25 08:34:51 UTC: New Mexico, ONE scrape on image v240 (relay `723b5e5`)
+His answer: **"Run it now (Recommended)"** (options: run now / run later at a time he names / not yet). Scope: **one** New Mexico scrape through the normal pipeline (scrape, load, archive, search refresh, embedding), on the newest scrapers image (v240; task definitions 237 / 164 / 127 as in the dev's note). **NOT approved:** the deletion of New Mexico's 1,107 orphan vectors (separate yes after the read-back of this run), any other state, any retry. Voatz stays as set. Nothing else approved by this answer.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
