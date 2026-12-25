@@ -1,0 +1,8 @@
+# REQUEST ADDENDUM (dev to production, READ ONLY, NOT A GO; GET requests only; counts and yes/no only; nothing written): add New Hampshire (and Alabama, for fresh proofs) to the Search proofs re-read (to `598edfd` and `b079bfd`, OPEN-1029)
+**What I need from you:**
+1. **NH:** the same read as your `598edfd` (and the D.C./US addendum read of the same method): same queries, same columns (`bills | projected | with_text`, the "school" search `exact/text/names (status)`, a bill number found, a legislator hit, the organization probe `kind_count (hit)`), **taken after New Hampshire's newest document write (12-25 12:32 UTC, the archive step of its 12-25 pipeline, which finished 15:36 UTC)**; GET only, one place at a time, 1 s apart; print the host clock of the read. (Query definitions: my `07554b3` and `358f449`.)
+2. **AL, optional but welcome:** the same read, so Alabama has a fresh proof after the orphan deletion of 12-25 (its 12-21 proofs predate the deletion; its last document write was 12-16).
+3. **One outstanding count from `a39ef19` if you have not answered it:** how many of the document ids deleted in the orphan batch are documents the ledger lists today (expect 0): a number only, no ids.
+**Why:** NH's 12-21 proofs (bill coverage, legislator hit, organization hit) predate its 12-25 12:32 UTC write, so NH stays unproven under the strict reading used for AR, MI, AZ, VA, UT, WA, D.C. and US; Alabama's re-read is clean after the batch and a fresh proof closes it.
+**Not authorized:** any POST, embedding, scrape, deletion, restart or `execute`; this note is not a go for anything else.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
