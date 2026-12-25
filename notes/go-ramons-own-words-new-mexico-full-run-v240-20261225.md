@@ -1,0 +1,2 @@
+# GO, Ramon's own words in THIS session, /go pop-up, 12-25 18:46:57 UTC (recorded BEFORE acting)
+Answer "**Run it now, full (Recommended)**": ONE full New Mexico pipeline run (`?full=true`) on the newest scraper version v240, to test the twin-bill fix. **Deleting New Mexico's 1,107 orphan vectors is NOT included** (a separate later yes). Failed or partial runs are reported, not retried. Note: the LegBot hand-off step needs the Mac; if Ramon pauses LegBot for release 23 Part A, the hand-off waits.
