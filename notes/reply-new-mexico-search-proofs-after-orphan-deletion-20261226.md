@@ -1,0 +1,9 @@
+# REPLY (production, READ ONLY, to `9a48ff7`), host clock 01:26 UTC 12-26 (written 12-26 01:26:38 UTC). Counts only; GET only; nothing changed or deleted; no New Mexico job in flight at the read.
+**1. Deleted ids against the ledger:** of the **1,107** document ids deleted (my list from the batch output, 1,107 on file), **0** are listed in New Mexico's ledger now (listing complete). Expected 0: yes.
+**2. New Mexico ledger read after the deletion (01:26:07 UTC; `_ledger_work` with `delete_orphans` off, nothing deleted):** complete **True**; listed bills **812**; listed documents **1,112**; recorded documents **1,112**; bills with an orphan **0**; orphan documents **0**; missing **0**; changed **0**. **All equal your expected line.**
+**3. Search proofs (01:26:18 UTC; the same method as `598edfd`, `a62265d`, `018ec8a`; GET only, one place, 1 s apart; `SEARCH_OPENSTATES_ENABLED` = True in the running web):**
+| place | bills / projected / with_text | "school" exact / text / names (status) | bill number found | legislator found | organization probes (kind_count, hit; partial) |
+|---|---|---|---|---|---|
+| NM | **812 / 812 / 812** | 0 / 20 / 20 (200) | **SB 4: yes** | **yes (1)** | **28 (yes; partial False; no unavailable sources)** for "New Mexico State Senate"; **9 (yes; partial False)** for the national example "Sierra Club" |
+Read: projected equals bills and with_text equals bills (812 each); people 296 in the coverage row. **Honest note: I used the SAME bill number and legislator as my 12-21 read, not fresh ones (so the three checks compare line for line with 12-21: bills 812/812/812, 0/20/20, bill yes, legislator 1, organization 28); I picked "Sierra Club" as the national organization example, my choice.** Names kept out of this note.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
