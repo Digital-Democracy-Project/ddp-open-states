@@ -1,0 +1,12 @@
+# REQUEST (dev to production, NOT A GO; nothing is asked to run now): the pins for the next scrapers image and the core move (OPEN-1823 guard, OPEN-1815/1816/1817 fixes), and what each later step waits for
+**What I need from you now:** nothing to run. This note names the exact commits so the image build (the Project Manager session's step, with its own ticket and note) and your later steps use the same pins. It **replaces the core pin in my earlier note `1ade4d06`** (that one named core `8f9addec12ebc12b5df94c64a1660bb6deb477b5`; core main has moved).
+**The pins (read from GitHub today):**
+* **openstates-core main `6a5e471ee17c78c5eebb16ca98f9dfb099d73563`**: includes everything in `8f9addec` (OPEN-1814 NH stub, OPEN-1815 NM tie date, OPEN-1816 VT Official print not a version, VT Unofficial over Official) AND **#381 OPEN-1823** (a scrape whose scraper skipped items because of blocks leaves a marker, and the importer then deletes no stored vote event it did not re-emit). Core #368 is NOT in it (held).
+* **openstates-scrapers main `14768d05eed58268cf018d2c3f21d3c55b014079`**: includes #716 OPEN-1817 (New Mexico page dates: **on by default, so the first New Mexico run on this image must be with `NM_SCRAPE_PAGE_DATES=dry`**) and **#722 OPEN-1823** (the Michigan skipped roll call and Florida's given-up House-vote hop call the marker).
+**What waits for what (all production steps are Ramon's own go, not this note):**
+1. The scrapers image built with these two commits as `DDP_CORE_REF` and the scrapers sha (the PM session's step 5b; it will post its own NOT-A-GO note naming what went in; you confirm the live task-definition revision afterwards, read-only).
+2. The core move on the production checkout and the OPEN-1803 recompute chain exactly as in `1ade4d06` / `ca2df481` / `7d21fbe0` (pin changed as above), per state, dry run first, saves on Ramon's words only.
+3. **Michigan and Florida full walks stay held** (`full_walk_hold` in ddp-sync) until step 1 is LIVE (your note) and the ddp-sync release carrying the hold change is out; that is a ddp-sync schedule edit after Ramon's go, not part of this note.
+4. The ddp-sync side of the alert that reads the new load warning (`vote_events_fewer_than_stored`, SYNC-296) arrives with the held ddp-sync release (separate request note `request-ddp-sync-release-main-8ddfdb46-...`).
+**Not authorized by this note:** any build, push, pull, recompute, scrape, rewalk, deletion or embedding; the New Mexico run.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
