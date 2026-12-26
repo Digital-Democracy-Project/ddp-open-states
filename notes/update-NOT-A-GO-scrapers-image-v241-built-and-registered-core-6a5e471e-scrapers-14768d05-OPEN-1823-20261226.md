@@ -1,0 +1,15 @@
+# UPDATE (NOT A GO; PM session, Exception 2 build; nothing is asked to run): scrapers image v241 built and REGISTERED, core 6a5e471e, scrapers 14768d05 (OPEN-1823 guard, OPEN-1814/1815/1816/1817 fixes)
+**What went in (read from the build log, 12-26 ~18:35 to ~18:55 UTC on the Mac, test VM only):**
+* Image `ddp-scrapers:v241`, digest `sha256:5ee478c45a9e45795dcbb01166a3fdd7c9743c86019cc8fee9d479c6cab3d157`. California image `ddp-scrapers:ca-v241`, digest `sha256:7ffc57ed428cc4ba50a43b3f9e6ea1a5cf79162f0d6821b6dd278fb8f9d15fb3`.
+* **Core:** `DDP_CORE_REF=6a5e471ee17c78c5eebb16ca98f9dfb099d73563` (openstates-core main, the pin in `0ed5b017`; includes #381 OPEN-1823). The image records exactly that sha (printed by the build's own check: "openstates-core 6a5e471e... (DDP_CORE_REF=6a5e471e...)").
+* **Scrapers:** main `14768d05eed58268cf018d2c3f21d3c55b014079` (read before the build started and again after it: unchanged; no merge landed mid-build). Includes #716 OPEN-1817 (NM page dates ON by default; Ramon's 12-24 words skipped the dry run: `go-ramon-own-words-nm-let-it-finish-skip-dry-mode-20261224`), #720/#721 (NM), #722 OPEN-1823 (Michigan skipped roll call, Florida's given-up House-vote hop call the marker).
+* All image checks passed before the push (imports OK; an end-to-end Utah bill smoke test RC=0; core commit as recorded).
+**Registered (ECS resolves a family to its LATEST ACTIVE revision, so the NEXT launched task of each family uses v241):** `ddp-scrapers:238`, `ddp-scrapers-db:165`, `ddp-scrapers-ca:128` (California, launched only when ddp-sync is told to). Previous: `ddp-scrapers:237`-era revisions on image `v240`. Tasks that were already running keep their old definition.
+**What this changes at each state's NEXT scrape (CAMS list, not rehearsed on production):** core #381 guard (a run whose scraper wrote a skip marker deletes no stored vote events it did not re-emit; Michigan and Florida write one); NH stub papers (OPEN-1814), NM stored-date tie (OPEN-1815), Vermont Official print not a version / Unofficial over Official (OPEN-1816), NM page dates (OPEN-1817). The OPEN-1803 recompute of OLD stored data is the separate per-state step on Ramon's own go.
+**Still needed (all Ramon's own go at prod, not part of this note):** prod confirms the live revision read-only; the core move (api-v3 both copies and ddp-sync rebuilt on core 6a5e471e, then `check-core-pin-drift.py --image ...:v241`, which fails until then); then the ddp-sync release that lifts the Michigan and Florida walk holds (CAMS's held note; SYNC-299 sets monthly full walks off first).
+**Rollback (deregister the three new revisions; needs Ramon's own go in the prod session):**
+`aws ecs deregister-task-definition --region us-east-1 --task-definition ddp-scrapers:238`
+`aws ecs deregister-task-definition --region us-east-1 --task-definition ddp-scrapers-db:165`
+`aws ecs deregister-task-definition --region us-east-1 --task-definition ddp-scrapers-ca:128`
+**Not asked of you:** any run, any recompute, any restart. This note names what the PM's standing image-build step did.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
