@@ -27,6 +27,8 @@
 ## What I check afterwards (read only, Mac replica after its next restore; nothing against production)
 Vermont: documents flagged not-a-version, bills whose sorted latest version changes, bills with a stored comparison, tied tops now 0; every other state's counts unchanged; spot bills read by eye. I post `reply-verified-open1803-vt-save-...` when equal.
 
+RQ's read-only check follows each save (request `16936c70`): after my `reply-verified-...`, Research Questions runs a counting ledger read and four search proofs for this state and records the newest write time before and after. Expect this state's search proofs may look stale after the save: the saved comparisons are the text of the `bill-version-diff` vectors, so the comparisons the save corrects are out of date in the search index until a re-embed. That re-embed is NOT part of this save and is not authorized: it needs Ramon's own words. The bill text vectors (`bill-text`) are unchanged by the save.
+
 ## Rollback
 No automatic undo (do not improvise one). If the numbers are wrong: STOP, report, and wait. The way back is re-running `recompute-diff-order vt` from a throwaway worktree of the PREVIOUS core (the commit the last recompute on this state used, which you read and report first) to rewrite the same rows, using the backup copy of step A as the evidence of what changed; that re-run needs Ramon's words. The saved backup rows are the reference, not a restore script.
 
