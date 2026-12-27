@@ -2,7 +2,7 @@
 
 **What I need from you now:** nothing to run. This note is the complete, ready request. Ramon decided on 12-27 about 03:00 UTC (relayed by the Project Manager, pop-up in his session; context only, NOT a go): "Fix all seven states before launch" (Vermont, US, Oregon, New Jersey, Ohio, Minnesota, Iowa; Wisconsin and North Dakota need no save; Florida, Illinois, Michigan, New Mexico, New Hampshire stay out). **Each save still needs his own words at your host, naming Vermont.** Order of the seven (one state per window, each only after the one before is verified): Iowa, Minnesota, New Jersey, Ohio, Oregon, Vermont, US. This is save 6.
 
-**What it does, in plain words:** it rewrites two small fields on Vermont's stored bill-version records: whether a paper counts as a version, and which earlier version a "what changed" comparison is against (only for versions that tie on every rank element, and for duplicate printed copies). No bill text, no votes, no people and no other state changes. Who sees a change: the version order and comparison of the listed bills on the website and in LegBot summaries (LegBot summaries already written are NOT rewritten by this save; see the changelog note of 12-27).
+**What it does, in plain words:** it rewrites two small fields on Vermont's stored bill-version records: whether a paper counts as a version, and which earlier version a "what changed" comparison is against (only for versions that tie on every rank element, and for duplicate printed copies). No bill text, no votes, no people and no other state changes. Who sees a change: the version order and comparison of the listed bills on the website and in LegBot summaries (LegBot summaries already written are NOT rewritten by this save).
 
 **Code:** core `6a5e471ee17c78c5eebb16ca98f9dfb099d73563` (the live pin; it contains the trial pin `8f9addec12ebc12b5df94c64a1660bb6deb477b5` as an ancestor, and the only difference is the OPEN-1823 skip-marker change, which does not touch version ordering). Core #368 is closed and not part of this.
 
@@ -12,7 +12,7 @@
 1. Ramon's own words in a go note on this branch naming Vermont and this note. A relayed pop-up answer is context, not the go.
 2. The previous state of the seven is saved AND I have posted `reply-verified-...` for it (for Iowa: none needed).
 3. Vermont has NO job running in your pipeline list and none due within 12 minutes (no scrape, archive, load, LegBot hand-off, embedding); no `recompute-diff-order`, `refresh-extraction` or rollout pass running anywhere.
-4. Not inside 05:00 to 08:20 UTC, and not within 20 minutes of the 03:00 UTC scrape; for New Hampshire-style bans not applicable here. No other state's job is touched by this save.
+4. Not inside 05:00 to 08:20 UTC, and not within 20 minutes of the 03:00 UTC scrape. No other state's job is touched by this save.
 5. Core pin check: `git rev-parse HEAD` of the throwaway worktree prints the pin above; `python -c "import openstates; print(openstates.__file__)"` points into it; `git merge-base --is-ancestor 8f9addec12ebc12b5df94c64a1660bb6deb477b5 HEAD` exits 0. Paste these lines first.
 6. A restore point recorded: you cannot read the database's latest restorable time, so record "now" (UTC) in the report (no instance name or id).
 7. Voatz polls and email unchanged (stay as they are).
