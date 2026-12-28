@@ -41,6 +41,7 @@ fi
 # so a real failure actually surfaces as "failed" in flow-status and reaches OPEN-286's alerting
 # instead of silently reporting success.
 any_failed=0
+failed_states=""
 # OPEN-327: the states come from jurisdictions.yaml (enrollment.people_refresh), not a list typed here.
 # This is what NC was missing: it was never on the old hand-kept list, so its legislators never refreshed.
 # No manifest, or an empty list, is an error (exit 1 reaches the scheduler's failure alert); it must not
@@ -52,11 +53,16 @@ people_states="$(jurisdiction_codes enrollment.people_refresh)" \
 for state in $(echo "$people_states" | tr ',' ' '); do
     log "  os-people to-database $state"
     "$OS_PEOPLE" to-database "$state" >> "$LOG_DIR/scraper.log" 2>&1 \
-        || { log "ERROR: os-people to-database $state failed (continuing)"; any_failed=1; }
+        || { log "ERROR: os-people to-database $state failed (continuing)"; any_failed=1; failed_states="${failed_states:+$failed_states,}$state"; }
 done
 
 if [ "$any_failed" -ne 0 ]; then
     log "People refresh finished with at least one state failure."
+    # OPEN-1833: the one machine-readable line ddp-sync reads (SYNC-302) so it can send the scorecard
+    # signals of the states that worked and skip only these. Manifest codes, in manifest order, comma
+    # separated, no spaces. A plain echo on stdout, not log(): log() writes a timestamp prefix. Exit
+    # paths that are not about one state (manifest unreadable, empty list) exit above and print no line.
+    echo "PEOPLE_REFRESH_FAILED_STATES: $failed_states"
     exit 1
 fi
 

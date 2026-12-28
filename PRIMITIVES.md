@@ -2711,6 +2711,14 @@ scope line was deliberate, not an oversight.
   its amendment papers (`AM<N>`, `FA<N>`, `ER<N>`) are excluded in that same procedural-document table
   (a separate openstates-core change). The cleaner has to be in openstates-core's `main` before this
   value can pass the drift check.
+- **`run-people-refresh.sh` names the states that failed (OPEN-1833, companion to ddp-sync SYNC-302).** It still continues
+  past a failed state and exits 1 at the end (0 = every state worked). Before that `exit 1` for failed states it prints, on
+  **stdout**, exactly one plain `echo` line (no timestamp, unlike `log`): `PEOPLE_REFRESH_FAILED_STATES: <code>,<code>` (the
+  manifest codes of `enrollment.people_refresh`, comma separated, no spaces, in manifest order). This line is the contract
+  ddp-sync reads to send the other states' scorecard signals and skip only these; do not reword it or give it a prefix. It
+  prints nothing new when every state worked, and the exits that are not about one state (manifest unreadable, empty list)
+  exit 1 with **no** such line. The script carries no state code: the line lists whatever failed. Test:
+  `test-run-people-refresh.sh` (the script unchanged in a scratch copy, `os-people` stubbed, real `jurisdiction-field.sh`).
 
 ## `verify-jurisdiction <state>` — the onboarding probe (repo root, OPEN-222, 2026-08-31)
 
