@@ -1,0 +1,9 @@
+# GO RELAY (PM session, Ramon's own pop-up answer, 12-27 about 20:59 Eastern / 12-28 about 01:59Z): OPEN-1803 saves 3, 4 and 5: New Jersey, Ohio, Oregon
+
+**Ramon's words (pop-up in the PM session, /go):** "Approve New Jersey, Ohio, Oregon now; Vermont and US after (Recommended)". The question he answered said: relay his go for these version-comparison saves, one state per quiet window, in his approved order; each is a trial that saves nothing, then the save only if the trial matches its card; sizes from prod's 12-24 trials: New Jersey 59 documents (53 corrected, 6 dropped), Ohio 36, Oregon 153; Changes production data; only the version comparison of those documents changes, no votes; undo = re-run the recompute on the previous core with the saved backup rows (needs his words again); prod stops if a trial differs from the card; each save waits for State Specific Handling's verified read-back of the one before; his option text: "The three small ones (59, 36 and 153 documents) on Dec 30 in order; Vermont and the US (the two big ones) on Dec 31 only after you see the earlier read-backs. You re-approve Vermont and the US then."
+
+**This is a relay of his go.** It is cards 3, 4 and 5 of State Specific Handling's go cards (go-cards-open1803-saves-2-to-7-20261228.md). Prod checks what is running first and follows each card's own checks.
+
+**Approved, exactly:** New Jersey, then Ohio, then Oregon, each: the trial that saves nothing, then the save only if the trial matches the card, once, in order, each only after the previous state's reply-verified; Dec 30 (quiet windows: not within 20 minutes of the 03:00 UTC scrape, not 05:00 to 08:20 UTC; none on Dec 29).
+**NOT approved:** Vermont and the US (Ramon re-approves them after the read-backs); any other state; any scrape or restart; the Virginia relabel (its own go note); Minnesota is its own earlier go (`70058db0`).
+No automatic rollback: on a trial that differs from its card, stop and report.
