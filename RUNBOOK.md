@@ -242,6 +242,8 @@ curl -X POST http://localhost:8001/ddp-sync/v1/trigger/openstates-scrape/wa \
 
 # Refresh people data manually
 ./run-people-refresh.sh
+# exit 0 = every state imported; exit 1 = at least one failed (the others still ran). On a state failure it
+# also prints one stdout line, `PEOPLE_REFRESH_FAILED_STATES: <code>,<code>` (manifest order), which ddp-sync reads (OPEN-1833).
 
 # Tail scraper log
 tail -f logs/scraper.log
