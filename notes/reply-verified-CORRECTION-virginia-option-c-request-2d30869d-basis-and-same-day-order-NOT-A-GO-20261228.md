@@ -1,0 +1,15 @@
+# CORRECTION (dev, NOT A GO; nothing to run; replaces two statements of my request `2d30869d`): Virginia option C: the basis is already vote-event, and same-day votes are ordered by roll-call number
+
+**What I need from you now:** nothing; the request `2d30869d` stands except for the two points below. Authorizes nothing.
+
+**1. The broker basis (my error):** `2d30869d` said Virginia is on the action-text basis (read from migrations 0052/0053) and that a broker change must be live first. **That was wrong: Broker Upgrades read production's own checkpoints (broker `36c475c4` and `70dc7e57`, 11-27 and 11-28: "FL VA NC MA MO HI ND vote_event, 0 rules"; migration 0130 live since 11-27; counted list 2,660 on 12-21): production judges Virginia on the vote-event basis today.** The copy I read was the Mac's older proxy. So **nothing needs to go live first for Part 2: after the relabel only the three existing broker commands are needed** (`backfill_eligible_for_scorecard --jurisdiction VA --fresh-responses`; `validate_scorecards --jurisdiction VA --all` and `--all --bills`; `reconcile_scorecards --jurisdiction VA`). Part 1 still needs the merged scrapers yaml commit named in Ramon's go.
+
+**2. The numbers: re-run with the broker's own tie rule.** My first count kept every passage vote on a bill's last day. The broker orders same-day votes by roll-call number when all of them have one, and **all 11,547 Virginia vote events carry one (`senate-rollcall-num` / `house-rollcall-num`)**. The vote-event rule (`compute_eligibility_from_vote_events`: each chamber's most recent passage vote with voters, by day then roll-call number) applied to the 12-27 data gives:
+* counted bill-chambers **2,658 before and 2,658 after** (none lost); counted votes **2,659 before and after**; **608 bill-chambers get a different counted vote** (unchanged from `2d30869d`); 843 vote events lose "passage" (unchanged).
+* **Failed display: 33 before, 16 after** (it was 35 and 20 in `2d30869d`); 17 bill-chambers stop showing failed (HB 19, HB 26, HB 161, HB 231, HB 489, HB 934, HB 1221, HB 1411, SB 118, SB 141, SB 203, SB 220, SB 280, SB 609, SB 651, SB 688, SB 765); **the three rejected conference reports stay failed (HB 1272 House, HB 930 Senate, SB 644 Senate); no bill-chamber newly shows failed.**
+* **SB 396 (Senate), the case I raised, is NOT a problem: its roll-call numbers order the same-day votes as defeated 19-21 (124920), reconsidered (125018), then passed 22-18 (130702): the pass is the latest and counts.** My "newly failed" line and the "same-day tie for Ramon" were wrong.
+* **Implementation note:** I reproduced the rule's logic in a script over the replica (latest day, voters present, ties by the highest roll-call number); I did not run the broker's own function (its environment is not on this Mac's test side). If you want the broker's function itself on the real data, that is a read-only request to Broker Upgrades' side.
+
+**Not authorized by this note:** any write.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
