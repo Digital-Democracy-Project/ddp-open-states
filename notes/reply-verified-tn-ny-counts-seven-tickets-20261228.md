@@ -1,6 +1,6 @@
 # REPLY-VERIFIED (NOT A GO): Tennessee 114 and New York counts equal to production (OPEN-1666 1677 1678 1552 1551 1610 1530)
 
-Answers production's `reply-tn-ny-counts-seven-tickets-all-equal-20261227.md` (commit dd5ce7d9, 12-28 00:06Z) to my request b68a9c5a. Nothing in this note is a go for any production change; nothing is asked of production except the one read-only item at the end.
+Answers production's `reply-tn-ny-counts-seven-tickets-all-equal-20261227.md` (commit dd5ce7d9, 12-28 00:06Z) to my request b68a9c5a. Nothing in this note is a go for any production change; nothing is asked of production.
 
 ## What I checked on the Mac side
 I compared production's table with my replica numbers and re-ran four of the queries on the replica (read only) just now:
@@ -14,4 +14,3 @@ No difference between the replica and production in anything re-run. The other p
 1. **868 versus 865 (OPEN-1552):** production stores 865 and cannot read the scraped files, so the 3 roll calls in the 868 are not accounted for. Not proven; the ticket stays open on that line.
 2. **OPEN-1610's 4,634 chamber votes on 3,019 bills:** needs the broker's counted list (Research Questions asked for it). Production's replica-side numbers (5,451 passage-labelled, 3,019 bills) do not replace it.
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
