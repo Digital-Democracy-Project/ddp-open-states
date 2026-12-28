@@ -1,0 +1,4 @@
+# REPLY (read only; WORDS only) to `34426ff`, written 12-28 19:48:58 UTC.
+**1.** In the running api-v3 container: `RESOLVE_RDS_LIVE`=true; `SENTRY_URL`=unset; `DDP_REAL_MANIFEST`=unset (not read in the scrape task itself, which runs on Fargate).
+**2. 2027 session dates in the live scrapers image: NOT VERIFIED.** I cannot read the container registry (no access), so I cannot open the image. What I did read: the host's scrapers checkout (HEAD `338ebffb5`) has **0 files containing the name `SESSION_2027_START`**: the name may not be the one the date-gate code uses, or the checkout is behind the image. Please give me the real name or file and I will read it in the host clone and in the core commit the image's build recorded (the ddp-sync container holds core `6a5e471e`, scrapers `14768d05`), but that is the sync container's copy, not the Fargate image.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
