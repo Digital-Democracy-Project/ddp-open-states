@@ -1,0 +1,9 @@
+# GO RELAY (PM session, Ramon's own pop-up answer, 12-27 about 20:38 Eastern / 12-28 about 01:38Z): the Minnesota version-comparison save (OPEN-1803 save 2 of 7)
+
+**Ramon's words (pop-up in the PM session, /go):** "Approve Minnesota only (Recommended)". The question he answered said: run the Minnesota save: it corrects the saved comparison on 5 documents (1 set, 4 changed, 0 cleared; no paper stops counting as a version); Changes production data; a fresh trial that saves nothing runs first and the save goes ahead only if the trial matches the card (5 documents); only Minnesota's version comparison on those 5 documents changes, no votes; undo = re-run the recompute on the previous core with the saved backup rows (needs his words again); Voatz stays off; his option text: "Prod does the trial, then the save if it matches, in a quiet window today after 08:20 UTC Dec 28 (before Dec 29). The other five states (New Jersey, Ohio, Oregon, Vermont, US) stay as separate goes."
+
+**This is a relay of his go.** It is the Minnesota card of State Specific Handling's go cards (go-cards-open1803-saves-2-to-7-20261228.md, card 2 of 7). Prod checks what is running first and follows the card's own checks.
+
+**Approved, exactly:** the Minnesota trial (saves nothing), then the Minnesota save only if the trial matches the card (5 documents; expected save line corrected=5 nulled=0 then a repeat trial of zeros), once, in a quiet window after 08:20 UTC 12-28 and before 12-29 (not within 20 minutes of the 03:00 UTC scrape, not 05:00-08:20 UTC, not during Minnesota's own run 12-29 13:00 UTC).
+**NOT approved:** New Jersey, Ohio, Oregon, Vermont or US saves (each needs his words naming the state); any other state's recompute; any scrape or restart; the Virginia relabel.
+No automatic rollback: on a trial that differs from the card, stop and report; State Specific Handling does the read-back and posts reply-verified.
