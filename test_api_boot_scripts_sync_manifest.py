@@ -8,6 +8,7 @@ Real bash against temp directories, a stub `docker` and a stub `docker-compose` 
 their lib/ directory so no Slack alert can be sent from a test (start-os-api.sh falls back to a stderr message).
 """
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -24,11 +25,25 @@ BAD_LIST = GOOD_LIST.replace("\n  status: live", "\n  status: not-a-status", 1)
 STUB_DOCKER = """#!/usr/bin/env bash
 echo "docker $*" >> "$STUB_LOG"
 case "$*" in
+  "context show") echo "${DOCKER_CONTEXT:-default}"; exit 0;;
+  "context inspect "*) c="$3"; echo "unix:///stub/${c}.sock"; exit 0;;
+  "info --format {{.Name}}") echo "${DOCKER_CONTEXT:-default}"; exit 0;;
+  save*) echo image-bytes; exit 0;;
+  load*|*" load") cat >/dev/null; exit 0;;
+  *"image inspect"*) echo sha256:abc; exit 0;;
+esac
+case "$*" in
   *StartedAt*) echo "2026-11-03T00:00:00Z";;
   *Health.Status*) echo "healthy";;
 esac
 exit 0
 """
+STUB_COLIMA_TEST = """#!/usr/bin/env bash
+echo "unset DOCKER_HOST"
+echo "export DOCKER_CONTEXT=colima-test"
+"""
+
+
 # Records, at the moment docker-compose is called, whether the copy exists, then aborts so nothing after `up` runs.
 STUB_COMPOSE = """#!/usr/bin/env bash
 if [ -s "$PWD/manifest/jurisdictions.yaml" ]; then present=yes; else present=no; fi
@@ -65,6 +80,7 @@ def host(tmp_path):
     subprocess.run(["git", "add", "x"], cwd=api_v3, check=True)
     subprocess.run(["git", "commit", "-q", "-m", "x"], cwd=api_v3, check=True)
     subprocess.run(["git", "push", "-q", "origin", "main"], cwd=api_v3, check=True, capture_output=True)
+    (tmp_path / "colima-test.sh").write_text(STUB_COLIMA_TEST)
     log = tmp_path / "stub.log"
     log.write_text("")
     return dict(tmp=tmp_path, deploy=deploy, scripts=scripts, bin=bin_dir, log=log, api_v3=api_v3)
@@ -79,6 +95,7 @@ def _run(host, script):
         LOG=str(host["tmp"] / "os-api.log"),
         API_V3_DIR=str(host["api_v3"]),
         DOCKER_HOST="unix:///nonexistent",
+        DDP_COLIMA_TEST_SH=str(host["tmp"] / "colima-test.sh"),
         MANIFEST_PYTHON=sys.executable,
         # refresh-api-v3.sh reads the scrapers image's core before its build (OPEN-586); start-os-api.sh ignores these
         REPO_DIR=_HERE,
@@ -127,8 +144,9 @@ def test_a_good_existing_copy_survives_a_failed_sync(host, script):
 def test_the_sync_call_precedes_every_docker_compose_command_line_in_the_source(script):
     """Command lines only (comments mention docker-compose too)."""
     lines = [l.strip() for l in open(os.path.join(_HERE, script)).read().splitlines() if not l.strip().startswith("#")]
-    sync = next(i for i, l in enumerate(lines) if "sync-manifest.sh" in l)
-    compose = [i for i, l in enumerate(lines) if l.startswith("docker-compose ")]
+    # refresh-api-v3.sh's --dry-run plan text mentions both (numbered lines): only real command lines count
+    sync = next(i for i, l in enumerate(lines) if "sync-manifest.sh" in l and not l[:1].isdigit())
+    compose = [i for i, l in enumerate(lines) if re.match(r"(test_vm |real_vm )?docker-compose ", l)]
     assert compose and all(sync < i for i in compose), (sync, compose)
 
 

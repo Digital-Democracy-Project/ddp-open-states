@@ -85,9 +85,11 @@ and the core installed in the api-v3 container (pip's `direct_url.json`; the ver
 from PyPI). Exit 0 agree, 1 drift (both commits named), 2 a source could not be read. It makes no AWS call: you say
 which image is live.
 * **api-v3 release (either host):** the build installs core at the live scrapers image's commit, so name the image.
-  On the Mac: `SCRAPERS_IMAGE=350941939790.dkr.ecr.us-east-1.amazonaws.com/ddp-scrapers:vN ./refresh-api-v3.sh` (the
-  image is on the Mac, which builds every tag) or `SCRAPERS_IMAGE_CORE=<full sha>`. It reads the image's core first
-  and builds at it; without either, or with an unreadable image, it stops **before** the build (exit 2, the running
+  On the Mac: `SCRAPERS_IMAGE_CORE=<full sha> ./refresh-api-v3.sh` (or `SCRAPERS_IMAGE=<ref>`, read on the test VM; run
+  it with `--dry-run` first to see the plan). Since OPEN-1834 it builds the api image on the TEST Docker VM only (it refuses
+  to build under any other context), carries the same image to the real VM with `docker save | docker load`, checks the
+  image id matches on both, and recreates only `api` there with `--no-build --no-deps --force-recreate`. It reads the
+  image's core first and builds at it; without either, or with an unreadable image, it stops **before** the build (exit 2, the running
   container untouched). It runs the check last.
   On EC2 (no scrapers image there) the prod agent builds with
   `DDP_CORE_SHA=<full sha> docker-compose -f /opt/ddp-open-states/deploy/docker-compose.rds.yml build api` (EC2's compose file; every compose file that builds `Dockerfile.ddp` passes `DDP_CORE_SHA`) (a build without it fails), recreates
