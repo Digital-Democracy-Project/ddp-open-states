@@ -1,0 +1,13 @@
+# REQUEST (READ ONLY, NOT A GO): read six small Fargate probes that fetched the legislatures' own count pages (State Specific Handling, 2026-12-29 ~15:40 UTC; HOUSE-RULES rule 18 probes: dry run first, one run each, 1-2 pages each, saves nothing in production tables)
+**What I need from you (read only):** six probe tasks launched 15:36 to 15:38 UTC (memory prefix `dev-probe-all-20261229`, scrapers task definition revision 240); I cannot read their reports. **Read them after they end** (each should take about 5 to 8 minutes) and post, **one short line per state, counts and codes only**:
+| State | Run id (task id) | Pages saved (`--save-pages`) | What to post |
+|---|---|---|---|
+| **SC** | `probe-sc-20261229` (`b4067467...e755`) | `scstatehouse.gov/sessphp/hintros.php`, `/sessphp/prefil27.php` | status/error per page; from `hintros.php`: the highest bill number per type (H, S, resolutions) shown for 2025-2026; from `prefil27.php`: the number of 2027-2028 prefiled bills listed |
+| **NJ** | `probe-nj-20261229` (`d92dc1d6...a3a`) | `njleg.state.nj.us/bill-search/2026/A1` | status/error, size; whether the page names a bill total |
+| **MO** | `probe-mo-20261229` (`f2b430fc...ca4`) | `house.mo.gov/BillList.aspx?year=2026&code=R`, `senate.mo.gov/BillTracking/Bills/BillList?year=2026&session=R` | status/error per page (the House site "refuses us" per the tracker); the number of House and Senate bills listed |
+| **WA** | `probe-wa-20261229` (`9842433a...986`) | `wslwebservices.leg.wa.gov/LegislationService.asmx/GetLegislationByYear?year=2027`, `.../GetPreFiledLegislationInfo` | status/error per call; the count of 2027 legislation rows returned (tracker: the official feed was empty, 181 stored) |
+| **UT** | `probe-ut-20261229` (`21838f0e...1f8`) | `le.utah.gov/billlist.jsp?session=2027GS` | status/error; the number of 2027 bills listed (tracker: 173 stored vs 197 on the site) |
+| **FL** | `probe-fl-20261229` (`8fe34595...671`) | `flsenate.gov/Session/Bills/2027?chamber=both`, `.../2026?chamber=both` | status/error per page; the "Bills Found" number for each (12-15 read: 2026 = 1,897) |
+Also (from my earlier request `f7401abd`) the Georgia probe `probe-ga-20261229` (`bcc488f3...c6f3`... as in that note). For every task: the probe's own exit and any `error_<nnn>_*.http` recorded (status only). **Why:** these are the tracker's open "site bill count" lines (SC, NJ, MO House, WA 2027-28, UT, FL); a number read from the legislature's own page is what settles them. If any page returned 403, 429 or a captcha, say so and **do not** retry.
+**Not authorized:** any other probe, scrape, retry, change or deletion. No production step is requested.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
