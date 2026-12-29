@@ -671,12 +671,23 @@ step matters — a newer pip breaks one of the pinned deps' build.
   points at the old CAMS-shared DB on :5432), `Dockerfile.ddp.dockerignore`. Both Mac files publish
   on `127.0.0.1` only (AGENTS-251; every caller is on the Mac), `docker-compose.rds.yml` (EC2) keeps
   `0.0.0.0:8002`; `test-compose-ports.sh` checks all three.
-- **`refresh-api-v3.sh`** (OPEN-101, repo root) — the repeatable pull/rebuild/redeploy cycle
-  api-v3 never had one of (unlike `apply-local-patches.sh` for `openstates-core`/
-  `openstates-scrapers`): `git pull origin main` in the production `api-v3` checkout, then
-  `docker-compose -f deploy/docker-compose.ddp.yml build api` and `up -d --force-recreate api`
-  — **always with an explicit `api` service argument**, never a bare `up -d`/`--force-recreate`.
-  That distinction is the entire point: the first-ever manual redeploy (2026-07-29, PR #1/#2)
+- **`refresh-api-v3.sh`** (OPEN-101, repo root; OPEN-1834 moved the build; tests `test_refresh_api_v3_test_vm.py`,
+  `test_api_boot_scripts_sync_manifest.py`, `test_check_core_pin_drift.py`) — the repeatable pull/rebuild/redeploy cycle
+  api-v3 never had one of (unlike `apply-local-patches.sh` for `openstates-core`/`openstates-scrapers`).
+  **Command:** `SCRAPERS_IMAGE_CORE=<40-character commit> ./refresh-api-v3.sh` (or `SCRAPERS_IMAGE=<ref>`); add `--dry-run`
+  to print the plan (contexts, image name, every command) and change nothing, not even the pull.
+  **Where it builds (HOUSE-RULES rule 20, OPEN-1834):** the image is built on the TEST Docker VM only: it runs
+  `eval "$(colima-test.sh env)"` in a subshell and REFUSES (non-zero, nothing pulled, synced or built) unless
+  `docker context show` and the daemon's name both say `colima-test`, or if the helper is missing or fails
+  (`DDP_COLIMA_TEST_SH` overrides its path). It then carries the same image to the real VM (`REAL_DOCKER_CONTEXT`, default
+  `colima`) with `docker save | docker --context colima load` (no second build; the api image is about 0.8 GB), refuses to
+  recreate unless the image id is identical on both VMs, and recreates only the service with
+  `docker-compose -f deploy/docker-compose.ddp.yml up -d --no-build --no-deps --force-recreate api` on the real VM.
+  Steps, in order: refuse check, `git pull origin main` in the `api-v3` checkout, `deploy/sync-manifest.sh`, core read,
+  build (test VM), save and load, id comparison, recreate (real VM), Postgres start time unchanged, 60 s health wait,
+  `check-core-pin-drift.py`. Every docker and docker-compose call is pinned to its context's own socket address (`DOCKER_HOST` read from `docker context inspect`), because docker-compose is a separate client. Never builds on the default VM; never leaves a changed `DOCKER_HOST` or `docker context use`.
+  **Always the explicit `api` service**, never a bare `up -d`/`--force-recreate`:
+  that distinction is the entire point of the script: the first-ever manual redeploy (2026-07-29, PR #1/#2)
   ran a bare `--force-recreate` with no service name, which also recreated the *shared*
   dedicated Postgres (`ddp-openstates-postgres-1`, :5433 — the same DB native scrapers write
   to) and killed two live scrapes (`va`, `ut`) mid-write. Deliberately skips the worktree-lock/
@@ -688,7 +699,9 @@ step matters — a newer pip breaks one of the pinned deps' build.
   `PLAN-fork-management.md` §5.F made for drift visibility.
   **It does not run `ensure` for the bill-search table (OPEN-457, 2026-10-30).** When a merged api-v3 change adds a column to
   `ddp_bill_search` (OPEN-457 added `alt_titles`), the table must get it **before** the new container serves, because
-  `ensure` runs only on `refresh`, never at boot: build the image, run
+  `ensure` runs only on `refresh`, never at boot (since OPEN-1834 the script builds on the test VM and loads the image into the
+  real VM in the same run, so for such a change the image must first be built and loaded the same way, by hand, on the test VM
+  and then `docker save | docker --context colima load`; the script does not do that step alone): build the image, run
   `cd deploy && docker-compose -f docker-compose.ddp.yml run --rm --no-deps api python -m api.search_projection ensure`
   from the new image, then `./refresh-api-v3.sh`, then `docker exec ddp-openstates-api-1 python -m api.search_projection refresh --full`.
   Running the script first leaves every `/ddp/search` call answering 500 until `ensure` is run. Full order, rollback and

@@ -368,6 +368,14 @@ def test_commits_sharing_a_short_prefix_still_differ(docker):
 # --- refresh-api-v3.sh ends with the check ----------------------------------------------------------
 
 STUB_DOCKER = """#!/usr/bin/env bash
+case "$*" in
+  "context show") echo "${DOCKER_CONTEXT:-default}"; exit 0;;
+  "context inspect "*) c="$3"; echo "unix:///stub/${c}.sock"; exit 0;;
+  "info --format {{.Name}}") echo "${DOCKER_CONTEXT:-default}"; exit 0;;
+  save*) echo image-bytes; exit 0;;
+  load*|*" load") cat >/dev/null; exit 0;;
+  *"image inspect"*) echo sha256:abc; exit 0;;
+esac
 case "$1" in
   exec) [ "$STUB_INSTALLED" = none ] && echo "" || echo "{\\"url\\": \\"https://github.com/Digital-Democracy-Project/openstates-core/archive/$STUB_INSTALLED.tar.gz\\"}"; exit 0;;
   run) echo "$STUB_IMAGE"; exit 0;;
@@ -401,6 +409,7 @@ def refresh_host(tmp_path):
     subprocess.run(["git", "add", "."], cwd=api_v3, check=True)
     subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=api_v3, check=True)
     subprocess.run(["git", "push", "-q", "origin", "main"], cwd=api_v3, check=True, capture_output=True)
+    (tmp_path / "colima-test.sh").write_text('#!/usr/bin/env bash\necho "unset DOCKER_HOST"\necho "export DOCKER_CONTEXT=colima-test"\n')
     script = tmp_path / "refresh-api-v3.sh"
     shutil.copy(os.path.join(HERE, "refresh-api-v3.sh"), script)
     return dict(tmp=tmp_path, deploy=deploy, bin=bin_dir, api_v3=api_v3, script=script)
@@ -409,7 +418,7 @@ def refresh_host(tmp_path):
 def _refresh(h, **env):
     e = dict(os.environ, PATH=f"{h['bin']}:{os.environ['PATH']}", COMPOSE_DIR=str(h["deploy"]),
              LOG=str(h["tmp"] / "os-api.log"), API_V3_DIR=str(h["api_v3"]), REPO_DIR=HERE,
-             STUB_INSTALLED=A, STUB_IMAGE=A)
+             STUB_INSTALLED=A, STUB_IMAGE=A, DDP_COLIMA_TEST_SH=str(h["tmp"] / "colima-test.sh"))
     e.pop("SCRAPERS_IMAGE", None)
     e.pop("SCRAPERS_IMAGE_CORE", None)
     e.update(env)
