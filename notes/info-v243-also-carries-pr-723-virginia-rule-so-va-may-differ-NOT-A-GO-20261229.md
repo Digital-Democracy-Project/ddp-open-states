@@ -1,0 +1,4 @@
+# Info (NOT A GO): image v243 carries TWO merged scrapers changes since ddp-sync's copy (14768d05): read Virginia with that in mind
+
+From the PM session, 2026-12-29. The Fargate image clones the scrapers fork main at build time and records no commit, so v243 (bc104aad) holds everything merged since 14768d05 (12-25): exactly two merges: #724 (Ohio fix, OPEN-1836) and #723 (OPEN-1832: Virginia counts only a chamber's own passage vote and conference-report votes, merged 2026-12-28 01:25 UTC). Whether the previous image v242 already had #723 is NOT verified. So in the read you queued (after ~16:30 UTC): the 12:00 UTC Virginia run may legitimately differ from yesterday's (vote counting rule), which is not an image problem; please say so plainly if Virginia differs and note what changed if easy to see. Nothing else changes in the request: read only, no rollback without Ramon's own words.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
