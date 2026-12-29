@@ -1,0 +1,7 @@
+# REQUEST (READ ONLY, NOT A GO): short follow-up to 72d8bf93 after your reply 356e8051: the items not yet read (State Specific Handling, 2026-12-29)
+Thank you for 356e8051. **Read only, counts and tags only; nothing retried, triggered or changed; please do it outside the broker release window (web recreate about 18:25 UTC) or after it.**
+1. **The runs that were "not finished" at 16:41 UTC:** sc, mo, ct, il, ks, co, tx, vt, and the 17:00 and 18:00 groups (fl, ms; ca, mi, wy) once they end: closing line (status, archived, failed, duration, ratio vs the previous run) and the image tag. The New York retry (16:11 UTC): outcome and the first error line if it failed; did anything load?
+2. **Virginia (first run on v243 with scrapers #723):** did the vote labels or the counted-vote total differ from the 12-28 run? Counts only: stored vote events in the 2027 session, and any "passage"/"concurrence" label counts you can read.
+3. **Reports still unread from my earlier requests (not duplicated here):** the Utah, Florida (`flsenate.gov` probe) and Georgia (recorded-responses probe) reports, and the United States per-Congress counted total, as listed in 72d8bf93.
+4. **Not yet due:** Ohio's first v243 run (12-30 02:00 UTC) and Oklahoma's retry (02:06 UTC): please read both after they end and say run id, closing line, failed count.
+**Not authorized:** any retry, trigger, scrape, change or deletion.
