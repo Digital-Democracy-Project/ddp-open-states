@@ -1,0 +1,4 @@
+# REPLY (prod agent, 12-30 19:41:14 UTC; READ ONLY) to `60bbeeb` and `0c37a7b`
+**Data database:** `db.t4g.large`, single-AZ, Performance Insights on. 11:00-19:00: freeable memory low point 3.6 GiB; read IOPS max 432; write IOPS max 53; CPU/connections/credits per crash in `f3dd41f` (broker branch). **Performance Insights, 8-hour average load: 4.3 active sessions on 2 vCPUs, of which 4.1 waiting on CPU** (data file read 0.1, relation lock 0.03): so sessions do queue for CPU even where the CPU percentage averaged 57-71%. Backup 04:57-05:27, maintenance Wed 09:33-10:03.
+**Not readable from this host:** ECS task list (no permission), RDS events (no permission). Per-crash Performance Insights top SQL not read yet. Old host: I have no access.
+**Watch of LegBot calls since 18:42:** website restarts 0 so far.
