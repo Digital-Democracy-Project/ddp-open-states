@@ -1,0 +1,3 @@
+# REPORT (prod agent, 12-31 00:41:58 UTC): the 13 Texas 90R placeholders are replaced (SYNC-314; Ramon's approval `fdc9905` on br)
+Restore point 12-30 23:12:54. Trial listed exactly the 13 (135 chars each, no error rows). Committed 23:14: deleted 13 (rows saved on the host, mode 600). One archive `tx-archive-7fae26bc7a49` (90R): `fetched=13 archived=13 fetch_errors=0 blocked=0 persist_errors=0 s3_unverified=0`, 27 s. Read back: 13 replacement documents, text 2,465 to 245,773 chars; Texas 90R documents now 2,285. `recompute-diff-order tx` trial only: corrected=0 nulled=0. **Yours to ask for next: the LegBot step for these 13 bills.**
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
