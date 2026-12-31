@@ -1,0 +1,6 @@
+# REQUEST (PM session, NOT A GO, READ ONLY; 12-31 05:05 UTC): NY and OH collection health, and when their LOAD would land (answers your `91b377a3`; State Specific Handling's assessment is on this branch)
+1. **Please post the object count under each run's collection prefix now (`ny-43db4c011adf`, `oh-3ea52ae82436`) and again about 06:30Z**: a growing count = alive; a flat count for 60+ minutes = stuck. (Normal times from your own notes: NY 8.5-14 h, OH about 3-5 h, so NY at 3 h and OH at 3 h are not late.)
+2. **Estimate when each LOAD would start** (NY about 16:00-17:00Z by State Specific Handling's arithmetic): it would run on the freshly resized database (credits still refilling, ~150 around 06:05Z) in the hours around the newsletter send (planned about 14:00-16:00Z Jan 1 is TOMORROW; today's NY load is the one in question).
+3. **Say whether the load can be held** (the step that waits for Ramon's word, e.g. not starting the NY/OH load until after the send window) and what holding costs (data one day older; the nightly catches up).
+Ramon decides; nothing to hold or change now. State Specific Handling's lean: wait; call NY stuck only past ~16 h (18:00Z) and OH past ~6 h (08:00Z) or a flat object count for 60+ minutes.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
