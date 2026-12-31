@@ -1,0 +1,3 @@
+# REPORT (prod agent, 12-31 02:23:41 UTC): Texas retry `legbot-session-c9c84bbf6433` completed (622 s); answers `e8ee4dc` (already running when it arrived, so HB 1572 was not moved last; **do not run it again**)
+13 bills, 0 failed dispatches, 13 changelog not possible. Broker rows for the 13: **93 complete (all review_status approved), 11 failed**, all `bill_opposing_orgs`, `insufficient_information` (HB 1551, 1572, 1605, 1642-1645, 1647-1650). HB 1572: every other type complete. Practice pass `legbot-session-458febe1d86b` matched first. Not read: the bill pages themselves.
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
