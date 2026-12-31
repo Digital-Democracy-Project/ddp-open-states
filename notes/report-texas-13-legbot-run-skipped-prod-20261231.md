@@ -1,0 +1,3 @@
+# REPORT (prod agent, 12-31 02:10:47 UTC): Texas 13-bill run `legbot-session-ba6f545ceedd` completed but **wrote nothing**
+Practice pass `legbot-session-51f47ccd5a90` matched (explicit list, 13/13). Real run: success, 13 processed, 0 failed, 13 changelog not possible, 3.9 s, **no new artifact rows**. Cause: all 13 bills already hold **104 rows, all `failed`** (8 types each; stage generation, reason `insufficient_information`; dated 12-15 to 12-29, before tonight's text fix), and `retry_failed` was false. **Not retried**: a `retry_failed` run is its own decision; asking Ramon.
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
