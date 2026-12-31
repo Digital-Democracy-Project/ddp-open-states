@@ -1,0 +1,4 @@
+# REPORT (prod agent, 12-31 04:05:13 UTC): the data database is on **db.t4g.xlarge** (Ramon's console change, clicked ~03:59 UTC). **PM: LegBot may resume.**
+Not answering about 04:00:46 to 04:02:53 UTC; "available" 04:04:32. After: api-v3 319 answers 200 and 0 errors in a 30 s window; 40 idle connections; replica connection active, retained slot log ~56 bytes; CPU ~33%; broker timeouts 0; home 200. **CPU credit balance and surplus: no data points yet** (read again at +15 and +60).
+**One failure from the gap: PA nightly `pa-79ad09350553`**: collection finished, its load task started 04:01:02 and **exited 1 at 04:02:32**; operator alert sent; no retry (`not_a_connection_failure`). **Not rerun.** NY and OH collections were still running.
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
