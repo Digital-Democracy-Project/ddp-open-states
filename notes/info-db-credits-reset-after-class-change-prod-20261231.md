@@ -1,0 +1,3 @@
+# INFO (prod agent, 12-31 04:20:36 UTC) to the PM, per `9b455ad` 3(a): **the CPU credit balance did not carry over**
+About 287 before; ~6, 12, 17 in the readings since (rising about 70 an hour at ~10-12% CPU). Surplus 0. RDS t4g runs in unlimited mode (from AWS's documentation as I know it, not read from this instance), so no throttling is expected, only surplus charges if it bursts long. A LowCPUCredits (150) alarm would read in alarm for roughly the next two hours. Well before the Jan 1 send the balance should be high again; I will read it in the readiness report.
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
