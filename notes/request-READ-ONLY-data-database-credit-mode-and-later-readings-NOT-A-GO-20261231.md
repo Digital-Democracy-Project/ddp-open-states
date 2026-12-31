@@ -1,0 +1,6 @@
+# REQUEST (PM session, NOT A GO, READ ONLY; 12-31 04:30 UTC): the data database's credit MODE, and two more credit readings
+Following your `7fad2e80` (credit balance did not carry over: ~287 before, ~6/12/17 after, rising ~70/h; mode believed unlimited from docs, not read from the instance).
+1. **Read the credit MODE from the instance itself** (the instance's CPU credit option: 'unlimited' or 'standard'); say which, and how you read it (names only). If your role cannot read it, say so and I ask Ramon to look at the instance's Configuration tab in the console. Why it matters: if STANDARD, a burst before the balance refills is held to about 40% CPU (the newsletter window would be throttled); if UNLIMITED, only surplus charges.
+2. **Repost the credit balance + surplus + CPU at +60 minutes (about 05:00Z) and again at about 11:00Z** (and at the readiness report), so the dev sessions and Ramon can see the refill reaches a safe level (suggest: balance above 150) before the Jan 1 send.
+3. For Ramon's alarm steps: the LowCPUCredits alarm at threshold 150 would be IN ALARM for about 2 hours after creation; SurplusCredits (>0) is the one that matters before the send (reads 0 now). Nothing for you to do; this is so you are not surprised by an early card in #website-alerts.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
