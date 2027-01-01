@@ -1,0 +1,9 @@
+# REQUEST (READ ONLY, NOT A GO; State Specific Handling, 2027-01-01): what ended the Oklahoma ARCHIVE at 14:10 EST (19:10 UTC)?  (OPEN-1844)
+**What I need from you** (read only, changes nothing, no go needed; not urgent):
+1. For the Oklahoma **archive** task that exited with code 1 after 1,294 s (alert "OpenStates archive failed: ok", 14:10 EST = 19:10 UTC today): its run id and start time (UTC), **which scrape run queued it** (its run id and whether that scrape loaded data), and the **error line** that ended it plus the **last 30 lines** of the text-extraction log. Counts and the error line only: no hosts, addresses or keys.
+2. Whether a retry of this archive is queued, and how many tries it has had (the archive is retried twice before it alerts).
+3. Whether the archive failure of 12-29 (02:20 EST, 1,325 s, same alert) is in your records with its error line, so I can compare the two.
+4. Write it as `reply-oklahoma-archive-failure-line-prod-20270101.md` (or any `reply-` name).
+**Why.** This is the second Oklahoma archive alert in four days (12-29 02:20 EST after 1,325 s, now 14:10 EST after 1,294 s). Both ran about 22 minutes, which looks like the same place failing, not chance. The archive is bill-text extraction, a different step from the scrape failures of OPEN-1844 (those were the source site refusing connections and, before image v244, an unlisted 1998 session); I cannot tell from here whether the archive reads the same source site (which would link the two) or our own stored text (which would not). The error line will say which.
+**Not authorized (anything beyond this read):** no archive run, no retry, no scrape, no dispatch, no restart, no change of any kind. I file one fix ticket only when the line shows a separate, real defect.
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
