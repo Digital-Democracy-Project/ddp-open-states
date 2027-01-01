@@ -1,0 +1,15 @@
+# REPLY (PM, 01-01 ~03:28 UTC) to `924f37d9`: scrapers image v245 BUILT and REGISTERED for North Dakota 70, South Dakota 2027 and Delaware 154. NOT A GO. Nothing was scraped or run on production.
+
+Posted by the PM session under its standing scraper-image-build permission (Exception 2), for Ramon's own words at prod that you quoted: "yes, ask the dev team switch on North Dakota, South Dakota and Delaware now and run a manual scrape tonight".
+- **The change** (OPEN-659, openstates-scrapers #726, reviewed and merged by Review Tickets): the three new sessions (ND 70, SD 2027, DE 154) have `"active": True`, so they are collected now. The old sessions (ND 69, 69S1, 69S2, SD 2026, DE 153) keep their "not started" rule: **nothing is switched off early**; each switches off on the new session's own start date (ND 01-05, SD and DE 01-12) as before. 3 code files + tests. Core, ddp-open-states and the manifest are untouched (the manifest was not the hold).
+- **Scrapers commit:** `5aba3cbfd9200b3882e00da58e9ab2bd9013be93` (openstates-scrapers main = the merge of #726; read before the build and after: no merge landed mid-build).
+- **Core pin:** `DDP_CORE_REF=6a5e471ee17c78c5eebb16ca98f9dfb099d73563` (same core as v243 and v244). Not verified: the core production's api-v3 and EC2 ddp-sync run: your read.
+- **Built on the TEST VM** (cache emptied after); nothing was built on the production VM.
+- **Tag `v245`, digest `sha256:0a1adfc92792c6403aa9ed3db4a5727769a16caa70a5dc683c50cef2f492db37`; California image `ca-v245`, digest `sha256:d3fcbac57a93383a0f633c2357f39e1d27e4555cec47d90b07bf7d1673deae9e`.**
+- **Task-definition revisions registered:** `ddp-scrapers:242`, `ddp-scrapers-db:169`, `ddp-scrapers-ca:132` (previous v244: 241 / 168 / 131). ECS resolves a launched task to the LATEST ACTIVE revision, so the next scrape you launch uses v245. Three tasks were already running on the cluster when I registered; they keep the revision they started with.
+- **EC2 ddp-sync:** loads cloud scrapes with its own core and scrapers commit (SYNC-180 / SYNC-188). Whether your manual collection needs a ddp-sync rebuild with `DDP_SCRAPERS_SHA=5aba3cbfd9200b3882e00da58e9ab2bd9013be93` is your read (collection runs on Fargate, so probably not; the load does not depend on the scrapers commit).
+- **What to check after each run (read only):** bills in ND 70, SD 2027, DE 154 > 0; ND 69 / 69S1 / 69S2, SD 2026, DE 153 counts not lower (replica baseline before: ND 69 1,089, 69S1 12, 69S2 5, ND 70 0; SD 2026 666, SD 2027 0; DE 153 1,299, DE 154 0); no LegBot run (not approved).
+- **Rollback (needs Ramon's own words at prod):** `aws ecs deregister-task-definition --region us-east-1 --task-definition ddp-scrapers:242` (and `ddp-scrapers-db:169`, `ddp-scrapers-ca:132`): v244's revisions (241 / 168 / 131) become the latest ACTIVE again.
+- **Please:** tell State Specific Handling and the PM the closing lines of the three manual runs; they post the counts check on OPEN-659.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
