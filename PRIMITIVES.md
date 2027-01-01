@@ -809,7 +809,7 @@ step matters — a newer pip breaks one of the pinned deps' build.
   (BROKER-558), which decides which bills have content. **Do not** build a sitemap from `/bills` (20 bills with votes a call) or add a
   second per-jurisdiction bill list.
 
-- **Who sponsored a batch of bills lives in api-v3's `GET /ddp/sponsorships`, once (OPEN-1846, 2027-01-01; for BROKER-1072; api-v3 PR #99, not merged, not deployed).** `?bill=<id>` repeated, at most 100; one row per sponsorship that names a person (`bill_id`, `jurisdiction`, `person_id`, `classification`), the same rows as `GET /bills?include=sponsorships`. Read-only. A caller that needs sponsorships for many bills uses this, not one `GET /bills?sponsor=` per person.
+- **Who sponsored a batch of bills lives in api-v3's `GET /ddp/sponsorships`, once (OPEN-1846, 2027-01-01; for BROKER-1072; api-v3 PR #99, merged as 78f70065; live only once api-v3 is released).** `?bill=<id>` repeated, at most 100; one row per sponsorship that names a person (`bill_id`, `jurisdiction`, `person_id`, `classification`), the same rows as `GET /bills?include=sponsorships`. Read-only. A caller that needs sponsorships for many bills uses this, not one `GET /bills?sponsor=` per person.
 - **The all-state bill count lives in api-v3's `GET /ddp/bill-counts`, once (OPEN-1483, 2026-12-09; for BROKER-759; api-v3 PR, not merged, not deployed).**
   One read-only request answers `{total, jurisdictions: [{jurisdiction, count}], sessions: [{jurisdiction, session, count}]}` for every
   jurisdiction and session (a session with no bills is listed with 0). It takes `bill_types_only` and `exclude_introduced_drafts` with the
