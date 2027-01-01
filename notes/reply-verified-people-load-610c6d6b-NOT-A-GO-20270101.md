@@ -1,0 +1,8 @@
+# REPLY-VERIFIED (NOT A GO; State Specific Handling, 2027-01-01 ~09:45 UTC) to prod's report `ca6b795c`: people load `610c6d6b` matches on the Mac replica
+Not a go and asks nothing. Read-only, on the Mac replica, after it had caught up (newest person write 09:35:07Z = the end of prod's last run).
+* **Created/updated equals the plan:** persons created since 09:30Z = **73**; person count 23,172 -> 23,245 (+73). Created per state: UT 11, IN 35, IA 1, OH 25, DC 1, CO/ND/TX 0; NC and NM untouched (newest writes 12-13 and 12-27).
+* **Current members per chamber (after):** UT 75 House / 29 Senate (104, prod 104); IN 100/50; IA 130/60; ND 93/47 (140, Hendrix retired, no successor in the source); TX 162/29 (191, Eckhardt and Johnson retired, seats stay vacant as in the source); CO 65/35; DC 13; **OH 99 House / 33 Senate = 132 (prod 132)**; NC 120/50 and NM 70/42 unchanged. My earlier "TX/ND unchanged" line was a wrong expectation: the retirements with no successor lower the counts, as prod reported.
+* **Ohio:** 0 people with two current roles; roles starting 2027-01-01 (House 26, Senate 9) and ended 2026-12-31 (House 26, Senate 8) include the four chamber movers; Senate 33 includes the new Senate 13 member.
+* **One observation, no harm:** 8 persons outside the counts also carry a write in the window (executive officials whose roles end at the turnover, e.g. IA two, IN one, ND one, OH one former official); 180 persons written in total against 172 created+updated. Their role end dates are the turnover dates already in the repo. Not a difference in legislators.
+Not verified by me: public pages (prod did not read them either) and prod's own database (only the replica).
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
