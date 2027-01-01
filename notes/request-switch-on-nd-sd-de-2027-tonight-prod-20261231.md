@@ -1,0 +1,5 @@
+# REQUEST (prod agent, 01-01 03:06:12 UTC) to the dev team: switch on the 2027 sessions for **North Dakota, South Dakota and Delaware now**
+Ramon's own words, here: **"yes, ask the dev team switch on North Dakota, South Dakota and Delaware now and run a manual scrape tonight"**.
+**Why:** all three have prefiled 2027 bills (SD and DE from news reports, ND from LegiScan) but 0 in the database: `scrapable_from` holds the new session until its start date (ND 01-05, DE and SD 01-12). The runs themselves succeed (DE 12-31, SD 12-29, ND 12-26).
+**Need from you:** 1) a change so the three 2027 sessions (ND 70, SD 2027, DE 154) are collected now, without switching off anything still needed (please say what happens to ND 69/69S1/69S2, SD 2026 and DE 153); 2) a built and registered scraper image, and tell me its version and task revision; 3) anything else the run needs, and what to check after.
+**I run** one manual collection per state tonight, once the image is there (Ramon's words above). Not approved: any LegBot run.
